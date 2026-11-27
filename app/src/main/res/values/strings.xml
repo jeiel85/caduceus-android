@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name" translatable="false">Caduceus</string>
+  <string name="tagline">A pocket console for your self-hosted Hermes Agent</string>
+  <string name="unofficial">Unofficial client. Not affiliated with Nous Research.</string>
+
+  <string name="nav_home">Home</string>
+  <string name="nav_chats">Chats</string>
+  <string name="nav_cron">Automations</string>
+  <string name="nav_settings">Settings</string>
+
+  <string name="connect_title">Connect a Hermes server</string>
+  <string name="connect_edit_title">Edit server</string>
+  <string name="connect_subtitle">Caduceus talks to the Hermes dashboard (hermes dashboard). Use your Tailscale HTTPS address, a LAN address, or an SSH tunnel.</string>
+  <string name="field_name">Display name</string>
+  <string name="field_address">Dashboard address</string>
+  <string name="field_address_hint" translatable="false">https://host.tailnet.ts.net:9443</string>
+  <string name="field_username">Dashboard username</string>
+  <string name="field_password">Dashboard password</string>
+  <string name="field_password_saved">Leave empty to keep the saved password</string>
+  <string name="ssh_toggle">Connect through an SSH tunnel</string>
+  <string name="ssh_toggle_desc">For a dashboard that only listens on the server itself</string>
+  <string name="field_ssh_host">SSH host</string>
+  <string name="field_ssh_port">Port</string>
+  <string name="field_ssh_user">SSH user</string>
+  <string name="ssh_auth_password">Password</string>
+  <string name="ssh_auth_key">Private key</string>
+  <string name="field_ssh_password">SSH password</string>
+  <string name="field_ssh_key">Private key (OpenSSH / PEM)</string>
+  <string name="field_ssh_passphrase">Key passphrase (optional)</string>
+  <string name="field_remote_host">Dashboard host on the server</string>
+  <string name="field_remote_port">Dashboard port</string>
+  <string name="ssh_host_key">Pinned host key: %1$s</string>
+  <string name="ssh_host_key_reset">Forget host key</string>
+  <string name="action_connect">Connect</string>
+  <string name="action_cancel">Cancel</string>
+  <string name="action_retry">Retry</string>
+  <string name="action_sign_in">Sign in</string>
+  <string name="action_delete">Delete</string>
+  <string name="step_ssh">Opening SSH tunnel…</string>
+  <string name="step_http">Reaching the dashboard…</string>
+  <string name="step_auth">Signing in…</string>
+  <string name="step_status">Reading server status…</string>
+  <string name="warn_cleartext">This address uses plain http on a public network. Your password would travel unencrypted. Use https, Tailscale, or the SSH tunnel.</string>
+  <string name="tip_title">Where do I find the address?</string>
+  <string name="tip_body">On the server run “tailscale serve --https=9443 http://127.0.0.1:9119”, then enter https://MACHINE.TAILNET.ts.net:9443. The username and password are the dashboard sign-in (HERMES_DASHBOARD_BASIC_AUTH_*).</string>
+
+  <string name="home_gateway_running">Gateway running</string>
+  <string name="home_gateway_stopped">Gateway %1$s</string>
+  <string name="home_platforms">Messaging</string>
+  <string name="home_profiles">Agents</string>
+  <string name="home_new_chat">New chat</string>
+  <string name="home_skills">%1$d skills</string>
+  <string name="home_default">default</string>
+  <string name="home_cron_summary">Automations</string>
+  <string name="home_cron_counts">%1$d active · %2$d paused · %3$d failing</string>
+  <string name="offline">Offline</string>
+  <string name="connecting">Connecting…</string>
+
+  <string name="chats_search">Search conversations</string>
+  <string name="chats_all">All</string>
+  <string name="chats_empty">No conversations yet</string>
+  <string name="chats_messages">%1$d messages</string>
+  <string name="chat_new">New conversation</string>
+  <string name="chat_input">Message Hermes…</string>
+  <string name="chat_send">Send</string>
+  <string name="chat_stop">Stop</string>
+  <string name="chat_thinking">Thinking…</string>
+  <string name="chat_copy">Copy</string>
+  <string name="chat_reconnect">Connection lost. Reconnecting…</string>
+  <string name="chat_empty_hint">Ask anything. Your agent runs on your server with its own tools, skills and memory.</string>
+  <string name="approval_title">Approval needed</string>
+  <string name="approval_once">Allow once</string>
+  <string name="approval_session">Allow for session</string>
+  <string name="approval_always">Always allow</string>
+  <string name="approval_deny">Deny</string>
+
+  <string name="cron_empty">No scheduled jobs</string>
+  <string name="cron_run_now">Run now</string>
+  <string name="cron_pause">Pause</string>
+  <string name="cron_resume">Resume</string>
+  <string name="cron_next">Next: %1$s</string>
+  <string name="cron_last">Last: %1$s</string>
+  <string name="cron_paused">Paused</string>
+  <string name="cron_triggered">Started “%1$s”</string>
+
+  <string name="settings_servers">Servers</string>
+  <string name="settings_add_server">Add server</string>
+  <string name="settings_appearance">Appearance</string>
+  <string name="theme_system">System</string>
+  <string name="theme_dark">Dark</string>
+  <string name="theme_light">Light</string>
+  <string name="settings_about">About</string>
+  <string name="settings_version">Version %1$s (%2$s)</string>
+  <string name="settings_source">Source code</string>
+  <string name="settings_privacy">Privacy policy</string>
+  <string name="settings_update">Check for updates</string>
+  <string name="update_available">Version %1$s is available</string>
+  <string name="update_latest">You have the latest version</string>
+  <string name="update_failed">Could not check for updates</string>
+  <string name="delete_server_confirm">Remove %1$s and its saved credentials from this phone?</string>
+</resources>

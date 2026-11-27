@@ -1,0 +1,152 @@
+package com.jeiel85.caduceus.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.jeiel85.caduceus.container
+import com.jeiel85.caduceus.data.LinkState
+import com.jeiel85.caduceus.data.model.CronJob
+import com.jeiel85.caduceus.data.model.Profile
+import com.jeiel85.caduceus.data.model.ServerConfig
+import com.jeiel85.caduceus.data.model.ServerStatus
+import com.jeiel85.caduceus.data.model.SessionSummary
+import com.jeiel85.caduceus.data.net.HermesApi
+import com.jeiel85.caduceus.data.store.Secret
+import com.jeiel85.caduceus.ui.theme.ThemeMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Draft of the connect form. Secrets are only held here until saved. */
+data class ServerDraft(
+  val config: ServerConfig,
+  val password: String = "",
+  val sshPassword: String = "",
+  val sshKey: String = "",
+  val sshPassphrase: String = "",
+)
+
+class MainViewModel(app: Application) : AndroidViewModel(app) {
+  private val c = app.container
+  val servers: StateFlow<List<ServerConfig>> = c.store.servers
+  val link: StateFlow<LinkState> = c.connection.state
+
+  private val _theme = MutableStateFlow(runCatching { ThemeMode.valueOf(c.settings.getString("theme", "SYSTEM")!!) }.getOrDefault(ThemeMode.SYSTEM))
+  val theme: StateFlow<ThemeMode> = _theme.asStateFlow()
+
+  val activeId: String? get() = c.store.activeServerId
+
+  init { c.store.activeServerId?.let { id -> c.store.get(id)?.let { connect(it) } } }
+
+  fun setTheme(mode: ThemeMode) {
+    _theme.value = mode
+    c.settings.edit().putString("theme", mode.name).apply()
+  }
+
+  fun connect(server: ServerConfig, password: String? = null) {
+    c.store.activeServerId = server.id
+    viewModelScope.launch { c.connection.connect(server, password) }
+  }
+
+  fun reconnect() { c.store.activeServerId?.let { id -> c.store.get(id)?.let { connect(it) } } }
+
+  /** Saves the draft and connects with it; returns immediately (watch [link]). */
+  fun saveAndConnect(d: ServerDraft) {
+    val s = c.store
+    s.upsert(d.config)
+    if (d.sshPassword.isNotEmpty()) s.putSecret(d.config.id, Secret.SSH_PASSWORD, d.sshPassword)
+    if (d.sshKey.isNotEmpty()) s.putSecret(d.config.id, Secret.SSH_PRIVATE_KEY, d.sshKey)
+    if (d.sshPassphrase.isNotEmpty()) s.putSecret(d.config.id, Secret.SSH_KEY_PASSPHRASE, d.sshPassphrase)
+    // A changed address or user invalidates the old tokens.
+    s.putTokens(d.config.id, null)
+    connect(d.config, d.password.ifEmpty { null })
+  }
+
+  fun remove(id: String) {
+    if (c.store.activeServerId == id) c.connection.disconnect()
+    c.store.remove(id)
+    c.store.activeServerId?.let { next -> c.store.get(next)?.let { connect(it) } }
+  }
+
+  fun hasSavedPassword(id: String) = c.store.secret(id, Secret.DASHBOARD_PASSWORD) != null
+}
+
+data class Overview(
+  val status: ServerStatus? = null,
+  val profiles: List<Profile> = emptyList(),
+  val cron: List<CronJob> = emptyList(),
+  val loading: Boolean = false,
+  val error: String? = null,
+)
+
+data class SessionsState(
+  val items: List<SessionSummary> = emptyList(),
+  val profile: String? = null,
+  val query: String = "",
+  val loading: Boolean = false,
+  val error: String? = null,
+)
+
+/** Home, Chats and Automations data for the active server. Reloads when the link comes online. */
+class DashboardViewModel(app: Application) : AndroidViewModel(app) {
+  private val c = app.container
+  private val _overview = MutableStateFlow(Overview())
+  val overview: StateFlow<Overview> = _overview.asStateFlow()
+  private val _sessions = MutableStateFlow(SessionsState())
+  val sessions: StateFlow<SessionsState> = _sessions.asStateFlow()
+  private val _toast = MutableStateFlow<String?>(null)
+  val toast: StateFlow<String?> = _toast.asStateFlow()
+  private var searchJob: Job? = null
+
+  init {
+    viewModelScope.launch {
+      c.connection.state.collect { if (it is LinkState.Online) { refreshOverview(); refreshSessions() } }
+    }
+  }
+
+  private suspend fun <T> withApi(block: (HermesApi) -> T): T {
+    val api = c.connection.api ?: throw IllegalStateException("offline")
+    return withContext(Dispatchers.IO) { block(api) }
+  }
+
+  fun refreshOverview() = viewModelScope.launch {
+    _overview.update { it.copy(loading = true, error = null) }
+    runCatching {
+      val status = withApi { it.status() }
+      val profiles = withApi { it.profiles() }
+      val cron = runCatching { withApi { it.cronJobs() } }.getOrDefault(emptyList())
+      Overview(status, profiles.sortedByDescending { it.isDefault }, cron)
+    }.onSuccess { o -> _overview.value = o }
+      .onFailure { e -> _overview.update { it.copy(loading = false, error = e.message) } }
+  }
+
+  fun refreshSessions() = viewModelScope.launch {
+    val s = _sessions.value
+    _sessions.update { it.copy(loading = true, error = null) }
+    runCatching { withApi { it.sessions(s.profile, 60, s.query.ifBlank { null }) } }
+      .onSuccess { list -> _sessions.update { it.copy(items = list, loading = false) } }
+      .onFailure { e -> _sessions.update { it.copy(loading = false, error = e.message) } }
+  }
+
+  fun setProfileFilter(p: String?) { _sessions.update { it.copy(profile = p) }; refreshSessions() }
+
+  fun setQuery(q: String) {
+    _sessions.update { it.copy(query = q) }
+    searchJob?.cancel()
+    searchJob = viewModelScope.launch { delay(350); refreshSessions() }
+  }
+
+  fun cronAction(job: CronJob, action: String, doneMessage: String? = null) = viewModelScope.launch {
+    runCatching { withApi { it.cronAction(job.id, action) } }
+      .onSuccess { doneMessage?.let { _toast.value = it }; refreshOverview() }
+      .onFailure { e -> _toast.value = e.message }
+  }
+
+  fun consumeToast() { _toast.value = null }
+}

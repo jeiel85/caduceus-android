@@ -1,0 +1,36 @@
+# 결정 기록
+
+되돌리기 어려운 결정만 적습니다.
+
+## D-001 앱 이름·패키지명 (2026-11-28)
+- **결정:** 앱 이름 `Caduceus`, `applicationId` `com.jeiel85.caduceus`.
+- **이유:** Nous가 Hermes 브랜드를 흉내 낸 앱을 경고하고 있고, Play 사칭 정책에도 걸릴 수 있어 이름에 Hermes를 넣지 않았습니다. 스토어 설명에만 "for Hermes Agent"로 호환 대상을 밝힙니다. 패키지명은 전역 규칙(`com.jeiel85.<앱이름>`)을 따랐습니다.
+- **알려진 충돌:** 같은 이름의 Hermes용 PWA(`SunnySydeUp/caduceus-dashboard`, ★1, 2026-11-24 생성)가 있습니다. 패키지·플랫폼이 다르고, 스토어 제목에 부제를 붙여 구분합니다.
+- **되돌리기:** 패키지명은 Play에 올린 뒤 바꿀 수 없습니다.
+
+## D-002 아키텍처: MVVM 단일 모듈, DI 프레임워크 없음 (2026-11-28)
+- **대안:** MVC, MVP, MVI, Clean Architecture(멀티 모듈), Hilt.
+- **결정:** Compose + ViewModel(StateFlow), `data/`와 `ui/` 패키지 분리, `AppContainer` 수동 주입.
+- **이유:** 설계서 §4.1. 화면 5개, 의존 객체 4개 규모에서 UseCase 계층과 DI 프레임워크는 전달 코드만 늘립니다.
+
+## D-003 서버 연동: 대시보드 API만 사용, 서버 플러그인 없음 (2026-11-28)
+- **대안:** Hermes API 서버(:8642, OpenAI 호환 SSE), 별도 Relay 플러그인, SSH로 CLI 실행.
+- **결정:** `hermes dashboard`의 네이티브 로그인 + REST + `/api/ws` JSON-RPC.
+- **이유:** 서버에 아무것도 설치하지 않아도 되고, 승인·크론·세션·프로필을 모두 다룰 수 있는 유일한 공개 경로입니다. 공식 데스크톱 앱과 같은 프로토콜이라 앞으로도 유지될 가능성이 큽니다.
+- **비용:** 앱이 닫혀 있을 때 푸시를 받을 길이 없습니다(로드맵 v0.2 이후).
+
+## D-004 배포 채널별 빌드·키 분리 (2026-11-28)
+- **결정:** product flavor `play`/`github`. 키는 채널마다 따로(Play 업로드 키, GitHub APK 키). GitHub 빌드만 업데이트 확인 코드를 갖고, 그것도 릴리스 페이지를 여는 것까지만 합니다(`REQUEST_INSTALL_PACKAGES` 없음). Play 빌드에는 업데이트 코드가 없습니다.
+- **이유:** 전역 배포 규칙. 앱 내 APK 설치는 권한 범위가 넓고 Play 정책상 GitHub 빌드에도 꼭 필요하지 않아 MVP에서는 넣지 않았습니다.
+
+## D-005 비밀값 저장: Android Keystore AES-GCM (2026-11-28)
+- **대안:** EncryptedSharedPreferences(지원 중단), 비밀번호 저장 안 함.
+- **결정:** Keystore의 내보낼 수 없는 AES-256 키로 비밀번호·토큰·SSH 키를 암호화해 SharedPreferences에 저장. 백업·기기 이전 제외.
+- **이유:** 토큰 수명이 짧아(약 15시간) 비밀번호 없이는 매일 다시 로그인해야 합니다. 저장 형식을 바꾸면 기존 사용자가 다시 로그인해야 하므로 형식에 버전(`servers.v1`, 키 별칭 `.v1`)을 붙였습니다.
+
+## D-006 SSH 라이브러리: JSch(mwiede 포크) + Bouncy Castle (2026-11-28)
+- **대안:** sshj, Apache MINA SSHD.
+- **결정:** `com.github.mwiede:jsch` 0.2.21, `bcprov-jdk18on` 1.79. 앱 시작 시 안드로이드의 축소판 BC 공급자를 전체 BC로 교체합니다.
+- **이유:** 포트포워딩만 필요하고, 의존성이 작고, F-Droid의 다른 Hermes 클라이언트도 같은 조합으로 검증했습니다. 호스트 키 TOFU는 `HostKeyRepository`로 키 교환 중에 검사합니다.
+
+## D-007 라이선스: MIT (2026-11-28)

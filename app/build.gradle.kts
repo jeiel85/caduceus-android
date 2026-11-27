@@ -1,0 +1,145 @@
+import java.io.File
+import java.util.Properties
+
+plugins {
+  alias(libs.plugins.android.application)
+  alias(libs.plugins.kotlin.compose)
+}
+
+// Each distribution channel signs with its own key (docs/DECISIONS.md D-004).
+// play   → Google Play upload key   (CADUCEUS_PLAY_*,   .keystore/play-release-signing.properties)
+// github → standalone APK key       (CADUCEUS_GITHUB_*, .keystore/github-release-signing.properties)
+// Values come from environment variables (CI) or git-ignored properties files.
+fun loadProperties(file: File): Properties = Properties().apply {
+  if (file.exists()) file.inputStream().use(::load)
+}
+
+data class ChannelSigning(val storeFile: String?, val storePassword: String?, val keyAlias: String?, val keyPassword: String?) {
+  val isComplete: Boolean get() = listOf(storeFile, storePassword, keyAlias, keyPassword).all { !it.isNullOrBlank() }
+}
+
+fun channelSigning(prefix: String, file: File): ChannelSigning {
+  val props = loadProperties(file)
+  fun value(suffix: String): String? =
+    providers.environmentVariable("${prefix}_$suffix").orNull ?: props.getProperty("${prefix}_$suffix")
+  return ChannelSigning(value("STORE_FILE"), value("STORE_PASSWORD"), value("KEY_ALIAS"), value("KEY_PASSWORD"))
+}
+
+val playSigning = channelSigning("CADUCEUS_PLAY", rootProject.file(".keystore/play-release-signing.properties"))
+val githubSigning = channelSigning("CADUCEUS_GITHUB", rootProject.file(".keystore/github-release-signing.properties"))
+
+val requireReleaseSigning = providers.gradleProperty("caduceus.requireReleaseSigning")
+  .map(String::toBoolean).orElse(false).get()
+
+if (requireReleaseSigning) {
+  for ((channel, signing) in listOf("play" to playSigning, "github" to githubSigning)) {
+    if (!signing.isComplete) {
+      throw GradleException("Release signing is required, but the $channel signing values are incomplete (CADUCEUS_${channel.uppercase()}_*).")
+    }
+    if (!rootProject.file(signing.storeFile!!).exists()) {
+      throw GradleException("Release signing is required, but the $channel keystore does not exist: ${signing.storeFile}")
+    }
+  }
+}
+
+android {
+  namespace = "com.jeiel85.caduceus"
+  compileSdk = 36
+
+  defaultConfig {
+    applicationId = "com.jeiel85.caduceus"
+    minSdk = 26
+    targetSdk = 36
+    versionCode = 1
+    versionName = "0.1.0"
+    testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+  }
+
+  dependenciesInfo {
+    includeInApk = false
+    includeInBundle = false
+  }
+
+  signingConfigs {
+    for ((name, signing) in listOf("play" to playSigning, "github" to githubSigning)) {
+      if (signing.isComplete) {
+        create(name) {
+          storeFile = rootProject.file(signing.storeFile!!)
+          storePassword = signing.storePassword
+          keyAlias = signing.keyAlias
+          keyPassword = signing.keyPassword
+        }
+      }
+    }
+  }
+
+  // One build per distribution channel (docs/DECISIONS.md D-004). Same applicationId,
+  // different signing keys, so one cannot be installed over the other.
+  flavorDimensions += "channel"
+  productFlavors {
+    create("play") {
+      dimension = "channel"
+      buildConfigField("String", "CHANNEL", "\"play\"")
+      if (playSigning.isComplete) signingConfig = signingConfigs.getByName("play")
+    }
+    create("github") {
+      dimension = "channel"
+      buildConfigField("String", "CHANNEL", "\"github\"")
+      // Where the update check looks (src/github/.../UpdateCheck.kt).
+      buildConfigField("String", "UPDATE_REPO", "\"jeiel85/caduceus-android\"")
+      if (githubSigning.isComplete) signingConfig = signingConfigs.getByName("github")
+    }
+  }
+
+  buildTypes {
+    debug {
+      applicationIdSuffix = ".debug"
+    }
+    release {
+      isMinifyEnabled = true
+      isShrinkResources = true
+      proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+    }
+  }
+
+  compileOptions {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+  }
+  buildFeatures {
+    compose = true
+    buildConfig = true
+  }
+  testOptions { unitTests { isIncludeAndroidResources = true } }
+  packaging {
+    resources.excludes += listOf("META-INF/versions/9/OSGI-INF/MANIFEST.MF", "META-INF/DEPENDENCIES")
+  }
+}
+
+dependencies {
+  implementation(platform(libs.androidx.compose.bom))
+  implementation(libs.androidx.core.ktx)
+  implementation(libs.androidx.core.splashscreen)
+  implementation(libs.androidx.activity.compose)
+  implementation(libs.androidx.lifecycle.runtime.compose)
+  implementation(libs.androidx.lifecycle.viewmodel.compose)
+  implementation(libs.androidx.compose.ui)
+  implementation(libs.androidx.compose.ui.graphics)
+  implementation(libs.androidx.compose.ui.tooling.preview)
+  implementation(libs.androidx.compose.material3)
+  implementation(libs.androidx.compose.material.icons.extended)
+  implementation(libs.kotlinx.coroutines.android)
+  implementation(libs.okhttp)
+  // SSH tunnel to a dashboard that only listens on the server's loopback (docs/DESIGN.md §5.3).
+  implementation(libs.jsch)
+  // Ed25519 / modern KEX for JSch on Android, whose JCE lacks them.
+  implementation(libs.bouncycastle)
+
+  testImplementation(libs.junit)
+  testImplementation(libs.robolectric)
+  testImplementation(libs.androidx.test.core)
+  testImplementation(libs.kotlinx.coroutines.test)
+  testImplementation(libs.okhttp.mockwebserver)
+  debugImplementation(libs.androidx.compose.ui.tooling)
+  debugImplementation(libs.androidx.compose.ui.test.manifest)
+}

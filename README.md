@@ -1,0 +1,88 @@
+<p align="center"><img src="docs/assets/icon.svg" width="96" alt=""></p>
+
+<h1 align="center">Caduceus</h1>
+<p align="center"><b>A pocket console for your self-hosted <a href="https://github.com/NousResearch/hermes-agent">Hermes Agent</a>.</b><br>
+Chat with your agents, approve risky commands, and keep an eye on automations — from your phone.</p>
+
+<p align="center">
+<a href="https://github.com/jeiel85/caduceus-android/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/jeiel85/caduceus-android"></a>
+<img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-3DDC84">
+<img alt="License" src="https://img.shields.io/github/license/jeiel85/caduceus-android">
+</p>
+
+<p align="center">
+<img src="docs/assets/screens/home.png" width="200" alt="Home">
+<img src="docs/assets/screens/chat.png" width="200" alt="Chat">
+<img src="docs/assets/screens/approval.png" width="200" alt="Approval">
+<img src="docs/assets/screens/automations.png" width="200" alt="Automations">
+</p>
+
+> **Unofficial.** Caduceus is an independent client and is not affiliated with or endorsed by Nous Research.
+
+[한국어 README](README.ko.md) · [Website](https://jeiel85.github.io/caduceus-android/) · [Design doc (KO)](docs/DESIGN.md)
+
+## What it does
+
+- **Connects straight to your server.** Uses the dashboard API that `hermes dashboard` already serves — nothing to install on the server.
+- **Streams conversations** with any profile (agent): Markdown, code blocks, tool-call chips, stop button, and resuming existing sessions (including ones started from Telegram or cron).
+- **Approvals on your phone.** When the agent asks before running a dangerous command, allow once / for the session / always, or deny.
+- **Automations at a glance.** See which cron jobs are failing, run one now, pause or resume.
+- **Server health.** Gateway state, every messaging platform, Hermes version.
+- **Safe connections.** Tailscale / HTTPS by default, plus a built-in **SSH tunnel** (password or private key, host-key pinning) for dashboards that only listen on the server's loopback.
+- **Private by design.** Passwords, tokens and SSH keys are encrypted with the Android Keystore and excluded from backups. No analytics, no ads, no tracking.
+- Multiple servers, dark/light themes, English and Korean.
+
+## Requirements
+
+- Hermes Agent **v0.23 or later** with the dashboard running (`hermes dashboard`) and a username/password sign-in (`HERMES_DASHBOARD_BASIC_AUTH_USERNAME` / `…_PASSWORD`).
+- A way for the phone to reach it: Tailscale (recommended), your LAN, or SSH.
+
+Typical Tailscale setup on the server:
+
+```bash
+tailscale serve --bg --https=9443 http://127.0.0.1:9119
+# then in the app: https://<machine>.<tailnet>.ts.net:9443
+```
+
+## Install
+
+| Channel | How | Updates |
+|---|---|---|
+| GitHub | Download the APK from [Releases](https://github.com/jeiel85/caduceus-android/releases/latest) | Settings → Check for updates |
+| Google Play | Closed testing (alpha) — ask to join | Play Store |
+
+The two builds are signed with different keys, so one cannot be installed over the other. To switch channel, uninstall first.
+
+## Architecture
+
+MVVM on Jetpack Compose in a single module (see [docs/DESIGN.md §4](docs/DESIGN.md)):
+
+| Package | Responsibility |
+|---|---|
+| `data/net` | `HermesAuth` (native PKCE sign-in), `HermesApi` (REST), `HermesSocket` (`/api/ws` JSON-RPC 2.0) |
+| `data/ssh` | `SshTunnel` — local port forward with trust-on-first-use host keys (JSch + Bouncy Castle) |
+| `data/store` | `SecretBox` (Keystore AES-GCM), `ServerStore` (servers + sealed secrets) |
+| `data/Connection` | One live link: tunnel → origin → tokens → REST/WS |
+| `ui/*` | Screens and ViewModels (connect, home, chats, chat, automations, settings) |
+| `update/` | Per-channel: GitHub build checks Releases; Play build has no update code |
+
+## Build
+
+```bash
+./gradlew testGithubDebugUnitTest testPlayDebugUnitTest
+./gradlew assembleGithubDebug
+```
+
+For UI work without a real server, run the bundled fake dashboard (canned data, test credentials `demo` / `demo-pass`):
+
+```bash
+pip install aiohttp asyncssh
+python tools/fake-hermes/fake_hermes.py
+adb reverse tcp:9119 tcp:9119   # then connect to http://127.0.0.1:9119
+```
+
+Release process: [docs/RELEASE.md](docs/RELEASE.md).
+
+## License
+
+[MIT](LICENSE). "Hermes Agent" is a project of Nous Research; this app only talks to its public dashboard API.

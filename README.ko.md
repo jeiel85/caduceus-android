@@ -1,0 +1,52 @@
+<h1 align="center">Caduceus</h1>
+<p align="center"><b>셀프호스트 <a href="https://github.com/NousResearch/hermes-agent">Hermes Agent</a>를 손안에서.</b><br>
+에이전트와 대화하고, 위험한 명령을 승인하고, 자동화를 살펴보세요.</p>
+
+<p align="center">
+<img src="docs/assets/screens/home.png" width="200" alt="홈">
+<img src="docs/assets/screens/chat.png" width="200" alt="대화">
+<img src="docs/assets/screens/approval.png" width="200" alt="승인">
+<img src="docs/assets/screens/automations.png" width="200" alt="자동화">
+</p>
+
+> **비공식 앱입니다.** Caduceus는 독립 클라이언트이며 Nous Research와 관계가 없습니다.
+
+[English README](README.md) · [웹사이트](https://jeiel85.github.io/caduceus-android/) · [설계서](docs/DESIGN.md)
+
+## 할 수 있는 일
+
+- **내 서버에 바로 연결합니다.** `hermes dashboard`가 이미 제공하는 API만 쓰므로 서버에 따로 설치할 것이 없습니다.
+- **대화를 스트리밍으로 봅니다.** 프로필(에이전트)별 새 대화, 마크다운·코드 블록, 도구 실행 표시, 멈추기, 기존 세션 이어하기(텔레그램·크론에서 시작한 대화 포함).
+- **폰에서 승인합니다.** 에이전트가 위험한 명령 전에 물어보면 이번만/세션 동안/항상 허용하거나 거부합니다.
+- **자동화를 한눈에 봅니다.** 실패한 크론 작업 확인, 지금 실행, 일시정지·재개.
+- **서버 상태를 봅니다.** 게이트웨이, 메시징 플랫폼별 상태, Hermes 버전.
+- **안전하게 연결합니다.** Tailscale·HTTPS를 기본으로 하고, 서버 안에서만 열린 대시보드에는 앱 안 **SSH 터널**(비밀번호·개인 키, 호스트 키 고정)을 씁니다.
+- **개인정보를 지킵니다.** 비밀번호·토큰·SSH 키는 Android Keystore로 암호화하고 백업에서 뺍니다. 분석·광고·추적이 없습니다.
+- 여러 서버, 다크·라이트 테마, 한국어·영어를 지원합니다.
+
+## 필요한 것
+
+- Hermes Agent **v0.23 이상**, 대시보드 실행(`hermes dashboard`), 아이디·비밀번호 로그인(`HERMES_DASHBOARD_BASIC_AUTH_USERNAME` / `…_PASSWORD`).
+- 폰에서 서버에 닿는 길: Tailscale(권장), 내부망, 또는 SSH.
+
+```bash
+tailscale serve --bg --https=9443 http://127.0.0.1:9119
+# 앱에는 https://<기기>.<tailnet>.ts.net:9443 입력
+```
+
+## 설치
+
+| 채널 | 방법 | 업데이트 |
+|---|---|---|
+| GitHub | [Releases](https://github.com/jeiel85/caduceus-android/releases/latest)에서 APK 받기 | 설정 → 업데이트 확인 |
+| Google Play | 비공개 테스트(alpha) | Play 스토어 |
+
+두 빌드는 서명 키가 달라 서로 덮어 설치할 수 없습니다. 채널을 바꾸려면 먼저 앱을 지우세요.
+
+## 구조
+
+Jetpack Compose 기반 MVVM, 단일 모듈입니다. 패턴을 고른 이유와 모듈별 책임은 [설계서 §4](docs/DESIGN.md)에 있습니다.
+
+## 라이선스
+
+[MIT](LICENSE)

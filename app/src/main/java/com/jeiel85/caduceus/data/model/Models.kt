@@ -1,0 +1,97 @@
+package com.jeiel85.caduceus.data.model
+
+import java.util.UUID
+
+/** How the app reaches a Hermes dashboard. Secrets live in [com.jeiel85.caduceus.data.store.ServerStore], not here. */
+data class ServerConfig(
+  val id: String = UUID.randomUUID().toString(),
+  val name: String,
+  /** Dashboard origin as the phone sees it, e.g. `https://host.tailnet.ts.net:9443`. Ignored when [ssh] is set. */
+  val baseUrl: String,
+  val username: String,
+  val ssh: SshConfig? = null,
+)
+
+enum class SshAuth { PASSWORD, PRIVATE_KEY }
+
+data class SshConfig(
+  val host: String,
+  val port: Int = 22,
+  val user: String,
+  val auth: SshAuth = SshAuth.PASSWORD,
+  /** Where the dashboard listens, as seen from the SSH server. */
+  val remoteHost: String = "127.0.0.1",
+  val remotePort: Int = 9119,
+  /** SHA-256 fingerprint the user accepted on first connect (trust on first use). */
+  val hostKeyFingerprint: String? = null,
+)
+
+data class Tokens(
+  val accessToken: String,
+  val refreshToken: String,
+  val expiresAtEpochSec: Long,
+  val provider: String,
+)
+
+data class ServerStatus(
+  val version: String,
+  val gatewayRunning: Boolean,
+  val gatewayState: String,
+  val platforms: List<PlatformState>,
+)
+
+data class PlatformState(val name: String, val state: String, val needsAttention: Boolean)
+
+data class Profile(
+  val name: String,
+  val model: String,
+  val provider: String,
+  val isDefault: Boolean,
+  val gatewayRunning: Boolean,
+  val skillCount: Int,
+  val description: String,
+)
+
+data class SessionSummary(
+  val id: String,
+  val title: String,
+  val preview: String,
+  val startedAtEpochSec: Double,
+  val messageCount: Int,
+  val source: String,
+)
+
+data class CronJob(
+  val id: String,
+  val name: String,
+  val scheduleDisplay: String,
+  val enabled: Boolean,
+  val paused: Boolean,
+  val profile: String,
+  val lastStatus: String?,
+  val lastRunAt: String?,
+  val nextRunAt: String?,
+  val lastError: String?,
+  val prompt: String,
+)
+
+enum class Role { USER, ASSISTANT, SYSTEM }
+
+data class ChatMessage(
+  val key: String,
+  val role: Role,
+  val text: String,
+  val streaming: Boolean = false,
+  val tools: List<ToolCall> = emptyList(),
+)
+
+data class ToolCall(val id: String, val name: String, val summary: String, val done: Boolean, val failed: Boolean = false)
+
+/** A server→client `approval` request, answered with one of [choices]. */
+data class ApprovalRequest(
+  val requestId: String,
+  val sessionId: String,
+  val command: String,
+  val description: String,
+  val choices: List<String>,
+)

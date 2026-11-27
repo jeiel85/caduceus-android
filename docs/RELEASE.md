@@ -1,0 +1,43 @@
+# 릴리스 절차
+
+## 버전
+- `app/build.gradle.kts`의 `versionName`과 태그(`vX.Y.Z`)가 같아야 합니다. 릴리스 워크플로가 확인합니다.
+- `versionCode`는 릴리스마다 1씩 올립니다(Play가 같은 값을 거부).
+- `CHANGELOG.md`에 `## vX.Y.Z - YYYY-MM-DD` 절을 먼저 씁니다. 그 절이 GitHub 릴리스 노트가 됩니다.
+- Play 출시 노트는 `fastlane/metadata/android/{ko-KR,en-US}/changelogs/<versionCode>.txt`(500자 이하, '~했습니다' 투)입니다.
+
+## 서명 키
+| 채널 | 파일(로컬, git 제외) | 환경 변수 접두사 |
+|---|---|---|
+| Play 업로드 키 | `.keystore/caduceus-play-upload.p12`, `.keystore/play-release-signing.properties` | `CADUCEUS_PLAY_` |
+| GitHub APK 키 | `.keystore/caduceus-github-release.p12`, `.keystore/github-release-signing.properties` | `CADUCEUS_GITHUB_` |
+
+- 백업: `G:\내 드라이브\모바일 앱 개발\Caduceus\릴리즈 키스토어\` (키스토어와 properties 함께).
+- 인증서 SHA-256 지문은 `.github/workflows/android.yml`의 `Verify release signing certificates` 단계에 적혀 있어, 시크릿이 바뀌면 릴리스가 멈춥니다.
+- CI 시크릿: `CADUCEUS_PLAY_KEYSTORE_BASE64`, `CADUCEUS_PLAY_STORE_PASSWORD`, `CADUCEUS_PLAY_KEY_ALIAS`, `CADUCEUS_PLAY_KEY_PASSWORD`, 그리고 `CADUCEUS_GITHUB_*` 같은 네 개.
+
+## GitHub 릴리스
+1. 버전·CHANGELOG·출시 노트를 커밋하고 main에 올립니다.
+2. `git tag vX.Y.Z && git push origin vX.Y.Z`
+3. 워크플로가 테스트 → 서명 빌드 → 지문 확인 → 릴리스(APK, R8 매핑)를 만들고, Play용 AAB를 아티팩트로 올립니다.
+
+## Play (비공개 테스트 alpha)
+전역 스킬 `play-publish`로 올립니다. Chrome으로 Play Console을 조작하지 않습니다.
+
+```powershell
+gh run download <run-id> -n caduceus-play-aab -D dist
+pwsh ~/.claude/skills/play-publish/play-publish.ps1 -PackageName com.jeiel85.caduceus -ShowTracks
+pwsh ~/.claude/skills/play-publish/play-publish.ps1 -PackageName com.jeiel85.caduceus -AabPath dist/app-play-release.aab `
+  -Track alpha -VersionName X.Y.Z -NotesKoFile fastlane/metadata/android/ko-KR/changelogs/<code>.txt `
+  -NotesEnFile fastlane/metadata/android/en-US/changelogs/<code>.txt -DryRun
+# 확인 후 -DryRun을 빼고 다시 실행
+```
+
+- 처음 한 번은 Play Console에서 앱 만들기, 서비스 계정 권한 부여, 스토어 등록정보·데이터 보안·콘텐츠 등급, 테스터 목록이 필요합니다(API로 안 됨).
+- 한 번도 게시하지 않은 앱은 `-Status draft`로 올리고 콘솔에서 검토를 제출합니다.
+
+## 로컬 확인
+```powershell
+./gradlew testGithubDebugUnitTest testPlayDebugUnitTest assembleGithubRelease bundlePlayRelease
+```
+UI는 `tools/fake-hermes`와 에뮬레이터로 확인합니다(README).

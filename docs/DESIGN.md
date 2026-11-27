@@ -1,0 +1,295 @@
+# Caduceus 설계서
+
+셀프호스트 Hermes Agent용 비공식 안드로이드 클라이언트의 설계서입니다.
+작성일은 2026-11-28이고, 기준 서버는 Hermes Agent v0.23.4(Docker, hermes-a1)입니다.
+
+> Caduceus는 Nous Research의 공식 앱이 아닙니다. 앱 이름과 아이콘에 Hermes 상표를 쓰지 않고, 설명에만 "for Hermes Agent"로 호환 대상을 밝힙니다.
+
+---
+
+## 1. 문제와 목표
+
+### 1.1 해결할 문제
+- Hermes Agent를 내 서버(Docker, VPS, 홈랩)에 올려 두면 폰에서 쓸 수 있는 길이 메신저 봇(Telegram 등)이나 웹 대시보드뿐입니다.
+- 메신저 봇으로는 승인 요청, 크론 관리, 세션 이어보기, 상태 확인이 불편합니다. 웹 대시보드는 모바일 화면에 맞지 않습니다.
+- 공식 모바일 앱(Hermes Mobile)은 대기자 명단 단계입니다. 셀프호스트 연결이 되는지도 공개 문서로 확인되지 않습니다(2026-11-28 기준).
+
+### 1.2 목표
+1. **내 서버에 바로 붙습니다.** 서버에 아무것도 설치하지 않고, Hermes가 이미 제공하는 대시보드 API(`hermes dashboard`)만 씁니다.
+2. **폰에서 하는 일 세 가지를 잘합니다.** 대화(스트리밍), 승인(위험 명령 허용/거부), 자동화(크론 상태·즉시 실행·일시정지)입니다.
+3. **안전하게 연결합니다.** Tailscale/HTTPS를 기본으로 권장하고, 대시보드를 밖에 열지 않아도 되도록 앱 안 SSH 터널을 둡니다. 비밀값은 기기 안에서만 암호화해 보관합니다.
+
+### 1.3 성공 기준 (MVP)
+- 새 서버를 처음 연결하는 데 1분 이내(주소·아이디·비밀번호 입력 → 홈 화면).
+- 홈 화면에서 게이트웨이·메시징·크론 실패를 한눈에 봅니다.
+- 승인 요청이 오면 앱에서 바로 허용/거부하고, 그 결과가 에이전트에 반영됩니다.
+- 측정: 비공개 테스트 트랙 피드백과 GitHub 이슈. 앱은 사용 통계를 수집하지 않습니다.
+
+---
+
+## 2. 벤치마킹
+
+조사 범위는 공식 앱, 커뮤니티 클라이언트, 그리고 Hermes 밖의 에이전트 원격 앱입니다. 근거는 각 저장소 README와 리뷰 글이며 설치는 하지 않았습니다.
+
+### 2.1 Hermes 클라이언트
+
+| 앱 | 플랫폼·소스 | 연결 방식 | 강점 | 약점 |
+|---|---|---|---|---|
+| Hermes Mobile (Nous 공식, 베타) | iOS·Android, 비공개 | Nous Cloud, 셀프호스트 Webapp(:9120) | 기능 범위가 가장 넓음(스킬 허브, 메모리 그래프, 칸반, SSH 터미널) | 대기자 명단, 셀프호스트 문서 없음, 지연·재접속 불만 |
+| Hermes Mobile (F-Droid `com.m57.hermescontrol`) | Android, Apache-2.0, ★510 | 대시보드 REST + `/api/ws`, 비밀번호·토큰·mTLS·CF Access, JSch SSH 터널 | 대시보드 API를 거의 다 덮음 | 화면이 많아 복잡, HTTP에서 Secure 쿠키 버그 이력 |
+| Hermex | iOS, MIT, ★1.9k | 대시보드 :9119, Tailscale Serve 권장 | 스티어·승인·세션 고정·Live Activities | iOS 전용, 푸시는 별도 플러그인 필요 |
+| Hermes Fleet | iOS, MIT | `/fleet pair` 코드 짝맺기 | 재접속 후 스트리밍 이어받기, 무엇을 승인하는지 보여 주는 화면 | 푸시·오프라인 미구현 |
+| Kyllene | KMP, MIT, ★350 | 대시보드 직결 | 알림에서 바로 승인, 암호화 오프라인 캐시, 앱 잠금 | 칸반 없음 |
+| Ares | Flutter, MIT, ★573 | API 서버(:8642) SSE + 대시보드 | FCM·UnifiedPush | 서명 안 된 APK 이력 |
+| Hermes-Relay | Kotlin, MIT, ★463 | 대시보드 + 별도 Relay 플러그인 | QR 짝맺기, TOFU 핀닝 | 서버에 플러그인 설치 필요 |
+| Hermes Conduit | iOS, ★706 | HTTP Basic 프록시 문서화 | 대시보드 여러 개 결합 | iOS 전용 |
+
+### 2.2 Hermes 밖의 참고 앱
+- **Claude Code Remote Control / Happy Coder**: 작업 완료·결정 필요 시 푸시, 세션 딥링크, QR 짝맺기.
+- **Termius**: SSH 키 관리, 생체 잠금, 포트포워딩 UX.
+- **ChatGPT·Claude 앱**: 스트리밍 표시, 코드 블록 복사, 음성 입력.
+
+### 2.3 시사점
+- **연결이 가장 큰 진입 장벽입니다.** 401이 프록시에서 났는지 Hermes에서 났는지, WebSocket 업그레이드가 막혔는지를 사용자가 알 수 없습니다. 연결 단계를 보여 주고 원인별로 안내하면 차별점이 됩니다.
+- **승인은 폰에서 가장 가치가 큰 기능입니다.** 에이전트가 승인 대기로 멈춰 있는 시간을 줄여 줍니다.
+- **화면 수를 늘리기보다 자주 하는 일을 짧게 만듭니다.** 기능이 많은 앱일수록 "복잡하다"는 평이 따라옵니다.
+
+---
+
+## 3. 기능 목록
+
+우선순위: **P0** = MVP(v0.1.0, 이번 배포), **P1** = 다음 마이너, **P2** = 이후 검토, **D** = 차별화 기능.
+
+### 3.1 연결·계정
+| 기능 | 우선순위 | 비고 |
+|---|---|---|
+| 대시보드 주소 + 아이디/비밀번호 로그인(네이티브 PKCE) | P0 | `/auth/native/*`, 브라우저 없이 처리 |
+| 토큰 자동 갱신, 만료 시 저장된 비밀번호로 재로그인 | P0 | |
+| 여러 서버 저장·전환 | P0 | |
+| SSH 터널(비밀번호·개인 키, 호스트 키 TOFU 고정) | P0 | JSch + Bouncy Castle |
+| 공용망 http 주소 경고 | P0 | Tailscale(100.64/10, *.ts.net)·사설망은 예외 |
+| 연결 단계 표시(SSH → 접속 → 로그인 → 상태) | P0 | |
+| 연결 진단(프록시 401 vs Hermes 401, WS 차단, 버전 미달) | P1, D | |
+| 리버스 프록시 HTTP Basic + `X-Hermes-Session-Token` | P1 | Caddy/nginx 앞단 사용자 |
+| QR로 서버 추가(`hermes dashboard` 화면의 정보) | P2 | |
+| mTLS·사설 CA·Cloudflare Access 헤더 | P2 | |
+| OAuth 공급자(Nous 로그인) 브라우저 흐름 | P2 | Custom Tabs + 루프백 |
+
+### 3.2 대화
+| 기능 | 우선순위 | 비고 |
+|---|---|---|
+| 프로필(에이전트)별 새 대화 | P0 | `session.create {profile}` |
+| 스트리밍 응답(`message.delta`), 생각 중 표시 | P0 | |
+| 도구 실행 칩(`tool.start/complete`) | P0 | |
+| 마크다운 렌더링(제목·목록·코드·인용·링크), 복사 | P0 | |
+| 승인 요청 카드(이번만/세션/항상/거부) | P0, D | 서버→클라이언트 `approval` 요청 |
+| 멈추기(`session.interrupt`) | P0 | |
+| 기존 대화 이어하기(`session.resume`, 기록 표시) | P0 | 텔레그램·크론 세션 포함 |
+| 끊김 감지 후 자동 재연결 | P0 | |
+| 스티어(실행 중 추가 지시), 대기열 | P1 | |
+| 이미지·파일 첨부(`image.attach_bytes`, `/api/chat/file-upload`) | P1 | |
+| 음성 입력(`/api/audio/transcribe`), 읽어 주기 | P2 | |
+| 질문 응답(`clarify`), sudo·비밀값 요청 | P1 | 지금은 정중히 거절(-32601) |
+| 세션 분기·내보내기·삭제·제목 변경 | P2 | |
+| 표 렌더링, 수식, 이미지 미리보기 | P2 | |
+
+### 3.3 대화 목록
+| 기능 | 우선순위 |
+|---|---|
+| 최근 세션 목록(출처 아이콘: 메신저·크론·터미널) | P0 |
+| 프로필 필터, 검색(`/api/sessions/search`) | P0 |
+| 당겨서 새로고침 | P0 |
+| 고정·보관, 무한 스크롤 | P1 |
+| 암호화 오프라인 캐시(마지막 목록·대화 읽기 전용) | P2 |
+
+### 3.4 홈(상태)
+| 기능 | 우선순위 |
+|---|---|
+| 서버 이름·Hermes 버전·게이트웨이 상태 | P0 |
+| 메시징 플랫폼별 상태 점(연결/주의/꺼짐) | P0 |
+| 크론 요약(활성·일시정지·실패 수) | P0 |
+| 프로필 카드(모델·스킬 수·설명)와 새 대화 버튼 | P0 |
+| "오늘" 인박스: 승인 대기·크론 실패·칸반 블록을 한 피드로 | P1, D |
+| 시스템 지표(`/api/system/stats`), 업데이트 확인(`/api/hermes/update/check`) | P1 |
+| 게이트웨이 재시작·백업 다운로드(확인 대화상자 필수) | P2 |
+
+### 3.5 자동화(크론)
+| 기능 | 우선순위 |
+|---|---|
+| 작업 목록(일정, 프로필, 최근 상태, 다음 실행, 최근 오류) | P0 |
+| 지금 실행·일시정지·재개 | P0 |
+| 실행 이력(`/api/cron/jobs/{id}/runs`)과 그 세션 열기 | P1 |
+| 생성·수정·삭제, 블루프린트로 만들기 | P2 |
+
+### 3.6 그 밖의 관리
+| 기능 | 우선순위 |
+|---|---|
+| 칸반 보드 보기·카드 이동(`/api/plugins/kanban/*`) | P2 |
+| 스킬·툴셋 켜고 끄기, MCP 상태 | P2 |
+| 메모리·SOUL 보기/편집 | P2 |
+| 로그 꼬리 보기 | P2 |
+
+### 3.7 알림 (D)
+| 기능 | 우선순위 | 비고 |
+|---|---|---|
+| 앱이 열려 있을 때 승인 요청 알림 | P1 | 포그라운드 서비스, 소켓 유지 |
+| 알림에서 바로 허용/거부 | P1, D | |
+| 앱이 닫혀 있을 때 푸시 | P2 | FCM은 서버 플러그인이 필요해 보류. ntfy/UnifiedPush 검토 |
+
+### 3.8 앱 공통
+| 기능 | 우선순위 |
+|---|---|
+| 다크/라이트/시스템 테마, 브랜드 색 | P0 |
+| 한국어·영어 | P0 |
+| GitHub 빌드 업데이트 확인(릴리스 페이지 링크) | P0 |
+| 앱 잠금(생체 인증), 화면 캡처 차단 옵션 | P1 |
+| 홈 화면 위젯(크론 실패·승인 대기) | P2 |
+| 태블릿 2단 레이아웃 | P2 |
+
+---
+
+## 4. 아키텍처
+
+### 4.1 패턴 선택: MVVM (단일 모듈)
+- **MVC를 먼저 검토했습니다.** 안드로이드에서는 Activity가 컨트롤러와 뷰를 겸하게 되어 책임이 섞이고, Compose와도 맞지 않아 쓰지 않습니다.
+- **MVVM을 고른 이유**
+  - Jetpack Compose는 상태(StateFlow)를 구독해 화면을 그리는 구조라 ViewModel과 자연스럽게 맞습니다.
+  - 화면 회전·프로세스 재생성에도 ViewModel이 연결과 대화 상태를 유지합니다.
+  - 데이터 계층(`data/`)이 안드로이드 UI에 의존하지 않아, 인증·프로토콜·파서를 단위 테스트할 수 있습니다.
+- **Clean Architecture(도메인 계층·UseCase 분리)는 지금 규모에서 과합니다.** 화면이 다섯 개이고 각 기능이 API 호출 한두 개라, UseCase 계층은 전달만 하는 코드가 됩니다. 기능이 늘어 한 ViewModel이 여러 API를 조합하기 시작하면 그때 도입합니다.
+- **DI 프레임워크(Hilt 등)를 쓰지 않습니다.** 의존 객체가 4개(OkHttp, 저장소, 연결, 설정)라 `AppContainer` 한 곳에서 직접 만듭니다.
+
+### 4.2 모듈(패키지)별 책임
+
+```
+com.jeiel85.caduceus
+├── CaduceusApp, AppContainer     앱 시작, 의존 객체 생성, BC 보안 공급자 등록
+├── MainActivity                  스플래시, 엣지투엣지, 테마 적용
+├── data/                         ── 안드로이드 UI에 의존하지 않는 계층 ──
+│   ├── model/Models.kt           서버 설정·토큰·상태·세션·크론·메시지 등 값 객체
+│   ├── net/HermesAuth.kt         네이티브 PKCE 로그인·토큰 갱신
+│   ├── net/HermesApi.kt          대시보드 REST 호출(상태·프로필·세션·크론·WS 티켓)
+│   ├── net/HermesSocket.kt       /api/ws JSON-RPC 2.0: 요청/응답, 이벤트, 서버 요청
+│   ├── ssh/SshTunnel.kt          SSH 로컬 포트포워딩, 호스트 키 TOFU
+│   ├── store/SecretBox.kt        Android Keystore AES-GCM 암호화
+│   ├── store/ServerStore.kt      서버 목록(JSON)과 암호화된 비밀값 보관
+│   └── Connection.kt             활성 서버와의 링크: 터널 → 로그인 → API/소켓 수명 관리
+├── ui/                           ── 화면과 상태 ──
+│   ├── AppViewModels.kt          MainViewModel(서버·연결·테마), DashboardViewModel(홈·목록·크론)
+│   ├── AppRoot.kt                라우팅(메인 탭 / 대화 / 연결), 하단 탭
+│   ├── connect/ConnectScreen     서버 추가·편집, SSH 설정
+│   ├── home/HomeScreens          홈·대화 목록·자동화 화면
+│   ├── chat/ChatViewModel        한 대화의 소켓 이벤트 → 화면 상태
+│   ├── chat/ChatScreen, Markdown 대화 화면, 마크다운 파서·렌더러
+│   ├── settings/SettingsScreen   서버 관리, 테마, 정보
+│   ├── components/               브랜드 마크, 상태 점·알약, 카드
+│   └── theme/                    색·글꼴·모양
+└── update/UpdateSection          채널별 구현(play: 빈 함수, github: 릴리스 확인)
+```
+
+- **흐름:** 화면 → ViewModel → `Connection`/`HermesApi`/`HermesSocket` → 서버. 반대 방향은 StateFlow 구독뿐입니다.
+- **입력 처리와 흐름 제어 분리:** 화면은 입력을 콜백으로 넘기기만 하고, 언제 무엇을 호출할지는 ViewModel이 정합니다.
+- **데이터 접근과 업무 처리 분리:** JSON 파싱과 HTTP는 `data/net`에만 있고, ViewModel은 값 객체만 다룹니다.
+
+### 4.3 테스트 전략
+| 대상 | 방법 |
+|---|---|
+| 네이티브 로그인 계약(쿠키·PKCE·코드 교환·만료) | MockWebServer로 v0.23.4 응답 재현 (`AuthFlowTest`) |
+| 마크다운 파서, 주소 정규화, 사설망 판정, 저장 형식 왕복, JSON-RPC 분배 | Robolectric 단위 테스트 (`CoreLogicTest`) |
+| GitHub 채널 버전 비교 | 채널 전용 단위 테스트 |
+| 화면·흐름 전체 | `tools/fake-hermes`(가짜 대시보드 + SSH 서버) + 에뮬레이터 |
+| 실서버 프로토콜 | hermes-a1에서 프로브 스크립트로 로그인·REST·WS·스트리밍 확인(2026-11-27) |
+
+---
+
+## 5. 서버 연동 상세 (Hermes v0.23.4에서 확인)
+
+### 5.1 로그인 (RFC 8252 네이티브 앱 흐름)
+1. `GET /api/auth/providers` → 비밀번호 공급자(`basic`)가 있는지 확인합니다. 빈 목록이면 인증 없는 대시보드(루프백·`--insecure`)로 봅니다.
+2. `GET /auth/native/authorize?provider=basic&code_challenge=<S256>&code_challenge_method=S256&redirect_uri=http://127.0.0.1:53682/callback&state=<랜덤>`
+   → 302 `/login`, PKCE 쿠키 설정.
+3. `POST /auth/password-login {provider, username, password}` (위 쿠키 포함)
+   → `{"ok":true,"next":"http://127.0.0.1:53682/callback?code=…&state=…"}`.
+   루프백 주소에서 실제로 대기하지 않고 `next`에서 코드만 꺼냅니다. `state`가 다르면 중단합니다.
+4. `POST /auth/native/token {code, code_verifier}` → `{access_token, refresh_token, expires_at, provider}`.
+5. 이후 모든 REST 호출에 `Authorization: Bearer <access_token>`을 붙입니다. 만료 60초 전이나 401을 받으면 `POST /auth/native/refresh`로 갱신하고, 그것도 실패하면 저장된 비밀번호로 1~4를 다시 합니다.
+
+### 5.2 실시간 대화 (`/api/ws`)
+- `POST /api/auth/ws-ticket` → 30초 1회용 티켓. `ws(s)://<origin>/api/ws?ticket=<티켓>`으로 연결합니다.
+- 연결 직후 서버가 `gateway.ready` 이벤트를 보냅니다. 클라이언트는 `client.capabilities {server_requests: true}`를 보내야 승인 요청을 받습니다(보내지 않으면 서버가 즉시 실패 처리).
+- 프레임은 JSON-RPC 2.0입니다.
+  - 요청: `session.create {profile}`, `session.resume {session_id, profile}`, `prompt.submit {session_id, text}`, `session.interrupt`, `session.close`.
+  - 이벤트: `{"method":"event","params":{"type":…,"session_id":…,"payload":{…}}}`.
+    쓰는 유형: `message.start/delta/complete`, `thinking.delta`, `tool.start/complete`, `session.title`, `session.info`, `status.update`, `request.cancel`, `error`.
+  - 서버 요청: `{"id":"srq-…","method":"approval","params":{command, description, choices}}`.
+    답: `{"id":"srq-…","result":{"choice":"once|session|always|deny"}}`. 처리하지 않는 요청(`clarify`, `sudo`, `secret` 등)에는 `-32601` 오류로 답해 에이전트가 기다리지 않게 합니다.
+- `session.create`는 실시간 id(`session_id`)와 저장 id(`stored_session_id`)를 따로 줍니다. 목록·이어하기에는 저장 id를 씁니다.
+
+### 5.3 SSH 터널
+- 대상: 대시보드가 서버 루프백(127.0.0.1:9119)에서만 열려 있는 구성.
+- 앱이 `127.0.0.1:<임시 포트> → remoteHost:remotePort` 로컬 포워딩을 열고, 그 주소로 HTTP/WS를 그대로 씁니다.
+- 호스트 키는 처음 본 SHA-256 지문을 저장하고(TOFU), 이후 다르면 **키 교환 단계에서** 연결을 끊습니다. 비밀번호나 키가 가짜 서버로 가지 않습니다.
+- 인증: 비밀번호 또는 개인 키(OpenSSH/PEM, 암호 지원). Ed25519는 Bouncy Castle 공급자로 처리합니다.
+
+### 5.4 REST
+| 용도 | 경로 |
+|---|---|
+| 상태 | `GET /api/status` |
+| 프로필 | `GET /api/profiles` |
+| 세션 목록·검색 | `GET /api/sessions?limit=&profile=`, `GET /api/sessions/search?q=` |
+| 크론 | `GET /api/cron/jobs`, `POST /api/cron/jobs/{id}/trigger|pause|resume` |
+| WS 티켓 | `POST /api/auth/ws-ticket` |
+
+---
+
+## 6. 화면 설계
+
+| 화면 | 구성 | 주요 동작 |
+|---|---|---|
+| 연결 | 브랜드 마크, 설명, 서버 카드(이름·주소·아이디·비밀번호), SSH 카드(토글·호스트·포트·사용자·인증 방식·대상 호스트/포트·고정 키), 연결 버튼(단계 표시), 도움말 | 저장하고 연결, 실패 이유 표시 |
+| 홈 | 히어로 카드(서버·버전·게이트웨이), 메시징 상태 알약, 자동화 요약 카드, 에이전트 카드 목록 | 당겨서 새로고침, 에이전트별 새 대화, 자동화 탭 이동 |
+| 대화 목록 | 검색창, 프로필 필터 칩, 세션 카드(출처 아이콘·제목·미리보기·메시지 수·상대 시간), 새 대화 버튼 | 이어하기, 새 대화 |
+| 대화 | 상단(제목·프로필·모델), 말풍선(사용자)·마크다운(에이전트), 도구 칩, 생각 중 표시, 승인 카드, 입력창(보내기/멈추기) | 보내기, 멈추기, 승인, 복사 |
+| 자동화 | 작업 카드(상태 아이콘·일정·프로필·다음/최근 실행·오류) | 지금 실행, 일시정지/재개 |
+| 설정 | 서버 목록(선택·편집·삭제), 서버 추가, 테마, 정보(버전·채널·업데이트·소스·개인정보) | |
+
+**디자인 원칙**
+- 밤하늘 남색 바탕에 금색(지팡이)·청록·하늘색(두 뱀) 포인트를 씁니다. 라이트 테마도 같은 색 계열입니다.
+- 모서리는 18~28dp로 둥글게, 카드는 면 색 차이로 구분하고 그림자를 쓰지 않습니다.
+- 아이콘은 코드로 그린 벡터 하나로 앱 아이콘·스플래시·화면 장식에 같이 씁니다.
+
+---
+
+## 7. 보안·개인정보
+- **저장:** 서버 목록(비밀 아님)은 앱 전용 SharedPreferences에, 비밀번호·토큰·SSH 키는 Android Keystore의 AES-256-GCM 키로 암호화해 둡니다. 키는 기기 밖으로 나가지 않습니다.
+- **백업 제외:** 클라우드 백업과 기기 이전 모두에서 앱 데이터를 뺍니다(`data_extraction_rules.xml`, `allowBackup=false`).
+- **전송:** https와 사설망(Tailscale 100.64.0.0/10, *.ts.net, RFC1918, 루프백) http만 경고 없이 씁니다. 공용망 http는 연결 화면에서 경고합니다. 평문 허용은 SSH 터널(127.0.0.1)과 사설망 때문이며, 이 이유를 `network_security_config.xml`에 적어 두었습니다.
+- **수집하지 않음:** 분석·광고·충돌 보고 SDK가 없습니다. 앱은 사용자가 입력한 서버와 (GitHub 빌드에서 업데이트 확인을 누를 때만) GitHub API에만 접속합니다.
+- **승인 표시:** 서버가 가린(redacted) 명령을 그대로 보여 주고, 앱이 따로 해석하지 않습니다.
+
+---
+
+## 8. 배포 채널
+| 채널 | 빌드 | 서명 키 | 업데이트 |
+|---|---|---|---|
+| GitHub Releases | `githubRelease` APK | GitHub 전용 키 | 설정 > 업데이트 확인 → 릴리스 페이지(설치 권한 없음) |
+| Google Play (비공개 테스트 alpha) | `playRelease` AAB | Play 업로드 키(Play 앱 서명) | Play 스토어 |
+
+- 두 채널은 서명이 달라 서로 덮어 설치할 수 없습니다. 채널을 바꾸려면 지우고 다시 설치합니다.
+- `applicationId`는 `com.jeiel85.caduceus`, 디버그는 `.debug`가 붙습니다.
+
+---
+
+## 9. 로드맵
+- **v0.1 (MVP, 2026-11-28):** 3.x의 P0 전부.
+- **v0.2:** 앱이 열려 있을 때 승인 알림과 알림 속 허용/거부, 연결 진단, 리버스 프록시 Basic 지원, 크론 실행 이력, 스티어, 첨부.
+- **v0.3:** "오늘" 인박스, 앱 잠금, 오프라인 캐시.
+- **이후:** 칸반, 스킬·메모리 관리, 위젯, 태블릿 레이아웃, 서버 플러그인 기반 푸시.
+
+## 10. 위험과 대응
+| 위험 | 대응 |
+|---|---|
+| Hermes가 대시보드 API를 바꿈(빠른 릴리스 주기) | 연결 시 `/api/status` 버전 확인, 모르는 이벤트·필드는 무시, 실패 시 버전 안내. `tools/fake-hermes`를 새 버전에 맞춰 갱신 |
+| 공식 앱이 셀프호스트를 지원하게 됨 | 셀프호스트 운영자용 기능(SSH 터널, 크론 운영, 연결 진단)에 집중 |
+| 이름 충돌(같은 이름의 Hermes PWA `caduceus-dashboard`, ★1) | 패키지명이 겹치지 않음. 스토어 이름에 "for Hermes Agent"를 붙여 구분 |
+| Play 사칭 정책 | 이름·아이콘에 Hermes·Nous 상표를 쓰지 않고, 비공식임을 앱·스토어·README에 명시 |

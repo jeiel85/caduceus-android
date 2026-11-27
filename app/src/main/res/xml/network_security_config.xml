@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cleartext is allowed because a self-hosted dashboard is commonly reached over a private
+     overlay (Tailscale 100.x, LAN) or through the app's own SSH tunnel on 127.0.0.1, where the
+     transport is already encrypted. The connect screen warns when a plain http:// address is
+     not private (docs/DESIGN.md §7). -->
+<network-security-config>
+  <base-config cleartextTrafficPermitted="true">
+    <trust-anchors>
+      <certificates src="system" />
+    </trust-anchors>
+  </base-config>
+</network-security-config>

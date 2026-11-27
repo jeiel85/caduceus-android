@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="tagline">셀프호스트 Hermes Agent를 손안에서</string>
+  <string name="unofficial">비공식 클라이언트입니다. Nous Research와 관계가 없습니다.</string>
+
+  <string name="nav_home">홈</string>
+  <string name="nav_chats">대화</string>
+  <string name="nav_cron">자동화</string>
+  <string name="nav_settings">설정</string>
+
+  <string name="connect_title">Hermes 서버 연결</string>
+  <string name="connect_edit_title">서버 편집</string>
+  <string name="connect_subtitle">Caduceus는 Hermes 대시보드(hermes dashboard)에 연결합니다. Tailscale HTTPS 주소, 내부망 주소, 또는 SSH 터널을 쓸 수 있습니다.</string>
+  <string name="field_name">표시 이름</string>
+  <string name="field_address">대시보드 주소</string>
+  <string name="field_username">대시보드 아이디</string>
+  <string name="field_password">대시보드 비밀번호</string>
+  <string name="field_password_saved">비워 두면 저장된 비밀번호를 씁니다</string>
+  <string name="ssh_toggle">SSH 터널로 연결</string>
+  <string name="ssh_toggle_desc">서버 안에서만 열려 있는 대시보드에 쓸 때</string>
+  <string name="field_ssh_host">SSH 호스트</string>
+  <string name="field_ssh_port">포트</string>
+  <string name="field_ssh_user">SSH 사용자</string>
+  <string name="ssh_auth_password">비밀번호</string>
+  <string name="ssh_auth_key">개인 키</string>
+  <string name="field_ssh_password">SSH 비밀번호</string>
+  <string name="field_ssh_key">개인 키 (OpenSSH / PEM)</string>
+  <string name="field_ssh_passphrase">키 암호 (선택)</string>
+  <string name="field_remote_host">서버에서 본 대시보드 호스트</string>
+  <string name="field_remote_port">대시보드 포트</string>
+  <string name="ssh_host_key">고정된 호스트 키: %1$s</string>
+  <string name="ssh_host_key_reset">호스트 키 잊기</string>
+  <string name="action_connect">연결</string>
+  <string name="action_cancel">취소</string>
+  <string name="action_retry">다시 시도</string>
+  <string name="action_sign_in">로그인</string>
+  <string name="action_delete">삭제</string>
+  <string name="step_ssh">SSH 터널 여는 중…</string>
+  <string name="step_http">대시보드에 접속하는 중…</string>
+  <string name="step_auth">로그인하는 중…</string>
+  <string name="step_status">서버 상태 읽는 중…</string>
+  <string name="warn_cleartext">공용망의 http 주소입니다. 비밀번호가 암호화되지 않은 채 전송됩니다. https, Tailscale 또는 SSH 터널을 쓰세요.</string>
+  <string name="tip_title">주소는 어디서 찾나요?</string>
+  <string name="tip_body">서버에서 “tailscale serve --https=9443 http://127.0.0.1:9119”를 실행한 뒤 https://기기이름.tailnet이름.ts.net:9443을 입력하세요. 아이디·비밀번호는 대시보드 로그인 정보(HERMES_DASHBOARD_BASIC_AUTH_*)입니다.</string>
+
+  <string name="home_gateway_running">게이트웨이 실행 중</string>
+  <string name="home_gateway_stopped">게이트웨이 %1$s</string>
+  <string name="home_platforms">메시징</string>
+  <string name="home_profiles">에이전트</string>
+  <string name="home_new_chat">새 대화</string>
+  <string name="home_skills">스킬 %1$d개</string>
+  <string name="home_default">기본</string>
+  <string name="home_cron_summary">자동화</string>
+  <string name="home_cron_counts">활성 %1$d · 일시정지 %2$d · 실패 %3$d</string>
+  <string name="offline">오프라인</string>
+  <string name="connecting">연결 중…</string>
+
+  <string name="chats_search">대화 검색</string>
+  <string name="chats_all">전체</string>
+  <string name="chats_empty">아직 대화가 없습니다</string>
+  <string name="chats_messages">메시지 %1$d개</string>
+  <string name="chat_new">새 대화</string>
+  <string name="chat_input">Hermes에게 메시지…</string>
+  <string name="chat_send">보내기</string>
+  <string name="chat_stop">멈추기</string>
+  <string name="chat_thinking">생각하는 중…</string>
+  <string name="chat_copy">복사</string>
+  <string name="chat_reconnect">연결이 끊겼습니다. 다시 연결하는 중…</string>
+  <string name="chat_empty_hint">무엇이든 물어보세요. 에이전트는 내 서버에서 자기 도구·스킬·메모리로 일합니다.</string>
+  <string name="approval_title">승인 필요</string>
+  <string name="approval_once">이번만 허용</string>
+  <string name="approval_session">이 세션 동안 허용</string>
+  <string name="approval_always">항상 허용</string>
+  <string name="approval_deny">거부</string>
+
+  <string name="cron_empty">예약된 작업이 없습니다</string>
+  <string name="cron_run_now">지금 실행</string>
+  <string name="cron_pause">일시정지</string>
+  <string name="cron_resume">재개</string>
+  <string name="cron_next">다음: %1$s</string>
+  <string name="cron_last">최근: %1$s</string>
+  <string name="cron_paused">일시정지됨</string>
+  <string name="cron_triggered">“%1$s” 실행을 시작했습니다</string>
+
+  <string name="settings_servers">서버</string>
+  <string name="settings_add_server">서버 추가</string>
+  <string name="settings_appearance">화면</string>
+  <string name="theme_system">시스템</string>
+  <string name="theme_dark">다크</string>
+  <string name="theme_light">라이트</string>
+  <string name="settings_about">정보</string>
+  <string name="settings_version">버전 %1$s (%2$s)</string>
+  <string name="settings_source">소스 코드</string>
+  <string name="settings_privacy">개인정보 처리방침</string>
+  <string name="settings_update">업데이트 확인</string>
+  <string name="update_available">새 버전 %1$s이 있습니다</string>
+  <string name="update_latest">최신 버전입니다</string>
+  <string name="update_failed">업데이트를 확인하지 못했습니다</string>
+  <string name="delete_server_confirm">%1$s와 저장된 로그인 정보를 이 폰에서 지울까요?</string>
+</resources>

@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caduceus — 셀프호스트 Hermes Agent를 손안에서</title>
+<meta name="description" content="셀프호스트 Hermes Agent용 비공식 안드로이드 클라이언트: 스트리밍 대화, 승인, 자동화, SSH 터널.">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<meta property="og:title" content="Caduceus — a pocket console for Hermes Agent">
+<meta property="og:description" content="Chat with your agents, approve risky commands, and watch automations — from your phone.">
+<meta property="og:image" content="https://jeiel85.github.io/caduceus-android/assets/screens/home.png">
+<style>
+:root{--bg:#0B1020;--panel:#141C36;--panel2:#1B2442;--ink:#E6E8F2;--mute:#B4BAD0;--gold:#E8B64C;--gold2:#F6D78B;--teal:#7FD1C7;--sky:#9DB4FF;--line:#2C3452}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){--bg:#FAF7F0;--panel:#FFFFFF;--panel2:#F2EDE2;--ink:#1C1B17;--mute:#55503F;--gold:#8A6414;--gold2:#7D5A0B;--teal:#00696A;--sky:#4458A9;--line:#E3DCCD}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans KR",sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--gold)}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+header{display:flex;align-items:center;justify-content:space-between;padding:18px 0}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;color:var(--ink);text-decoration:none}
+.brand img{width:34px;height:34px}
+nav a{color:var(--mute);text-decoration:none;margin-left:18px;font-size:15px}
+nav a:hover{color:var(--ink)}
+.hero{display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:center;padding:48px 0 32px}
+.eyebrow{display:inline-block;color:var(--teal);font-weight:600;font-size:14px;letter-spacing:.04em;text-transform:uppercase}
+h1{font-size:clamp(34px,5.2vw,56px);line-height:1.08;margin:10px 0 16px;letter-spacing:-.02em}
+h1 span{background:linear-gradient(90deg,var(--gold2),var(--gold));-webkit-background-clip:text;background-clip:text;color:transparent}
+.lead{color:var(--mute);font-size:18px;max-width:34em}
+.cta{display:flex;flex-wrap:wrap;gap:12px;margin:26px 0 10px}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:13px 20px;border-radius:999px;font-weight:600;text-decoration:none;border:1px solid var(--line);color:var(--ink)}
+.btn.primary{background:var(--gold);color:#2A1C00;border-color:transparent}
+.note{font-size:13px;color:var(--mute)}
+.phones{position:relative;height:540px}
+.phones img{position:absolute;width:250px;border-radius:28px;border:1px solid var(--line);box-shadow:0 30px 60px rgba(0,0,0,.35)}
+.phones img:first-child{left:0;top:30px;transform:rotate(-4deg)}
+.phones img:last-child{right:0;top:0;transform:rotate(3deg)}
+section{padding:44px 0}
+h2{font-size:30px;letter-spacing:-.01em;margin:0 0 8px}
+.sub{color:var(--mute);margin:0 0 26px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:22px}
+.card h3{margin:10px 0 6px;font-size:18px}
+.card p{margin:0;color:var(--mute);font-size:15px}
+.ico{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--panel2);font-size:20px}
+.shots{display:flex;gap:16px;overflow-x:auto;padding-bottom:10px;scroll-snap-type:x mandatory}
+.shots figure{margin:0;flex:0 0 220px;scroll-snap-align:start}
+.shots img{width:100%;border-radius:22px;border:1px solid var(--line)}
+.shots figcaption{text-align:center;color:var(--mute);font-size:14px;margin-top:8px}
+pre{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;overflow-x:auto;font:14px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}
+.steps{counter-reset:s;display:grid;gap:14px}
+.steps li{list-style:none;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px 18px 16px 58px;position:relative}
+.steps li::before{counter-increment:s;content:counter(s);position:absolute;left:18px;top:15px;width:26px;height:26px;border-radius:50%;background:var(--gold);color:#2A1C00;font-weight:700;display:grid;place-items:center;font-size:14px}
+.steps{padding:0;margin:0}
+footer{border-top:1px solid var(--line);padding:26px 0 40px;color:var(--mute);font-size:14px}
+footer a{color:var(--mute)}
+@media (max-width:860px){.hero{grid-template-columns:1fr}.phones{height:420px}.phones img{width:190px}.grid{grid-template-columns:1fr}nav a:not(.gh){display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <a class="brand" href="./"><img src="assets/icon.svg" alt="">Caduceus</a>
+  <nav><a href="#features">기능</a><a href="#setup">설정</a><a href="./">English</a><a class="gh" href="https://github.com/jeiel85/caduceus-android">GitHub</a></nav>
+</header>
+
+<div class="hero">
+  <div>
+    <span class="eyebrow">셀프호스트 Hermes Agent용</span>
+    <h1>내 에이전트를<br><span>손안에서.</span></h1>
+    <p class="lead">Caduceus는 Hermes 서버가 이미 띄워 둔 대시보드에 바로 연결합니다. 노트북을 열지 않고도 에이전트와 대화하고, 위험한 명령을 승인하고, 자동화를 살필 수 있습니다.</p>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/jeiel85/caduceus-android/releases/latest">APK 내려받기</a>
+      <a class="btn" href="https://github.com/jeiel85/caduceus-android">소스 보기</a>
+    </div>
+    <p class="note">Android 8.0 이상 · 무료 오픈소스(MIT) · Google Play 비공개 테스트</p>
+  </div>
+  <div class="phones" aria-hidden="true">
+    <img src="assets/screens/home.png" alt="">
+    <img src="assets/screens/chat.png" alt="">
+  </div>
+</div>
+
+<section id="features">
+  <h2>밖에서 필요한 것만 골라 담았습니다</h2>
+  <p class="sub">폰에서 실제로 하는 세 가지 일을 중심으로 만들었습니다.</p>
+  <div class="grid">
+    <div class="card"><div class="ico">💬</div><h3>스트리밍 대화</h3><p>어떤 프로필과도 실시간으로 대화합니다. 마크다운·코드 블록·도구 실행 표시·멈추기를 지원하고, 텔레그램이나 크론에서 시작한 세션도 이어 갑니다.</p></div>
+    <div class="card"><div class="ico">🛡️</div><h3>승인</h3><p>에이전트가 위험한 명령 전에 물어보면 무엇을 실행하려는지 그대로 보고, 이번만·세션 동안·항상 허용하거나 거부합니다.</p></div>
+    <div class="card"><div class="ico">⏱️</div><h3>자동화</h3><p>실패한 크론 작업과 오류를 한눈에 봅니다. 지금 실행, 일시정지, 재개.</p></div>
+    <div class="card"><div class="ico">📡</div><h3>서버 상태</h3><p>게이트웨이, 메시징 플랫폼별 상태, Hermes 버전을 한 화면에서 봅니다.</p></div>
+    <div class="card"><div class="ico">🔐</div><h3>SSH 터널 내장</h3><p>대시보드를 서버 안에만 열어 두세요. 비밀번호나 키로 SSH 포워딩하고 호스트 키를 고정합니다.</p></div>
+    <div class="card"><div class="ico">🙈</div><h3>개인정보 보호</h3><p>비밀값은 Android Keystore로 암호화하고 백업하지 않습니다. 분석·광고·계정이 없습니다.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>화면</h2>
+  <div class="shots">
+    <figure><img src="assets/screens/home.png" alt="Home screen" loading="lazy"><figcaption>홈</figcaption></figure>
+    <figure><img src="assets/screens/chat.png" alt="Conversation" loading="lazy"><figcaption>대화</figcaption></figure>
+    <figure><img src="assets/screens/approval.png" alt="Approval request" loading="lazy"><figcaption>승인</figcaption></figure>
+    <figure><img src="assets/screens/chats.png" alt="Chats list" loading="lazy"><figcaption>대화 목록</figcaption></figure>
+    <figure><img src="assets/screens/automations.png" alt="Automations" loading="lazy"><figcaption>자동화</figcaption></figure>
+    <figure><img src="assets/screens/ssh.png" alt="SSH tunnel settings" loading="lazy"><figcaption>SSH 터널</figcaption></figure>
+  </div>
+</section>
+
+<section id="setup">
+  <h2>1분이면 연결합니다</h2>
+  <ol class="steps">
+    <li>Hermes Agent v0.23 이상에서 대시보드를 켜고 로그인을 설정합니다: <code>HERMES_DASHBOARD_BASIC_AUTH_USERNAME</code>, <code>…_PASSWORD</code>.</li>
+    <li>사설망으로만 엽니다. Tailscale이라면:<pre>tailscale serve --bg --https=9443 http://127.0.0.1:9119</pre>이 단계 대신 앱의 SSH 터널을 써도 됩니다.</li>
+    <li>Caduceus를 열고 <code>https://&lt;기기&gt;.&lt;tailnet&gt;.ts.net:9443</code>과 아이디·비밀번호를 입력하면 끝입니다.</li>
+  </ol>
+</section>
+
+<footer>
+  <p>Caduceus는 독립 비공식 클라이언트이며 Nous Research와 관계가 없습니다. “Hermes Agent”는 Nous Research의 프로젝트입니다.</p>
+  <p><a href="privacy.html#ko">개인정보 처리방침</a> · <a href="https://github.com/jeiel85/caduceus-android/issues">문제 신고</a> · © 2026 jeiel85</p>
+</footer>
+</div>
+</body>
+</html>
