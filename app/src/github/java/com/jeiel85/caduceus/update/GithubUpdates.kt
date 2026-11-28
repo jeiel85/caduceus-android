@@ -106,19 +106,20 @@ object GithubUpdates {
     if (busy()) return
     val before = _status.value
     if (userAsked) _status.value = UpdateStatus.Checking
-    val manifest = try {
-      withContext(Dispatchers.IO) { fetchManifest(context) }
+    try {
+      val manifest = withContext(Dispatchers.IO) { fetchManifest(context) }
+      if (manifest == null) {
+        // A verified APK still waiting keeps its "Install" offer rather than hiding behind "check failed".
+        _status.value = if (userAsked && !before.offersUpdate) UpdateStatus.CheckFailed(R.string.upd_check_failed) else before
+        return
+      }
+      accept(context, manifest)
     } catch (e: CancellationException) {
-      // The screen that asked went away: don't leave "Checking" behind, or busy() blocks every later check.
+      // The screen that asked went away (during the fetch or while the answer is being recorded):
+      // don't leave "Checking" behind, or busy() blocks every later check.
       if (_status.value == UpdateStatus.Checking) _status.value = before
       throw e
     }
-    if (manifest == null) {
-      // A verified APK still waiting keeps its "Install" offer rather than hiding behind "check failed".
-      _status.value = if (userAsked && !before.offersUpdate) UpdateStatus.CheckFailed(R.string.upd_check_failed) else before
-      return
-    }
-    accept(context, manifest)
   }
 
   /** Records a check's answer; true when [manifest] is newer than this install. */
