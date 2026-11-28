@@ -21,12 +21,16 @@ class PushReceiver : BroadcastReceiver() {
       }
       return
     }
+    // The spec wants every NEW_ENDPOINT (also the distributor's periodic ping) and MESSAGE that carries
+    // an id acknowledged; an unacknowledged endpoint may be dropped after 30 seconds.
+    if (intent.action == UnifiedPush.ACTION_NEW_ENDPOINT || intent.action == UnifiedPush.ACTION_MESSAGE) {
+      intent.getStringExtra(UnifiedPush.EXTRA_ID)?.let { id -> state.distributor?.let { UnifiedPush.ack(context, it, token, id) } }
+    }
     when (intent.action) {
-      UnifiedPush.ACTION_NEW_ENDPOINT -> intent.getStringExtra(UnifiedPush.EXTRA_ENDPOINT)?.let(state::setEndpoint)
+      UnifiedPush.ACTION_NEW_ENDPOINT -> intent.getStringExtra(UnifiedPush.EXTRA_ENDPOINT)?.takeIf { it.isNotBlank() }?.let(state::setEndpoint)
       UnifiedPush.ACTION_REGISTRATION_FAILED -> state.registrationFailed()
       UnifiedPush.ACTION_UNREGISTERED -> state.clear()
       UnifiedPush.ACTION_MESSAGE -> {
-        intent.getStringExtra(UnifiedPush.EXTRA_ID)?.let { id -> state.distributor?.let { UnifiedPush.ack(context, it, token, id) } }
         val bytes = intent.getByteArrayExtra(UnifiedPush.EXTRA_BYTES_MESSAGE) ?: return
         val msg = PushMessage.parse(bytes.toString(Charsets.UTF_8))
         if (msg.body.isEmpty() && msg.title == null) return
