@@ -39,6 +39,8 @@ class CaduceusApp : Application() {
     Security.removeProvider("BC")
     Security.insertProviderAt(BouncyCastleProvider(), 1)
     container = AppContainer(this)
+    // A new process holds no gateway socket, so alerts left from the last one can no longer be answered.
+    androidx.core.app.NotificationManagerCompat.from(this).cancelAll()
   }
 }
 

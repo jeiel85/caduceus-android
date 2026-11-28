@@ -40,12 +40,18 @@ object ProxyHeaders {
     return Parsed.Ok(out)
   }
 
+  fun sameOrigin(url: HttpUrl, origin: HttpUrl) = url.host == origin.host && url.port == origin.port
+
   fun format(headers: Map<String, String>): String = headers.entries.joinToString("\n") { "${it.key}: ${it.value}" }
 
-  /** Adds [headers] only to requests for [origin]'s host and port, so a redirect never carries them elsewhere. */
+  /**
+   * Adds [headers] only to requests for [origin]'s host and port. Register it with
+   * `addNetworkInterceptor`: an application interceptor sees only the first request, and OkHttp
+   * keeps custom headers when it follows a redirect to another host.
+   */
   fun interceptor(origin: HttpUrl, headers: Map<String, String>) = Interceptor { chain ->
     val req = chain.request()
-    if (headers.isEmpty() || req.url.host != origin.host || req.url.port != origin.port) return@Interceptor chain.proceed(req)
+    if (headers.isEmpty() || !sameOrigin(req.url, origin)) return@Interceptor chain.proceed(req)
     chain.proceed(req.newBuilder().apply { headers.forEach { (k, v) -> header(k, v) } }.build())
   }
 
@@ -54,7 +60,7 @@ object ProxyHeaders {
    * proxy answers HTML, a `WWW-Authenticate: Basic` challenge, or a redirect to its sign-in host.
    */
   fun looksLikeProxy(resp: Response, origin: HttpUrl, body: String): Boolean {
-    if (resp.request.url.host != origin.host) return true
+    if (!sameOrigin(resp.request.url, origin)) return true
     val challenge = resp.header("WWW-Authenticate").orEmpty()
     if (challenge.isNotEmpty() && !challenge.startsWith("Bearer", ignoreCase = true)) return true
     if (resp.code == 407) return true

@@ -94,6 +94,23 @@ class RefinementTest {
     assertTrue(seen.all { it.getHeader("CF-Access-Client-Id") == "abc" })
   }
 
+  @Test fun proxyHeadersDoNotFollowRedirectsToAnotherOrigin() = runBlocking {
+    val other = MockWebServer().apply {
+      enqueue(MockResponse().addHeader("Content-Type", "text/html").setBody("<html>sign in</html>"))
+      start()
+    }
+    statusResponse = { MockResponse().setResponseCode(302).addHeader("Location", other.url("/login").toString()) }
+    val st = store()
+    val srv = tokenServer().also(st::upsert)
+    st.putExtraHeaders(srv.id, mapOf("CF-Access-Client-Secret" to "s3cret"))
+    val c = Connection(OkHttpClient(), st)
+    c.connect(srv, "good-token")
+    assertEquals("proxy_auth", (c.state.value as LinkState.Failed).code)
+    assertEquals("s3cret", seen.first().getHeader("CF-Access-Client-Secret"))
+    assertNull("secret leaked across the redirect", other.takeRequest().getHeader("CF-Access-Client-Secret"))
+    other.shutdown()
+  }
+
   @Test fun wrongTokenAsksToSignInAgain() = runBlocking {
     val st = store()
     val c = Connection(OkHttpClient(), st)
@@ -152,6 +169,41 @@ class RefinementTest {
     assertEquals("auth_key_lost", f.code)
     assertTrue(f.needsSignIn)
     assertTrue("unreadable secrets are dropped", after.unreadableSecrets(srv.id).isEmpty())
+  }
+
+  /** A Keystore that fails for now (e.g. "system error") but still has the key. */
+  private object TransientBox : SecretBox {
+    override fun seal(plain: String) = "p:$plain"
+    override fun open(sealed: String): String? = null
+    override fun isLost(sealed: String) = false
+  }
+
+  @Test fun transientKeystoreErrorKeepsSecrets() {
+    val name = "transient" + System.nanoTime()
+    val before = store(PlainBox, name)
+    before.putSecret("s", Secret.SSH_PRIVATE_KEY, "key")
+    val after = store(TransientBox, name)
+    assertTrue(after.unreadableSecrets("s").isEmpty())
+    assertEquals("key", store(PlainBox, name).secret("s", Secret.SSH_PRIVATE_KEY))
+  }
+
+  @Test fun retypedPasswordDoesNotHideLostSshKey() = runBlocking {
+    val name = "lostssh" + System.nanoTime()
+    val before = store(PlainBox, name)
+    val srv = tokenServer().also(before::upsert)
+    before.putSecret(srv.id, Secret.SESSION_TOKEN, "good-token")
+    before.putSecret(srv.id, Secret.SSH_PASSWORD, "ssh-pw")
+    val after = store(LostKeyBox, name)
+    val c = Connection(OkHttpClient(), after)
+    c.connect(srv, "good-token")
+    assertEquals("auth_key_lost", (c.state.value as LinkState.Failed).code)
+  }
+
+  @Test fun onlyClientErrorsStopReconnecting() {
+    val final = listOf(400, 401, 403, 404, 426).map { com.jeiel85.caduceus.data.net.UpgradeRefused(it).isFinal }
+    val retried = listOf(408, 429, 500, 502, 503, 504).map { com.jeiel85.caduceus.data.net.UpgradeRefused(it).isFinal }
+    assertTrue(final.all { it })
+    assertTrue(retried.none { it })
   }
 
   @Test fun authKindSurvivesStorage() {

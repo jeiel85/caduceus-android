@@ -81,6 +81,8 @@ class ChatViewModel(
   private var retryJob: Job? = null
   private var attempt = 0
   private var closedByUser = false
+  /** True while [open] runs (on the main thread), so "retry now" cannot start a second resume. */
+  private var opening = false
 
   init {
     viewModelScope.launch { open(initial = true) }
@@ -96,6 +98,12 @@ class ChatViewModel(
   private fun pendingRequestIds() = listOfNotNull(_state.value.approval?.requestId, _state.value.clarify?.requestId)
 
   private suspend fun open(initial: Boolean) {
+    if (opening) return
+    opening = true
+    try { openOnce(initial) } finally { opening = false }
+  }
+
+  private suspend fun openOnce(initial: Boolean) {
     _state.update { it.copy(connecting = initial && it.messages.isEmpty(), reconnecting = !initial, error = null, errorCode = null) }
     val result = runCatching {
       val s = connection.socket()
@@ -129,7 +137,7 @@ class ChatViewModel(
       attempt = 0
     }
     result.onFailure { e ->
-      val code = (e as? UpgradeRefused)?.let { if (it.isAuth) "ws_auth" else "ws_blocked" }
+      val code = (e as? UpgradeRefused)?.takeIf { it.isFinal }?.let { if (it.isAuth) "ws_auth" else "ws_blocked" }
       _state.update {
         it.copy(connecting = false, reconnecting = false, error = e.message, errorCode = code, reconnectAttempt = attempt)
       }
@@ -151,6 +159,7 @@ class ChatViewModel(
 
   /** The banner's "retry now". */
   fun retryNow() {
+    if (opening) return
     retryJob?.cancel()
     retryJob = null
     attempt = 0
@@ -172,7 +181,7 @@ class ChatViewModel(
     val sid = liveSid ?: return
     val trimmed = text.trim().ifEmpty { return }
     _state.update {
-      it.copy(messages = it.messages + ChatMessage("u-${System.nanoTime()}", Role.USER, trimmed), busy = true, error = null, errorCode = null)
+      it.copy(messages = it.messages + ChatMessage("u-${System.nanoTime()}", Role.USER, trimmed), busy = true, error = null)
     }
     viewModelScope.launch {
       runCatching { socket?.call("prompt.submit", JSONObject().put("session_id", sid).put("text", trimmed)) }

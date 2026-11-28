@@ -114,7 +114,11 @@ fun AppRoot(main: MainViewModel = viewModel(), dash: DashboardViewModel = viewMo
       is Route.Chat -> {
         BackHandler { route = Route.Main; dash.refreshSessions() }
         val c = LocalContext.current.container
+        // Scoped to this route: leaving the chat clears the view model, which closes the live session.
+        val owner = remember(r.nonce) { object : androidx.lifecycle.ViewModelStoreOwner { override val viewModelStore = androidx.lifecycle.ViewModelStore() } }
+        androidx.compose.runtime.DisposableEffect(owner) { onDispose { owner.viewModelStore.clear() } }
         val vm: ChatViewModel = viewModel(
+          viewModelStoreOwner = owner,
           key = "chat-${r.storedId}-${r.nonce}",
           factory = viewModelFactory { initializer { ChatViewModel(c.connection, r.storedId, r.profile, r.title, c.notifier, c.foreground, c.inputActions) } },
         )

@@ -55,7 +55,7 @@ class ServerStore(private val prefs: SharedPreferences, private val box: SecretB
    * to sign in again instead of failing with a misleading "wrong password".
    */
   fun unreadableSecrets(id: String): List<Secret> =
-    Secret.entries.filter { kind -> prefs.getString(secretKey(id, kind), null)?.let { box.open(it) == null } == true }
+    Secret.entries.filter { kind -> prefs.getString(secretKey(id, kind), null)?.let(box::isLost) == true }
 
   /** Drops [kinds] for [id] (used after [unreadableSecrets] so fresh values can be saved). */
   fun clearSecrets(id: String, kinds: Collection<Secret>) {

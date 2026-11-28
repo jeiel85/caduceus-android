@@ -54,7 +54,7 @@ class HermesAuth(private val base: OkHttpClient) {
     base.newCall(req).execute().use { resp ->
       val body = resp.body?.string().orEmpty()
       if (ProxyHeaders.looksLikeProxy(resp, origin, body)) {
-        if (resp.code in 401..407 || resp.request.url.host != origin.host) {
+        if (resp.code in 401..407 || !ProxyHeaders.sameOrigin(resp.request.url, origin)) {
           throw LinkException("A proxy in front of Hermes refused the request (HTTP ${resp.code}).", "proxy_auth", resp.code.toString())
         }
         throw LinkException("This address does not answer like a Hermes dashboard (HTTP ${resp.code}).", "not_hermes", resp.code.toString())

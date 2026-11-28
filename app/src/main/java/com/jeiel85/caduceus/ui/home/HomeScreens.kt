@@ -261,8 +261,8 @@ fun SessionsScreen(
       }
       // Reaching this row asks for the next page (the server caps a page at 100).
       val total = state.total
-      if (total != null && state.items.isNotEmpty() && state.items.size < total) item(key = "more") {
-        LaunchedEffect(state.items.size) { onLoadMore() }
+      if (total != null && state.items.isNotEmpty() && state.nextOffset < total) item(key = "more") {
+        LaunchedEffect(state.nextOffset) { onLoadMore() }
         Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
           CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
           Spacer(Modifier.size(10.dp))

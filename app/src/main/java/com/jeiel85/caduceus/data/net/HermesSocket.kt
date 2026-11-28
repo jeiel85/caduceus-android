@@ -34,6 +34,8 @@ class RpcException(message: String, val code: Int) : Exception(message)
  */
 class UpgradeRefused(val httpCode: Int) : Exception("WebSocket upgrade refused (HTTP $httpCode)") {
   val isAuth: Boolean get() = httpCode == 401 || httpCode == 403
+  /** 4xx (but not 408/429) will fail the same way again; 5xx is usually a proxy whose backend is restarting. */
+  val isFinal: Boolean get() = httpCode in 400..499 && httpCode != 408 && httpCode != 429
 }
 
 /**

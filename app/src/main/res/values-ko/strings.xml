@@ -247,6 +247,7 @@
   <string name="notif_channel_desc">Caduceus가 백그라운드에 있을 때 에이전트가 답을 기다리면 알립니다</string>
   <string name="notif_approval_title">Hermes가 승인을 기다립니다</string>
   <string name="notif_clarify_title">Hermes가 묻습니다</string>
+  <string name="notif_stale">이 요청은 Caduceus에서 더 이상 열려 있지 않습니다. 대화를 다시 열어 기다리는 내용을 확인하세요.</string>
   <string name="chats_pinned">고정됨</string>
   <string name="chats_loading_more">더 불러오는 중…</string>
 </resources>
