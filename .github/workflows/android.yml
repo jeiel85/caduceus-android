@@ -23,6 +23,8 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
       - uses: gradle/actions/setup-gradle@v6
+      - name: Connection script tests
+        run: python3 tools/test_caduceus_link.py
       - name: Unit tests (both channels)
         run: ./gradlew testPlayDebugUnitTest testGithubDebugUnitTest
       - name: Release lint (hard gate)
@@ -119,5 +121,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "caduceus-$GITHUB_REF_NAME.apk" "caduceus-$GITHUB_REF_NAME.mapping.txt" \
+          # caduceus-link.py keeps a fixed name: the one-line setup command fetches releases/latest/download/caduceus-link.py.
+          gh release create "$GITHUB_REF_NAME" "caduceus-$GITHUB_REF_NAME.apk" "caduceus-$GITHUB_REF_NAME.mapping.txt" tools/caduceus-link.py \
             --repo "$GITHUB_REPOSITORY" --title "Caduceus $GITHUB_REF_NAME" --notes-file notes.md

@@ -115,7 +115,8 @@ footer a{color:var(--mute)}
   <ol class="steps">
     <li>Run Hermes Agent v0.23 or later with the dashboard and a sign-in: set <code>HERMES_DASHBOARD_BASIC_AUTH_USERNAME</code> and <code>…_PASSWORD</code>.</li>
     <li>Expose it privately. With Tailscale:<pre>tailscale serve --bg --https=9443 http://127.0.0.1:9119</pre>Or skip this and use the app's SSH tunnel.</li>
-    <li>Open Caduceus and tap <b>Scan QR</b> on a code from <code>python3 caduceus-link.py --url https://&lt;machine&gt;.&lt;tailnet&gt;.ts.net:9443</code> or the <a href="connect.html">setup page</a> — or type the address. Enter your password. Done.</li>
+    <li>On the server, run one line:<pre>curl -fsSL https://github.com/jeiel85/caduceus-android/releases/latest/download/caduceus-link.py | python3 -</pre>It finds the <code>tailscale serve</code> address and the dashboard username and prints a QR in the terminal. Nothing to install, and the password is left out. <a href="https://github.com/jeiel85/caduceus-android/blob/main/tools/caduceus-link.py">Read the script</a> first if you like.</li>
+    <li>Open Caduceus and tap <b>Scan QR</b> (or use the phone camera, or paste the code). No terminal? Use the <a href="connect.html">setup page</a> or type the address. Enter your password. Done.</li>
   </ol>
 </section>
 

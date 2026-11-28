@@ -34,8 +34,15 @@
 
 ```bash
 tailscale serve --bg --https=9443 http://127.0.0.1:9119
-python3 tools/caduceus-link.py --url https://<기기>.<tailnet>.ts.net:9443   # QR 출력
 ```
+
+그다음 서버에서 이 한 줄로 연결 QR을 띄웁니다(파이썬 표준 라이브러리만 쓰므로 설치할 것이 없습니다. 실행 전에 [스크립트](tools/caduceus-link.py)를 확인할 수 있습니다).
+
+```bash
+curl -fsSL https://github.com/jeiel85/caduceus-android/releases/latest/download/caduceus-link.py | python3 -
+```
+
+`tailscale serve` 주소(없으면 Tailscale IP의 대시보드 포트)와 대시보드 아이디(환경 변수, 실행 중인 Hermes Docker 컨테이너, `~/.hermes/.env`)를 찾아 QR과 붙여넣을 코드를 출력합니다. 비밀번호는 `--include-password`를 붙일 때만 넣습니다. `python3 - --url …`, `--ssh user@host`, `--user`, `--name`, `--port`로 직접 정할 수도 있습니다.
 
 ## 설치
 

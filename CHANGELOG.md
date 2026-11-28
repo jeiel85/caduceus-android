@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- One-line server setup: `curl -fsSL https://github.com/jeiel85/caduceus-android/releases/latest/download/caduceus-link.py | python3 -` finds the `tailscale serve` address and dashboard username and prints the connection QR in the terminal (built-in QR encoder, no `qrencode` needed). The script is attached to every release.
+
 ## v0.1.1 - 2026-11-28
 
 - New app icon (drawn with Codex image generation): geometric gold wings and diamond-tipped staff with teal and sky-blue serpents. Used for the launcher, themed (monochrome) icon, splash screen, in-app mark, store listing and website.

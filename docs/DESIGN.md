@@ -254,7 +254,7 @@ com.jeiel85.caduceus
 
 ### 5.5 빠른 연결(QR·코드·딥링크)
 - 형식: `caduceus://connect?d=<base64url(JSON)>`. JSON 키는 `v`(=1), `n` 이름, `u` 대시보드 주소, `l` 아이디, `p` 비밀번호(선택), `s` SSH(`h` 호스트, `o` 포트, `l` 사용자, `r`·`q` 서버 기준 대시보드 주소).
-- 생성: `tools/caduceus-link.py`(표준 라이브러리만, `qrencode`가 있으면 터미널에 QR 출력) 또는 `docs/connect.html`(브라우저 안에서만 QR을 그림, `#d=`로 받은 코드도 표시).
+- 생성: `tools/caduceus-link.py`(표준 라이브러리만, QR 인코더 내장. 릴리스에 같은 이름으로 첨부해 `curl -fsSL …/releases/latest/download/caduceus-link.py | python3 -` 한 줄로 실행. 주소는 대시보드 포트로 향하는 `tailscale serve` 규칙 → Tailscale IP 순으로, 아이디는 환경 변수 → Hermes Docker 컨테이너 → `~/.hermes/.env` 순으로 찾음. 비밀번호는 읽어도 `--include-password` 없이는 넣지 않음) 또는 `docs/connect.html`(브라우저 안에서만 QR을 그림, `#d=`로 받은 코드도 표시).
 - 읽기: 앱의 QR 스캔(Google 코드 스캐너, 카메라 권한 불필요, 처음엔 모듈을 내려받음), 휴대폰 카메라 앱이 여는 딥링크, 코드 붙여넣기(클립보드 자동 감지).
 - 비밀번호는 기본으로 넣지 않습니다. `--include-password`나 체크박스를 고를 때만 넣고, 화면 공유 경고를 띄웁니다.
 - 읽은 값은 연결 화면을 채우기만 하고, 연결은 사용자가 누릅니다.

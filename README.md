@@ -44,8 +44,15 @@ Typical Tailscale setup on the server:
 
 ```bash
 tailscale serve --bg --https=9443 http://127.0.0.1:9119
-# then in the app: https://<machine>.<tailnet>.ts.net:9443
 ```
+
+Then print a connection QR on the server with one line (standard-library Python, nothing to install; [read it first](tools/caduceus-link.py) if you like):
+
+```bash
+curl -fsSL https://github.com/jeiel85/caduceus-android/releases/latest/download/caduceus-link.py | python3 -
+```
+
+It finds the `tailscale serve` address (or the dashboard port on the Tailscale IP) and the dashboard username (environment, a running Hermes Docker container, or `~/.hermes/.env`), then prints a QR and a code to paste. The password stays out unless you add `--include-password`. Override anything with `python3 - --url …`, `--ssh user@host`, `--user`, `--name`, `--port`. Scan it in the app, or just type the address.
 
 ## Install
 

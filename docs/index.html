@@ -112,7 +112,7 @@ footer a{color:var(--mute)}
       <h2>QR 한 번이면 연결</h2>
       <p class="sub">폰 키보드로 긴 주소를 칠 필요가 없습니다.</p>
       <ol class="steps">
-        <li>서버에서 실행합니다.<pre>python3 caduceus-link.py --url https://내기기.tailnet.ts.net:9443</pre>터미널이 싫다면 <a href="connect.html">연결 QR 만들기 페이지</a>에서 만들 수 있습니다(입력값은 브라우저 밖으로 나가지 않습니다).</li>
+        <li>서버에서 이 한 줄을 실행합니다.<pre>curl -fsSL https://github.com/jeiel85/caduceus-android/releases/latest/download/caduceus-link.py | python3 -</pre><code>tailscale serve</code> 주소와 대시보드 아이디를 스스로 찾아 터미널에 QR을 띄웁니다. 설치할 것은 없고, 비밀번호는 넣지 않습니다. 실행 전에 <a href="https://github.com/jeiel85/caduceus-android/blob/main/tools/caduceus-link.py">스크립트 내용</a>을 확인할 수 있습니다. 터미널이 싫다면 <a href="connect.html">연결 QR 만들기 페이지</a>를 쓰십시오(입력값은 브라우저 밖으로 나가지 않습니다).</li>
         <li>앱의 <b>QR 스캔</b>을 누르거나 휴대폰 카메라로 찍습니다. 연결 정보가 자동으로 채워집니다.</li>
         <li>비밀번호를 넣고 연결을 누르면 끝입니다. 코드를 복사해 <b>코드 붙여넣기</b>로 넣어도 됩니다.</li>
       </ol>
