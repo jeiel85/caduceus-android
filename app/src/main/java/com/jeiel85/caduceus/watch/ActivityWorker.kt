@@ -1,0 +1,58 @@
+package com.jeiel85.caduceus.watch
+
+import android.content.Context
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import com.jeiel85.caduceus.container
+import java.util.concurrent.TimeUnit
+
+/** Every 15 minutes on any network (Android may stretch it in Doze): notifies finished cron runs. */
+class ActivityWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+  override suspend fun doWork(): Result {
+    if (!WatchPrefs.cronAlerts(applicationContext)) return Result.success()
+    val c = applicationContext.container
+    ActivityCheck(c.http, c.store, c.connection, WatchPrefs.baselines(applicationContext)) { server, job, runSessionId ->
+      // Already pushed through ntfy (D-013): the baseline still moves on, but no second alert.
+      if (c.recentAlerts.claim(job.id)) c.activityNotifier.cronFinished(server, job, runSessionId)
+    }.run { isStopped }
+    return Result.success()
+  }
+}
+
+/** Settings > Notifications > "Cron job results" (on by default). */
+object WatchPrefs {
+  private const val KEY_CRON = "watch_cron"
+
+  fun cronAlerts(context: Context) = context.container.settings.getBoolean(KEY_CRON, true)
+
+  fun setCronAlerts(context: Context, on: Boolean) {
+    context.container.settings.edit().putBoolean(KEY_CRON, on).apply()
+    // Turned back on later: start from what is there now instead of reporting every run in between.
+    if (!on) baselines(context).edit().clear().apply()
+    ActivityScheduler.sync(context)
+  }
+
+  fun baselines(context: Context) = context.getSharedPreferences("activity_watch", Context.MODE_PRIVATE)
+}
+
+object ActivityScheduler {
+  private const val WORK_NAME = "activity_watch"
+
+  /** Idempotent: KEEP leaves an existing schedule alone, so opening the app does not postpone it. */
+  fun sync(context: Context) {
+    val wm = WorkManager.getInstance(context)
+    if (!WatchPrefs.cronAlerts(context)) {
+      wm.cancelUniqueWork(WORK_NAME)
+      return
+    }
+    val request = PeriodicWorkRequestBuilder<ActivityWorker>(15, TimeUnit.MINUTES)
+      .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+      .build()
+    wm.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, request)
+  }
+}

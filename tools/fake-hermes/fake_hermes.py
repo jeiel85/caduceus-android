@@ -14,7 +14,9 @@ Test credentials (dev only): dashboard `demo` / `demo-pass`, SSH `tunnel` / `tun
 Options (environment): FAKE_LANG=ko (Korean content), FAKE_SESSION_TOKEN=<token> (token sign-in
 instead of a password), FAKE_PROXY_HEADER="Name: value" (an access proxy that wants that header),
 FAKE_EXTRA_SESSIONS=<n> (more chats, to page the list). A prompt containing "ask" / "질문" gets a
-`clarify` request; "rm " / "delete" / "삭제" an `approval`.
+`clarify` request; "rm " / "delete" / "삭제" an `approval`. Running a cron job from the app
+marks it finished right away, so the background cron check (every 15 min, or forced with
+`adb shell cmd jobscheduler run -f com.jeiel85.caduceus <job id>`) has a run to notify.
 """
 import asyncio
 import base64
@@ -212,6 +214,10 @@ async def cron_action(req):
         job["paused_at"] = "2026-11-28T01:00:00+09:00"
     elif action == "resume":
         job["paused_at"] = None
+    elif action == "trigger":
+        # Finishes at once (a real run takes a while): the next background check reports it.
+        job["last_run_at"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+        job["last_status"], job["last_error"] = "ok", None
     return web.json_response({"ok": True})
 
 

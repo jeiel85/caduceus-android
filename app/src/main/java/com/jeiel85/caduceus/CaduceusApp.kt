@@ -27,6 +27,12 @@ class AppContainer(context: Context) {
   /** Approval answers picked from a notification action, consumed by the open chat. */
   val inputActions = kotlinx.coroutines.flow.MutableSharedFlow<com.jeiel85.caduceus.ui.chat.InputAction>(extraBufferCapacity = 8)
   val notifier by lazy { com.jeiel85.caduceus.ui.notify.InputNotifier(context.applicationContext) }
+  /** Finished replies and cron runs (docs/DECISIONS.md D-013). */
+  val activityNotifier by lazy { com.jeiel85.caduceus.ui.notify.ActivityNotifier(context.applicationContext) }
+  /** One alert per cron run when both the ntfy push and the 15-minute check see it. */
+  val recentAlerts = com.jeiel85.caduceus.push.RecentAlerts(context.getSharedPreferences("recent_alerts", Context.MODE_PRIVATE))
+  /** A chat to open from a tapped notification; consumed by AppRoot. */
+  val openChat = kotlinx.coroutines.flow.MutableStateFlow<com.jeiel85.caduceus.ui.notify.OpenChat?>(null)
 }
 
 class CaduceusApp : Application() {

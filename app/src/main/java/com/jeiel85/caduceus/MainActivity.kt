@@ -23,6 +23,11 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun handleLink(intent: android.content.Intent?) {
+    // A tapped reply or cron notification; only servers saved on this device are opened.
+    com.jeiel85.caduceus.ui.notify.OpenChat.from(intent)?.takeIf { container.store.get(it.serverId) != null }?.let {
+      container.openChat.value = it
+      return
+    }
     val data = intent?.data ?: return
     com.jeiel85.caduceus.data.ConnectLink.parse(data.toString())?.let { container.incomingLink.value = it }
   }
@@ -43,8 +48,11 @@ class MainActivity : ComponentActivity() {
     installSplashScreen()
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
-    handleLink(intent)
+    // After a recreation (rotation) or a relaunch from Recents the same intent comes back: it was handled.
+    val fromHistory = (intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+    if (savedInstanceState == null && !fromHistory) handleLink(intent)
     com.jeiel85.caduceus.update.UpdateHooks.onAppStart(this)
+    com.jeiel85.caduceus.watch.ActivityScheduler.sync(this)
     setContent {
       val main: MainViewModel = viewModel()
       val theme by main.theme.collectAsStateWithLifecycle()

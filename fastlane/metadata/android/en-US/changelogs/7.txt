@@ -1,0 +1,1 @@
+Cron job results as notifications: checked about every 15 minutes, or instantly through the ntfy app. Replies that finish while the app is in the background are notified too, and tapping opens the chat.

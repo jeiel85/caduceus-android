@@ -1,0 +1,135 @@
+package com.jeiel85.caduceus.ui.notify
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.jeiel85.caduceus.MainActivity
+import com.jeiel85.caduceus.R
+import com.jeiel85.caduceus.data.model.CronJob
+import com.jeiel85.caduceus.data.model.ServerConfig
+import com.jeiel85.caduceus.watch.CronWatch
+
+/** A chat to open when a notification is tapped. */
+data class OpenChat(val serverId: String, val sessionId: String, val profile: String?, val title: String) {
+  fun into(intent: Intent): Intent = intent
+    .putExtra(EXTRA_SERVER, serverId).putExtra(EXTRA_SESSION, sessionId)
+    .putExtra(EXTRA_PROFILE, profile).putExtra(EXTRA_TITLE, title)
+
+  companion object {
+    private const val EXTRA_SERVER = "open_server"
+    private const val EXTRA_SESSION = "open_session"
+    private const val EXTRA_PROFILE = "open_profile"
+    private const val EXTRA_TITLE = "open_title"
+
+    fun from(intent: Intent?): OpenChat? {
+      val server = intent?.getStringExtra(EXTRA_SERVER)?.ifEmpty { null } ?: return null
+      val session = intent.getStringExtra(EXTRA_SESSION)?.ifEmpty { null } ?: return null
+      return OpenChat(server, session, intent.getStringExtra(EXTRA_PROFILE), intent.getStringExtra(EXTRA_TITLE).orEmpty())
+    }
+  }
+}
+
+/**
+ * "The agent finished": a reply that completed while the app was in the background, and cron runs
+ * found by the background check (docs/DECISIONS.md D-013). Unlike approval alerts these stay valid
+ * after the process ends, because tapping one only opens the stored conversation.
+ */
+class ActivityNotifier(private val context: Context) {
+  private val nm = NotificationManagerCompat.from(context)
+
+  init {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      val ch = NotificationChannel(CHANNEL, context.getString(R.string.notif_activity_channel), NotificationManager.IMPORTANCE_DEFAULT)
+      ch.description = context.getString(R.string.notif_activity_channel_desc)
+      context.getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
+    }
+  }
+
+  fun replied(open: OpenChat?, chatTitle: String, text: String, failed: Boolean) {
+    val title = if (failed) context.getString(R.string.notif_reply_failed) else context.getString(R.string.notif_reply_title)
+    val body = plainText(text).ifEmpty { return }
+    val b = builder(open, replyId(open?.sessionId ?: chatTitle), title, body)
+      .setSubText(chatTitle.ifEmpty { null })
+      .setStyle(NotificationCompat.BigTextStyle().bigText(body.take(MAX_TEXT)))
+    post(TAG_REPLY, replyId(open?.sessionId ?: chatTitle), b)
+  }
+
+  fun clearReply(sessionId: String) = nm.cancel(TAG_REPLY, replyId(sessionId))
+
+  fun cronFinished(server: ServerConfig, job: CronJob, runSessionId: String?) {
+    val open = runSessionId?.let { OpenChat(server.id, it, job.profile, job.name) }
+    val id = (server.id + "/" + CronWatch.key(job)).hashCode()
+    val status = context.getString(CronWatch.statusText(job.lastStatus))
+    val text = if (job.lastStatus == "error" && !job.lastError.isNullOrBlank()) "$status · ${job.lastError}" else status
+    val b = builder(open, id, job.name.ifEmpty { job.id }, text)
+      .setSubText(listOf(server.name, job.profile).filter { it.isNotEmpty() && it != "default" }.joinToString(" · ").ifEmpty { null })
+      .setStyle(NotificationCompat.BigTextStyle().bigText(text.take(MAX_TEXT)))
+    post(TAG_CRON, id, b)
+  }
+
+  /** A message Hermes sent through ntfy (usually a cron delivery). Tapping opens the app. */
+  fun pushed(msg: com.jeiel85.caduceus.push.PushMessage) {
+    val id = (msg.jobId ?: (msg.title.orEmpty() + msg.body)).hashCode()
+    val title = msg.title ?: context.getString(R.string.notif_push_title)
+    val body = plainText(msg.body).ifEmpty { context.getString(R.string.watch_cron_done) }
+    val b = builder(null, id, title, body).setStyle(NotificationCompat.BigTextStyle().bigText(body.take(MAX_TEXT)))
+    post(TAG_PUSH, id, b)
+  }
+
+  private fun replyId(key: String) = key.hashCode()
+
+  private fun builder(open: OpenChat?, requestCode: Int, title: String, text: String): NotificationCompat.Builder {
+    val intent = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    val tap = PendingIntent.getActivity(
+      context, requestCode, open?.into(intent) ?: intent,
+      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+    return NotificationCompat.Builder(context, CHANNEL)
+      .setSmallIcon(R.drawable.ic_launcher_mono)
+      .setContentTitle(title)
+      .setContentText(text.lineSequence().firstOrNull().orEmpty().take(MAX_LINE))
+      .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+      .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+      .setContentIntent(tap)
+      .setAutoCancel(true)
+  }
+
+  private fun post(tag: String, id: Int, b: NotificationCompat.Builder) {
+    if (Build.VERSION.SDK_INT >= 33 &&
+      ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+    ) return
+    try {
+      nm.notify(tag, id, b.build())
+    } catch (_: SecurityException) {
+      // Permission revoked between the check and the post: nothing to show.
+    }
+  }
+
+  companion object {
+    /** Markdown as a notification shows it: code fences, emphasis and link targets dropped. */
+    internal fun plainText(md: String): String = md
+      .replace(Regex("""(?m)^```.*\n?"""), "")
+      .replace(Regex("""\[([^\]]+)]\((https?://[^)\s]+)\)"""), "$1")
+      .replace(Regex("""(\*\*|__)(.+?)\1"""), "$2")
+      .replace(Regex("""(?<![*\w])\*(?!\s)([^*\n]+?)\*(?!\w)"""), "$1")
+      .replace("`", "")
+      .replace(Regex("""(?m)^#{1,6}\s+"""), "")
+      .replace(Regex("""\n{3,}"""), "\n\n")
+      .trim()
+
+    const val CHANNEL = "agent_activity"
+    const val TAG_REPLY = "reply"
+    const val TAG_CRON = "cron"
+    const val TAG_PUSH = "push"
+    private const val MAX_TEXT = 1_000
+    private const val MAX_LINE = 200
+  }
+}

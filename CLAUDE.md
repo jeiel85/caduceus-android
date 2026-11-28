@@ -3,7 +3,7 @@
 Unofficial Android client for self-hosted Hermes Agent. Design: `docs/DESIGN.md`. Decisions: `docs/DECISIONS.md`. Release: `docs/RELEASE.md`.
 
 ## Architecture
-MVVM, single module, Jetpack Compose. `data/` (auth, REST, WS JSON-RPC, SSH tunnel, encrypted store) has no UI dependency; `ui/` holds screens + ViewModels; `update/` is per flavor. Keep this split; update DESIGN.md §4 when it changes.
+MVVM, single module, Jetpack Compose. `data/` (auth, REST, WS JSON-RPC, SSH tunnel, encrypted store) has no UI dependency; `ui/` holds screens + ViewModels; `update/` is per flavor; `watch/` (15-min cron check) and `push/` (UnifiedPush/ntfy) feed `ui/notify/ActivityNotifier` (D-013). Keep this split; update DESIGN.md §4 when it changes.
 
 ## Channels
 - GitHub build updates itself (`app/src/github/.../update/`, `update.json` on every release, D-012); the Play build has no update code.

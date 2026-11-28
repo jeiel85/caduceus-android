@@ -26,6 +26,7 @@ Chat with your agents, approve risky commands, and keep an eye on automations â€
 - **Connects straight to your server.** Uses the dashboard API that `hermes dashboard` already serves â€” nothing to install on the server.
 - **Streams conversations** with any profile (agent): Markdown, code blocks, tool-call chips, stop button, and resuming existing sessions (including ones started from Telegram or cron).
 - **Approvals and questions on your phone.** When the agent asks before running a dangerous command, allow once / for the session / always, or deny. When it asks you to choose (`clarify`), pick options or type an answer. If Caduceus is in the background, a notification tells you, and approvals can be answered from it.
+- **Know when the agent is done.** Replies that finish in the background and cron job results become notifications (checked about every 15 minutes, or instantly through ntfy with Hermes' built-in ntfy platform).
 - **Automations at a glance.** See which cron jobs are failing, run one now, pause or resume.
 - **Manage tab.** Usage and cost by model, CPU/memory/disk and gateway restart, Telegram pairing approvals (with a badge), skills and MCP servers on/off, logs.
 - **One-scan setup.** `tools/caduceus-link.py` or the [setup page](https://jeiel85.github.io/caduceus-android/connect.html) makes a QR; scan it in the app or with the phone camera, or paste the code.

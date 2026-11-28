@@ -82,13 +82,18 @@ private enum class Tab(val label: Int) { HOME(R.string.nav_home), CHATS(R.string
 internal class NavViewModel : androidx.lifecycle.ViewModel() {
   val route = mutableStateOf<Route>(Route.Main)
   private val stores = HashMap<Long, androidx.lifecycle.ViewModelStore>()
+  /** The stored session each open chat is on (a new chat's route has none), so a tapped notification for it does not reopen it. */
+  val storedIds = HashMap<Long, String>()
 
   fun storeOwner(nonce: Long) = object : androidx.lifecycle.ViewModelStoreOwner {
     override val viewModelStore = stores.getOrPut(nonce) { androidx.lifecycle.ViewModelStore() }
   }
 
   /** The chat route was really left: clearing runs ChatViewModel.onCleared (session.close). */
-  fun release(nonce: Long) { stores.remove(nonce)?.clear() }
+  fun release(nonce: Long) {
+    stores.remove(nonce)?.clear()
+    storedIds.remove(nonce)
+  }
 
   override fun onCleared() {
     stores.values.forEach { it.clear() }
@@ -114,6 +119,18 @@ fun AppRoot(main: MainViewModel = viewModel(), dash: DashboardViewModel = viewMo
   val incoming = LocalContext.current.container.incomingLink
   val link0 by incoming.collectAsStateWithLifecycle()
   LaunchedEffect(link0) { link0?.let { route = Route.Connect(null, it); incoming.value = null } }
+  // A tapped reply or cron notification: switch to its server if needed, then open the conversation
+  // (the chat retries until the switched link is online).
+  val openChat = LocalContext.current.container.openChat
+  val open0 by openChat.collectAsStateWithLifecycle()
+  LaunchedEffect(open0) {
+    val o = open0 ?: return@LaunchedEffect
+    openChat.value = null
+    if (main.activeId != o.serverId) servers.firstOrNull { it.id == o.serverId }?.let { main.connect(it) }
+    val current = route
+    val openId = (current as? Route.Chat)?.let { it.storedId ?: nav.storedIds[it.nonce] }
+    if (openId != o.sessionId) route = Route.Chat(o.sessionId, o.profile, o.title)
+  }
 
   if (servers.isEmpty() && route !is Route.Connect) {
     ConnectScreen(existing = null, hasSavedPassword = false, link = link, onSubmit = main::saveAndConnect, onBack = null, prefill = null)
@@ -150,6 +167,7 @@ fun AppRoot(main: MainViewModel = viewModel(), dash: DashboardViewModel = viewMo
           factory = viewModelFactory { initializer { ChatViewModel(c.connection, r.storedId, r.profile, r.title, c.notifier, c.foreground, c.inputActions) } },
         )
         val st by vm.state.collectAsStateWithLifecycle()
+        LaunchedEffect(st.storedId) { st.storedId?.let { nav.storedIds[r.nonce] = it } }
         ChatScreen(
           st, onBack = { route = Route.Main; dash.refreshSessions() }, onSend = vm::send, onStop = vm::stop, onApproval = vm::answerApproval,
           onClarify = vm::answerClarify, onSkipClarify = vm::skipClarify, onRetry = vm::retryNow,
@@ -178,6 +196,10 @@ private fun MainScaffold(main: MainViewModel, dash: DashboardViewModel, admin: A
   val snack = remember { SnackbarHostState() }
   LaunchedEffect(toast) { toast?.let { dash.consumeToast(); snack.showSnackbar(it) } }
   val active = servers.firstOrNull { it.id == main.activeId }
+  // Cron results are notified from the background (on by default), so ask for the permission once here.
+  val askNotifications = com.jeiel85.caduceus.ui.notify.rememberNotificationAsk()
+  val context = LocalContext.current
+  LaunchedEffect(Unit) { if (com.jeiel85.caduceus.watch.WatchPrefs.cronAlerts(context)) askNotifications() }
 
   Scaffold(
     topBar = {

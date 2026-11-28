@@ -112,7 +112,7 @@ fun ChatScreen(
   onRetry: () -> Unit = {},
 ) {
   var draft by rememberSaveable { mutableStateOf("") }
-  val askNotifications = rememberNotificationAsk()
+  val askNotifications = com.jeiel85.caduceus.ui.notify.rememberNotificationAsk()
   val list = rememberLazyListState()
   val haptics = rememberHaptics()
   val scope = rememberCoroutineScope()
@@ -316,30 +316,6 @@ private fun ApprovalCard(req: ApprovalRequest, onChoice: (String) -> Unit) {
         }
       }
       if ("deny" in req.choices) OutlinedButton(onClick = { onChoice("deny") }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.approval_deny)) }
-    }
-  }
-}
-
-/**
- * Asks once for notification permission (Android 13+), the first time the user sends a message:
- * that is when a running turn may need an approval while the app is in the background.
- */
-@Composable
-private fun rememberNotificationAsk(): () -> Unit {
-  if (android.os.Build.VERSION.SDK_INT < 33) return {}
-  val context = androidx.compose.ui.platform.LocalContext.current
-  val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
-    androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
-  ) { }
-  return remember(context) {
-    {
-      val settings = context.container.settings
-      val granted = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) ==
-        android.content.pm.PackageManager.PERMISSION_GRANTED
-      if (!granted && !settings.getBoolean("notif_asked", false)) {
-        settings.edit().putBoolean("notif_asked", true).apply()
-        launcher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-      }
     }
   }
 }

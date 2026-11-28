@@ -63,3 +63,11 @@
 - **결정:** 다른 사이드로드 앱(BebeCup·Homebase·Markleaf)과 같은 방식. 릴리스마다 워크플로가 `update.json`(`versionCode`, `versionName`, `apk`, `sha256`, `size`)을 첨부하고, 앱은 `releases/latest/download/update.json`을 읽습니다. APK 주소는 앱이 저장소·`v<versionName>`·파일 이름으로 직접 만듭니다. 받은 APK는 크기·SHA-256·패키지·versionCode를 확인하고, 설치본이 GitHub 키(`UPDATE_SIGNER_SHA256`)로 서명돼 있을 때만 PackageInstaller 세션으로 설치합니다. 앱이 앞에 올 때(6시간에 한 번)와 12시간마다 WorkManager로 확인하고, Android 12 이상에서는 앱을 쓰지 않는 동안 확인 없이 설치합니다(설정에서 끌 수 있음). 그 밖에는 배너·알림으로 알립니다.
 - **권한:** GitHub 빌드에만 `REQUEST_INSTALL_PACKAGES`, `UPDATE_PACKAGES_WITHOUT_USER_ACTION`, `ENFORCE_UPDATE_OWNERSHIP`. Play 빌드는 그대로 Play가 업데이트합니다(전역 채널 규칙).
 - **되돌리기 어려운 부분:** `update.json` 형식은 이미 설치된 앱이 읽는 공개 계약이라 바꾸지 않습니다. GitHub 키를 바꾸면 워크플로의 `GITHUB_APK_SHA256`과 `app/build.gradle.kts`의 `UPDATE_SIGNER_SHA256`을 함께 고칩니다. 업데이터가 없는 v0.2.0 이하는 한 번은 직접 설치해야 합니다.
+
+## D-013 끝난 일 알림: 15분 크론 확인 + ntfy(UnifiedPush) 즉시 전달 (2026-11-29)
+- **문제:** writer 프로필 크론 결과가 텔레그램에는 왔는데 앱에는 오지 않았습니다(사용자 보고). 앱은 열어 둔 대화의 승인·질문만 알렸고(D-010), FCM은 없습니다.
+- **대안:** FCM(공개 APK는 Firebase 서비스 계정 키를 서버에 나눠 주거나 중계 서버가 필요해 D-003과 충돌), 포그라운드 서비스로 상주 연결(D-010의 이유 그대로), ntfy만 쓰기(Hermes 설정을 바꾸기 전에는 아무것도 오지 않음), 15분 확인만 쓰기(늦음).
+- **결정:** 둘 다 둡니다. ① WorkManager가 약 15분마다 저장된 서버(SSH 터널 제외)의 `/api/cron/jobs`를 읽어 `last_run_at`이 바뀐 작업을 알립니다. 첫 확인은 기준만 기록하고, 앱이 그 서버에 온라인이면 그 연결을 다시 씁니다. ② 설정에서 ntfy 같은 UnifiedPush 배포자에 등록하면, Hermes v0.23.4에 내장된 ntfy 플랫폼(`plugins/platforms/ntfy`)이 크론 결과를 그 토픽으로 보내고(`--deliver telegram,ntfy:<토픽>`) 앱이 바로 알립니다. Hermes 크론 전달문의 `(job_id: …)`로 작업을 알아보고, 30분 안에 같은 작업을 두 경로가 모두 알리면 먼저 온 것만 보입니다. 백그라운드에서 끝난 대화 답변도 알립니다(소켓이 살아 있는 동안).
+- **이유:** 서버에 아무것도 설치하지 않습니다. ntfy는 Hermes가 이미 가진 기능을 설정만 하면 되고, Homebase가 쓰는 라이브러리 없는 UnifiedPush 수신을 그대로 옮겼습니다. 15분 확인은 Hermes 설정 없이도 바로 동작합니다.
+- **비용:** 15분 확인은 Doze에서 더 늦어질 수 있고, 저장된 비밀번호·토큰으로 백그라운드 로그인을 합니다. WorkManager가 Play 빌드에도 들어가지만 포그라운드 서비스 항목과 권한은 매니페스트에서 뺐습니다(D-010 유지). ntfy.sh를 쓰면 크론 결과가 평문으로 ntfy.sh를 지납니다(텔레그램과 같은 수준).
+

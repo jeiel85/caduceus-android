@@ -32,6 +32,8 @@ import kotlin.random.Random
 
 data class ChatUiState(
   val title: String = "",
+  /** The stored session id once the server named it (a new chat learns it from `session.create`). */
+  val storedId: String? = null,
   val profile: String? = null,
   val model: String = "",
   val messages: List<ChatMessage> = emptyList(),
@@ -52,11 +54,14 @@ data class ChatUiState(
 /** A user's pick made outside the chat screen — from a notification action. */
 data class InputAction(val requestId: String, val choice: String)
 
-/** Shows that the agent is waiting for the user while the app is in the background. */
+/** Shows that the agent is waiting for the user, or finished a reply, while the app is in the background. */
 interface InputAlerts {
   fun approval(req: ApprovalRequest, chatTitle: String)
   fun clarify(req: ClarifyRequest, chatTitle: String)
   fun clear(requestId: String)
+  /** [sessionId]: the stored session to open on tap (null before the server named it). */
+  fun replied(sessionId: String?, profile: String?, chatTitle: String, text: String, failed: Boolean)
+  fun clearReply(sessionId: String)
 }
 
 /**
@@ -72,7 +77,7 @@ class ChatViewModel(
   private val foreground: StateFlow<Boolean> = MutableStateFlow(true),
   actions: Flow<InputAction> = emptyFlow(),
 ) : ViewModel() {
-  private val _state = MutableStateFlow(ChatUiState(profile = profile, title = title))
+  private val _state = MutableStateFlow(ChatUiState(profile = profile, title = title, storedId = storedSessionId))
   val state: StateFlow<ChatUiState> = _state.asStateFlow()
 
   private var socket: HermesSocket? = null
@@ -91,7 +96,12 @@ class ChatViewModel(
     }
     viewModelScope.launch {
       // Back in the app: the cards are on screen, so the notifications are no longer needed.
-      foreground.collect { fg -> if (fg) pendingRequestIds().forEach { alerts?.clear(it) } }
+      foreground.collect { fg ->
+        if (fg) {
+          pendingRequestIds().forEach { alerts?.clear(it) }
+          storedSessionId?.let { alerts?.clearReply(it) }
+        }
+      }
     }
   }
 
@@ -124,7 +134,7 @@ class ChatViewModel(
       } else _state.value.messages
       _state.update {
         it.copy(
-          messages = msgs, model = info?.optString("model").orEmpty().ifEmpty { it.model },
+          messages = msgs, storedId = storedSessionId, model = info?.optString("model").orEmpty().ifEmpty { it.model },
           profile = info?.optString("profile_name")?.ifEmpty { null } ?: it.profile,
           connecting = false, reconnecting = false, reconnectAttempt = 0,
           busy = res.optBoolean("running") || res.optString("status") == "streaming",
@@ -262,17 +272,25 @@ class ChatViewModel(
       "tool.complete" -> updateStreaming { m ->
         m.copy(tools = m.tools.map { t -> if (t.id == p.optString("tool_id")) t.copy(done = true, summary = p.optString("summary").ifEmpty { t.summary }) else t })
       }
-      "message.complete" -> _state.update { st ->
+      "message.complete" -> {
         val finalText = p.optString("text")
         val failed = p.optString("status") == "error"
-        val msgs = st.messages.toMutableList()
-        val idx = msgs.indexOfLast { it.role == Role.ASSISTANT && it.streaming }
-        if (idx >= 0) {
-          msgs[idx] = msgs[idx].copy(text = finalText.ifEmpty { msgs[idx].text }, streaming = false)
-        } else if (finalText.isNotEmpty()) {
-          msgs += ChatMessage("a-${System.nanoTime()}", Role.ASSISTANT, finalText)
+        _state.update { st ->
+          val msgs = st.messages.toMutableList()
+          val idx = msgs.indexOfLast { it.role == Role.ASSISTANT && it.streaming }
+          if (idx >= 0) {
+            msgs[idx] = msgs[idx].copy(text = finalText.ifEmpty { msgs[idx].text }, streaming = false)
+          } else if (finalText.isNotEmpty()) {
+            msgs += ChatMessage("a-${System.nanoTime()}", Role.ASSISTANT, finalText)
+          }
+          st.copy(messages = msgs, busy = false, thinking = false, status = null, error = if (failed) finalText else st.error)
         }
-        st.copy(messages = msgs, busy = false, thinking = false, status = null, error = if (failed) finalText else st.error)
+        if (!foreground.value) {
+          val reply = _state.value.messages.lastOrNull { it.role == Role.ASSISTANT }?.text.orEmpty()
+          // A failed turn's text is the error itself; a finished one may have streamed without a final copy.
+          val text = if (failed) finalText.ifEmpty { reply } else reply.ifEmpty { finalText }
+          alerts?.replied(storedSessionId, _state.value.profile, _state.value.title, text, failed)
+        }
       }
       "session.title" -> _state.update { it.copy(title = p.optString("title")) }
       "session.info" -> _state.update { it.copy(model = p.optString("model").ifEmpty { it.model }) }

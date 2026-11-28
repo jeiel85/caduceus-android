@@ -53,6 +53,15 @@ class InputNotifier(private val context: Context) : InputAlerts {
 
   override fun clear(requestId: String) = nm.cancel(TAG, requestId.hashCode())
 
+  /** Chats run on the active server, so that is the one a tapped reply reopens. */
+  override fun replied(sessionId: String?, profile: String?, chatTitle: String, text: String, failed: Boolean) {
+    val c = context.container
+    val open = sessionId?.let { id -> c.store.activeServerId?.let { server -> OpenChat(server, id, profile, chatTitle) } }
+    c.activityNotifier.replied(open, chatTitle, text, failed)
+  }
+
+  override fun clearReply(sessionId: String) = context.container.activityNotifier.clearReply(sessionId)
+
   private fun base(requestId: String, title: String, text: String, chatTitle: String): NotificationCompat.Builder {
     val open = PendingIntent.getActivity(
       context, requestId.hashCode(),
