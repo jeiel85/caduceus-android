@@ -1,9 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools">
 
   <uses-permission android:name="android.permission.INTERNET" />
   <!-- Approval / question alerts while the app is in the background (docs/DECISIONS.md D-010). -->
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <!-- WorkManager (background cron check, D-013) never runs as a foreground service here: drop its
+       foreground-service entry and permission so the Play build declares no foreground service (D-010). -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
+
+  <!-- Finds an installed UnifiedPush distributor such as ntfy (docs/DECISIONS.md D-013). -->
+  <queries>
+    <intent>
+      <action android:name="org.unifiedpush.android.distributor.REGISTER" />
+    </intent>
+  </queries>
 
   <!-- The QR scanner module is fetched through the Play Store; when it is missing and there is no
        Play Store, the app says so at once instead of waiting (ui/connect/QrScanner.kt). -->
@@ -43,5 +54,16 @@
       </intent-filter>
     </activity>
     <receiver android:name=".ui.notify.InputActionReceiver" android:exported="false" />
+    <service android:name="androidx.work.impl.foreground.SystemForegroundService" tools:node="remove" />
+    <!-- UnifiedPush distributor → Caduceus. Exported because the distributor is another app; every
+         broadcast must carry the token this install registered with (push/PushReceiver). -->
+    <receiver android:name=".push.PushReceiver" android:exported="true" tools:ignore="ExportedReceiver">
+      <intent-filter>
+        <action android:name="org.unifiedpush.android.connector.NEW_ENDPOINT" />
+        <action android:name="org.unifiedpush.android.connector.MESSAGE" />
+        <action android:name="org.unifiedpush.android.connector.REGISTRATION_FAILED" />
+        <action android:name="org.unifiedpush.android.connector.UNREGISTERED" />
+      </intent-filter>
+    </receiver>
   </application>
 </manifest>

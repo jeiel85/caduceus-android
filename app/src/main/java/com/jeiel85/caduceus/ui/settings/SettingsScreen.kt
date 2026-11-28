@@ -27,6 +27,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,7 +37,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.jeiel85.caduceus.AppLocale
@@ -46,7 +50,14 @@ import com.jeiel85.caduceus.data.model.ServerConfig
 import com.jeiel85.caduceus.ui.components.GlassCard
 import com.jeiel85.caduceus.ui.components.SectionTitle
 import com.jeiel85.caduceus.ui.theme.ThemeMode
+import com.jeiel85.caduceus.ui.notify.notificationsAllowed
+import com.jeiel85.caduceus.ui.notify.openNotificationSettings
+import com.jeiel85.caduceus.ui.notify.rememberNotificationAsk
+import com.jeiel85.caduceus.push.NtfyTarget
+import com.jeiel85.caduceus.push.PushState
+import com.jeiel85.caduceus.push.UnifiedPush
 import com.jeiel85.caduceus.update.UpdateSection
+import com.jeiel85.caduceus.watch.WatchPrefs
 
 const val SOURCE_URL = "https://github.com/jeiel85/caduceus-android"
 const val PRIVACY_URL = "https://jeiel85.github.io/caduceus-android/privacy.html"
@@ -110,6 +121,9 @@ fun SettingsScreen(
         }
       }
     }
+    item { SectionTitle(stringResource(R.string.settings_notifications)) }
+    item { GlassCard { NotificationSettings() } }
+    item { GlassCard { NtfySettings() } }
     item { SectionTitle(stringResource(R.string.settings_about)) }
     item {
       GlassCard {
@@ -130,3 +144,88 @@ fun SettingsScreen(
     )
   }
 }
+
+/** Background cron-result alerts (docs/DECISIONS.md D-013) and whether Android lets them show at all. */
+@Composable
+private fun NotificationSettings() {
+  val context = LocalContext.current
+  var cron by remember { mutableStateOf(WatchPrefs.cronAlerts(context)) }
+  var allowed by remember { mutableStateOf(notificationsAllowed(context)) }
+  // Coming back from the system settings screen: show the state the user left there.
+  LifecycleResumeEffect(Unit) { allowed = notificationsAllowed(context); onPauseOrDispose { } }
+  val ask = rememberNotificationAsk(always = true) { allowed = notificationsAllowed(context) }
+  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Text(stringResource(R.string.settings_notif_cron), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+    Switch(cron, { on ->
+      cron = on
+      WatchPrefs.setCronAlerts(context, on)
+      if (on) ask()
+    })
+  }
+  Text(
+    stringResource(if (cron) R.string.settings_notif_cron_caption else R.string.settings_notif_cron_off),
+    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+  )
+  if (!allowed) {
+    Text(
+      stringResource(R.string.settings_notif_blocked), style = MaterialTheme.typography.bodySmall,
+      color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 6.dp),
+    )
+    TextButton(onClick = { openNotificationSettings(context) }) { Text(stringResource(R.string.settings_notif_open)) }
+  }
+}
+
+/**
+ * Instant cron results through ntfy (UnifiedPush, docs/DECISIONS.md D-013): register with the
+ * installed distributor, then hand Hermes the topic it should deliver to.
+ */
+@Composable
+private fun NtfySettings() {
+  val context = LocalContext.current
+  val version by PushState.version.collectAsStateWithLifecycle()
+  var distributors by remember { mutableStateOf(UnifiedPush.distributors(context)) }
+  LifecycleResumeEffect(Unit) { distributors = UnifiedPush.distributors(context); onPauseOrDispose { } }
+  val state = remember(version) { PushState(context) }
+  val endpoint = state.endpoint
+  val target = endpoint?.let(NtfyTarget::from)
+  val uri = LocalUriHandler.current
+  val description = stringResource(R.string.ntfy_register_description)
+
+  Text(stringResource(R.string.ntfy_title), style = MaterialTheme.typography.bodyMedium)
+  when {
+    target != null -> {
+      Text(stringResource(R.string.ntfy_on, state.distributor?.let { UnifiedPush.label(context, it) }.orEmpty(), target.topic),
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      val snippet = stringResource(R.string.ntfy_snippet, target.server, state.inboxTopic, target.topic)
+      Text(snippet, style = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+        modifier = Modifier.padding(vertical = 6.dp))
+      Row {
+        TextButton(onClick = {
+          val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+          cm.setPrimaryClip(android.content.ClipData.newPlainText("Hermes ntfy", snippet))
+        }) { Text(stringResource(R.string.ntfy_copy)) }
+        TextButton(onClick = { UnifiedPush.unregister(context) }) { Text(stringResource(R.string.ntfy_off)) }
+      }
+      Text(stringResource(R.string.ntfy_on_caption), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    state.token != null -> {
+      Text(stringResource(R.string.ntfy_waiting), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      TextButton(onClick = { UnifiedPush.unregister(context) }) { Text(stringResource(R.string.action_cancel)) }
+    }
+    distributors.isEmpty() -> {
+      Text(stringResource(R.string.ntfy_missing), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      TextButton(onClick = { uri.openUri(NTFY_GUIDE_URL) }) { Text(stringResource(R.string.ntfy_install)) }
+    }
+    else -> {
+      if (state.failed) Text(stringResource(R.string.ntfy_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+      Text(stringResource(R.string.ntfy_off_caption), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      val first = distributors.first()
+      TextButton(onClick = { UnifiedPush.register(context, first, description) }) {
+        Text(stringResource(R.string.ntfy_register, UnifiedPush.label(context, first)))
+      }
+    }
+  }
+}
+
+private const val NTFY_GUIDE_URL = "https://docs.ntfy.sh/subscribe/phone/"
+

@@ -256,4 +256,32 @@
   <string name="notif_stale">That request is no longer open in Caduceus. Open the chat again to see what is waiting.</string>
   <string name="chats_pinned">Pinned</string>
   <string name="chats_loading_more">Loading more…</string>
+  <string name="notif_activity_channel">Agent activity</string>
+  <string name="notif_activity_channel_desc">Finished replies and cron job runs</string>
+  <string name="notif_reply_title">Hermes replied</string>
+  <string name="notif_reply_failed">Hermes could not finish the reply</string>
+  <string name="watch_cron_done">Run finished</string>
+  <string name="watch_cron_failed">Run failed</string>
+  <string name="watch_cron_delivery_failed">Ran, but the result could not be delivered</string>
+  <string name="watch_cron_cancelled">Run cancelled</string>
+  <string name="settings_notifications">Notifications</string>
+  <string name="settings_notif_cron">Cron job results</string>
+  <string name="settings_notif_cron_caption">Checks the saved servers about every 15 minutes and notifies finished cron runs. Android may check later while the phone is idle. Servers reached through an SSH tunnel are not checked.</string>
+  <string name="settings_notif_cron_off">Off. Approval, question and reply alerts still appear while a chat is open.</string>
+  <string name="settings_notif_blocked">Notifications for Caduceus are turned off in Android settings.</string>
+  <string name="settings_notif_open">Open notification settings</string>
+  <string name="notif_push_title">Hermes</string>
+  <string name="ntfy_title">Instant results through ntfy</string>
+  <string name="ntfy_register_description">Hermes cron results</string>
+  <string name="ntfy_missing">Install the ntfy app to get the cron results Hermes sends right away instead of within 15 minutes. Hermes needs ntfy delivery turned on.</string>
+  <string name="ntfy_install">How to install ntfy</string>
+  <string name="ntfy_off_caption">Creates a Caduceus topic in ntfy for Hermes to deliver cron results to. A run also found by the 15-minute check is notified once.</string>
+  <string name="ntfy_register">Receive with %1$s</string>
+  <string name="ntfy_waiting">Waiting for ntfy to answer.</string>
+  <string name="ntfy_failed">ntfy refused the registration. Try again.</string>
+  <string name="ntfy_on">Connected to %1$s · topic %2$s</string>
+  <string name="ntfy_snippet"># Hermes profile .env (e.g. ~/.hermes/profiles/writer/.env)\nNTFY_SERVER_URL=%1$s\nNTFY_TOPIC=%2$s\n# Add the target to a cron job (keep its current targets)\nhermes -p writer cron edit &lt;job_id&gt; --deliver telegram,ntfy:%3$s\n# Restart the gateway\nhermes -p writer gateway restart</string>
+  <string name="ntfy_copy">Copy Hermes settings</string>
+  <string name="ntfy_off">Disconnect ntfy</string>
+  <string name="ntfy_on_caption">Apply this to Hermes on your server and cron results arrive at once. Anyone who knows the topic name can send these notifications, so keep it private. On ntfy.sh the content passes through the ntfy.sh server.</string>
 </resources>

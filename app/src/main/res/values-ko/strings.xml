@@ -251,4 +251,32 @@
   <string name="notif_stale">이 요청은 Caduceus에서 더 이상 열려 있지 않습니다. 대화를 다시 열어 기다리는 내용을 확인하세요.</string>
   <string name="chats_pinned">고정됨</string>
   <string name="chats_loading_more">더 불러오는 중…</string>
+  <string name="notif_activity_channel">에이전트 활동</string>
+  <string name="notif_activity_channel_desc">끝난 답변과 크론 작업 실행을 알립니다</string>
+  <string name="notif_reply_title">Hermes가 답했습니다</string>
+  <string name="notif_reply_failed">Hermes 응답이 실패했습니다</string>
+  <string name="watch_cron_done">실행을 마쳤습니다</string>
+  <string name="watch_cron_failed">실행이 실패했습니다</string>
+  <string name="watch_cron_delivery_failed">실행했지만 결과 전달이 실패했습니다</string>
+  <string name="watch_cron_cancelled">실행이 취소됐습니다</string>
+  <string name="settings_notifications">알림</string>
+  <string name="settings_notif_cron">크론 작업 결과 알림</string>
+  <string name="settings_notif_cron_caption">저장한 서버의 크론 작업을 약 15분마다 확인해 끝난 실행을 알립니다. 휴대폰이 절전 중이면 더 늦게 확인될 수 있습니다. SSH 터널로 연결하는 서버는 확인하지 않습니다.</string>
+  <string name="settings_notif_cron_off">꺼져 있습니다. 대화를 열어 둔 동안의 승인·질문·답변 알림은 그대로 옵니다.</string>
+  <string name="settings_notif_blocked">Android 설정에서 Caduceus 알림이 꺼져 있습니다.</string>
+  <string name="settings_notif_open">알림 설정 열기</string>
+  <string name="notif_push_title">Hermes</string>
+  <string name="ntfy_title">ntfy로 바로 받기</string>
+  <string name="ntfy_register_description">Hermes 크론 결과</string>
+  <string name="ntfy_missing">ntfy 앱을 설치하면 Hermes가 보내는 크론 결과를 15분을 기다리지 않고 바로 받습니다. Hermes 쪽에서 ntfy 전달을 켜야 합니다.</string>
+  <string name="ntfy_install">ntfy 설치 안내</string>
+  <string name="ntfy_off_caption">ntfy에 Caduceus용 토픽을 만들고, Hermes가 그 토픽으로 크론 결과를 보내게 합니다. 15분 확인과 같은 실행은 한 번만 알립니다.</string>
+  <string name="ntfy_register">%1$s로 받기</string>
+  <string name="ntfy_waiting">ntfy의 응답을 기다리는 중입니다.</string>
+  <string name="ntfy_failed">ntfy가 등록을 거절했습니다. 다시 시도하세요.</string>
+  <string name="ntfy_on">%1$s 연결됨 · 토픽 %2$s</string>
+  <string name="ntfy_snippet"># Hermes 프로필 .env (예: ~/.hermes/profiles/writer/.env)\nNTFY_SERVER_URL=%1$s\nNTFY_TOPIC=%2$s\n# 크론 작업에 전달 대상 추가 (기존 대상은 그대로 적기)\nhermes -p writer cron edit &lt;job_id&gt; --deliver telegram,ntfy:%3$s\n# 게이트웨이 다시 시작\nhermes -p writer gateway restart</string>
+  <string name="ntfy_copy">Hermes 설정 복사</string>
+  <string name="ntfy_off">ntfy 끊기</string>
+  <string name="ntfy_on_caption">위 내용을 서버의 Hermes에 적용하면 크론 결과가 바로 옵니다. 토픽 이름을 아는 사람은 이 알림을 보낼 수 있으니 공유하지 마세요. ntfy.sh를 쓰면 내용이 ntfy.sh 서버를 지나갑니다.</string>
 </resources>

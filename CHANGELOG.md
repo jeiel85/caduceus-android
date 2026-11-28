@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.0 - 2026-11-29
+
+- Cron job results as notifications. About every 15 minutes the app checks the cron jobs of your saved servers (not SSH-tunnel ones) and notifies runs that finished since the last check, with their status; tapping opens the run. Settings > Notifications turns it off.
+- Instant results through ntfy: in Settings, register with the ntfy app (UnifiedPush) and copy the Hermes settings it shows (`NTFY_*` in the profile `.env`, `--deliver telegram,ntfy:<topic>` on the cron job). Hermes' built-in ntfy platform then pushes each result at once; a run seen by both paths is notified once.
+- A reply that finishes while Caduceus is in the background is notified; tapping opens that chat.
+- Android 13+ asks for notification permission once when the app opens (cron alerts are on by default). Settings shows when notifications are blocked and opens the system screen.
+- Play build: WorkManager is now included for the cron check, without a foreground service.
+
 ## v0.2.2 - 2026-11-29
 
 - QR scan: while the scanner downloads, the quick-connect card shows a progress bar and a Cancel button. Without Google Play services, or without the Play Store when the scanner still has to be downloaded, the app says so at once instead of waiting 3 minutes; an already downloaded scanner opens even with the Play Store disabled.

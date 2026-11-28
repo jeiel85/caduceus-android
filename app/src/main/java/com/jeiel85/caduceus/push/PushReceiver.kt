@@ -1,0 +1,40 @@
+package com.jeiel85.caduceus.push
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import com.jeiel85.caduceus.container
+
+/**
+ * Broadcasts from the UnifiedPush distributor. Exported (the distributor is another app), so every
+ * broadcast is checked against the token this install registered with; anything else is dropped.
+ */
+class PushReceiver : BroadcastReceiver() {
+  override fun onReceive(context: Context, intent: Intent) {
+    val state = PushState(context)
+    val token = intent.getStringExtra(UnifiedPush.EXTRA_TOKEN)
+    val current = state.token
+    if (token == null || token != current) {
+      // A registration from before a reinstall or a reset: the distributor never drops it by itself.
+      if (token != null && (intent.action == UnifiedPush.ACTION_NEW_ENDPOINT || intent.action == UnifiedPush.ACTION_MESSAGE)) {
+        UnifiedPush.unregisterStale(context, token)
+      }
+      return
+    }
+    when (intent.action) {
+      UnifiedPush.ACTION_NEW_ENDPOINT -> intent.getStringExtra(UnifiedPush.EXTRA_ENDPOINT)?.let(state::setEndpoint)
+      UnifiedPush.ACTION_REGISTRATION_FAILED -> state.registrationFailed()
+      UnifiedPush.ACTION_UNREGISTERED -> state.clear()
+      UnifiedPush.ACTION_MESSAGE -> {
+        intent.getStringExtra(UnifiedPush.EXTRA_ID)?.let { id -> state.distributor?.let { UnifiedPush.ack(context, it, token, id) } }
+        val bytes = intent.getByteArrayExtra(UnifiedPush.EXTRA_BYTES_MESSAGE) ?: return
+        val msg = PushMessage.parse(bytes.toString(Charsets.UTF_8))
+        if (msg.body.isEmpty() && msg.title == null) return
+        val c = context.container
+        // Already told by the 15-minute check (or a repeated push): do not ring twice.
+        if (msg.jobId != null && !c.recentAlerts.claim(msg.jobId)) return
+        c.activityNotifier.pushed(msg)
+      }
+    }
+  }
+}
