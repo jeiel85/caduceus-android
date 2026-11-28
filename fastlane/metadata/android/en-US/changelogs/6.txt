@@ -1,0 +1,4 @@
+- While the QR scanner downloads you see progress and a Cancel button. Without Google Play services or the Play Store the app tells you at once.
+- QR scan messages carry a short reason code (e.g. timeout, mlkit-13); please include it when reporting a problem.
+- Closing the scanner with Back now says no code was read instead of claiming the scanner is unavailable.
+- Rotating keeps a scan in progress and what you typed on the Connect screen.

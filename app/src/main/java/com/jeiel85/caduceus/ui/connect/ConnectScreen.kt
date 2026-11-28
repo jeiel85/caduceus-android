@@ -64,10 +64,12 @@ import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.activity.compose.LocalActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.material3.LinearProgressIndicator
 import com.jeiel85.caduceus.data.ConnectLink
 import com.jeiel85.caduceus.ui.components.rememberHaptics
 
@@ -81,31 +83,34 @@ fun ConnectScreen(
   onBack: (() -> Unit)?,
   prefill: ConnectLink? = null,
 ) {
-  var name by remember { mutableStateOf(existing?.name ?: "Hermes") }
-  var address by remember { mutableStateOf(existing?.baseUrl ?: "") }
-  var user by remember { mutableStateOf(existing?.username ?: "") }
+  // Survive rotation (rememberSaveable); passwords, keys and proxy headers stay in memory only so
+  // they never land in the saved-state Bundle.
+  var name by rememberSaveable { mutableStateOf(existing?.name ?: "Hermes") }
+  var address by rememberSaveable { mutableStateOf(existing?.baseUrl ?: "") }
+  var user by rememberSaveable { mutableStateOf(existing?.username ?: "") }
   var password by remember { mutableStateOf("") }
-  var authKind by remember { mutableStateOf(existing?.auth ?: AuthKind.PASSWORD) }
-  var useProxy by remember { mutableStateOf(savedHeaderNames.isNotEmpty()) }
+  var authKind by rememberSaveable { mutableStateOf(existing?.auth ?: AuthKind.PASSWORD) }
+  var useProxy by rememberSaveable { mutableStateOf(savedHeaderNames.isNotEmpty()) }
   var headersText by remember { mutableStateOf("") }
-  var useSsh by remember { mutableStateOf(existing?.ssh != null) }
-  var sshHost by remember { mutableStateOf(existing?.ssh?.host ?: "") }
-  var sshPort by remember { mutableStateOf((existing?.ssh?.port ?: 22).toString()) }
-  var sshUser by remember { mutableStateOf(existing?.ssh?.user ?: "") }
-  var sshAuth by remember { mutableStateOf(existing?.ssh?.auth ?: SshAuth.PASSWORD) }
+  var useSsh by rememberSaveable { mutableStateOf(existing?.ssh != null) }
+  var sshHost by rememberSaveable { mutableStateOf(existing?.ssh?.host ?: "") }
+  var sshPort by rememberSaveable { mutableStateOf((existing?.ssh?.port ?: 22).toString()) }
+  var sshUser by rememberSaveable { mutableStateOf(existing?.ssh?.user ?: "") }
+  var sshAuth by rememberSaveable { mutableStateOf(existing?.ssh?.auth ?: SshAuth.PASSWORD) }
   var sshPassword by remember { mutableStateOf("") }
   var sshKey by remember { mutableStateOf("") }
   var sshPassphrase by remember { mutableStateOf("") }
-  var remoteHost by remember { mutableStateOf(existing?.ssh?.remoteHost ?: "127.0.0.1") }
-  var remotePort by remember { mutableStateOf((existing?.ssh?.remotePort ?: 9119).toString()) }
-  var hostKey by remember { mutableStateOf(existing?.ssh?.hostKeyFingerprint) }
-  var notice by remember { mutableStateOf<String?>(null) }
+  var remoteHost by rememberSaveable { mutableStateOf(existing?.ssh?.remoteHost ?: "127.0.0.1") }
+  var remotePort by rememberSaveable { mutableStateOf((existing?.ssh?.remotePort ?: 9119).toString()) }
+  var hostKey by rememberSaveable { mutableStateOf(existing?.ssh?.hostKeyFingerprint) }
+  var notice by rememberSaveable { mutableStateOf<String?>(null) }
   var pasting by remember { mutableStateOf(false) }
-  val context = LocalContext.current
   val haptics = rememberHaptics()
   val loadedMsg = stringResource(R.string.link_loaded)
   val invalidMsg = stringResource(R.string.link_invalid)
   val scanFailedMsg = stringResource(R.string.scan_failed)
+  val scanNeedsPlayMsg = stringResource(R.string.scan_needs_play)
+  val scanNotReadMsg = stringResource(R.string.scan_not_read)
 
   fun apply(l: ConnectLink) {
     name = l.name; address = l.url; user = l.username
@@ -115,23 +120,28 @@ fun ConnectScreen(
     notice = loadedMsg
     haptics.confirm()
   }
-  LaunchedEffect(prefill) { prefill?.let(::apply) }
+  // Applied once: after a rotation the saved fields already hold it (and any edits made since).
+  var prefillApplied by rememberSaveable(prefill) { mutableStateOf(false) }
+  LaunchedEffect(prefill) { if (!prefillApplied) { prefill?.let(::apply); prefillApplied = true } }
 
-  val preparingMsg = stringResource(R.string.scan_preparing)
-  val scope = rememberCoroutineScope()
-  // Tied to this screen: leaving it (or choosing paste) stops a scanner that is still downloading
-  // from popping up later.
-  var scanJob by remember { mutableStateOf<Job?>(null) }
-  fun scan() {
-    if (scanJob?.isActive == true) return
-    scanJob = scope.launch {
-      when (val r = QrScanner.scan(context) { notice = preparingMsg }) {
-        is QrScanner.Result.Code -> ConnectLink.parse(r.raw)?.let(::apply) ?: run { notice = invalidMsg }
-        QrScanner.Result.Cancelled -> if (notice == preparingMsg) notice = null
-        QrScanner.Result.Unavailable -> notice = scanFailedMsg
-      }
+  // The scan runs in an activity-scoped view model so rotation keeps it; really leaving this screen
+  // (or cancelling, or choosing paste) stops a scanner that is still downloading from popping up later.
+  val scanVm: ConnectScanViewModel = viewModel()
+  val waitingForScanner by scanVm.waiting.collectAsStateWithLifecycle()
+  val scanResult by scanVm.result.collectAsStateWithLifecycle()
+  val activity = LocalActivity.current
+  DisposableEffect(Unit) { onDispose { if (activity?.isChangingConfigurations != true) scanVm.cancel() } }
+  LaunchedEffect(scanResult) {
+    when (val r = scanResult ?: return@LaunchedEffect) {
+      is QrScanner.Result.Code -> ConnectLink.parse(r.raw)?.let(::apply) ?: run { notice = invalidMsg }
+      QrScanner.Result.Cancelled -> Unit
+      is QrScanner.Result.NotRead -> notice = scanNotReadMsg.format(r.reason)
+      is QrScanner.Result.Unavailable -> notice = (if (r.permanent) scanNeedsPlayMsg else scanFailedMsg).format(r.reason)
     }
+    scanVm.consume()
   }
+  fun stopScan() = scanVm.cancel()
+  fun scan() { notice = null; scanVm.scan() }
 
   if (pasting) PasteDialog(onDismiss = { pasting = false }) { text ->
     pasting = false
@@ -174,15 +184,20 @@ fun ConnectScreen(
             Text(stringResource(R.string.quick_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
             Text(stringResource(R.string.quick_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              Button(onClick = { haptics.tick(); scan() }, modifier = Modifier.weight(1f)) {
+              Button(onClick = { haptics.tick(); scan() }, enabled = !waitingForScanner, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Filled.QrCodeScanner, null, Modifier.size(18.dp)); Spacer(Modifier.size(6.dp)); Text(stringResource(R.string.connect_scan))
               }
-              OutlinedButton(onClick = {
-                haptics.tick()
-                if (scanJob?.isActive == true) { scanJob?.cancel(); if (notice == preparingMsg) notice = null }
-                pasting = true
-              }, modifier = Modifier.weight(1f)) {
+              OutlinedButton(onClick = { haptics.tick(); stopScan(); pasting = true }, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Filled.ContentPaste, null, Modifier.size(18.dp)); Spacer(Modifier.size(6.dp)); Text(stringResource(R.string.connect_paste))
+              }
+            }
+            AnimatedVisibility(waitingForScanner) {
+              Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(stringResource(R.string.scan_preparing), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                  LinearProgressIndicator(Modifier.weight(1f))
+                  TextButton(onClick = { haptics.tick(); stopScan() }) { Text(stringResource(R.string.scan_cancel)) }
+                }
               }
             }
           }

@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.2 - 2026-11-29
+
+- QR scan: while the scanner downloads, the quick-connect card shows a progress bar and a Cancel button. Without Google Play services, or without the Play Store when the scanner still has to be downloaded, the app says so at once instead of waiting 3 minutes; an already downloaded scanner opens even with the Play Store disabled.
+- QR scan messages now carry a short reason code (for example `timeout`, `api-17`, `no-play-store`, `mlkit-13`) to quote in bug reports.
+- Closing the scanner without a code no longer claims the scanner is unavailable: current Play services report Back as an error (`mlkit-13`), which now reads "No QR code was read".
+- Rotating the screen keeps a scan in progress and what you typed on the Connect screen (passwords, keys and proxy headers are not saved across rotation).
+
 ## v0.2.1 - 2026-11-29
 
 - GitHub build: in-app automatic updates, like the other sideloaded EL Studio apps. Each release carries `update.json`; the app checks it when it comes to the front (at most every 6 hours) and every 12 hours in the background, downloads the APK, verifies its size, SHA-256, package and version and that this install is signed with the GitHub key, then installs it. On Android 12+ it installs while you are not using the app (Settings can turn the background check and automatic install off); otherwise a banner and a notification offer it. Android asks once to allow installs from Caduceus. The Play build is unchanged (Google Play updates it).
