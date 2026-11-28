@@ -54,6 +54,9 @@ h2{font-size:30px;letter-spacing:-.01em;margin:0 0 8px}
 .shots img{width:100%;border-radius:22px;border:1px solid var(--line)}
 .shots figcaption{text-align:center;color:var(--mute);font-size:14px;margin-top:8px}
 pre{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;overflow-x:auto;font:14px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}
+.codebox{position:relative;min-width:0}.steps>li,.split>*{min-width:0}.codebox pre{padding-right:92px}
+.copy{position:absolute;top:9px;right:9px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);font:600 13px/1.2 inherit;cursor:pointer}
+.copy:hover{border-color:var(--gold)}.copy.done{background:var(--gold);color:#2A1C00;border-color:transparent}
 code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.92em}
 .steps{counter-reset:s;display:grid;gap:14px;padding:0;margin:0}
 .steps li{list-style:none;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px 18px 16px 58px;position:relative}
@@ -151,5 +154,18 @@ footer a{color:var(--mute)}
   <p><a href="connect.html">연결 QR 만들기</a> · <a href="privacy.html#ko">개인정보 처리방침</a> · <a href="https://github.com/jeiel85/caduceus-android/issues">문제 신고</a> · <a href="en.html">English</a> · © 2026 jeiel85</p>
 </footer>
 </div>
+<script>
+// Copy button on every command block.
+document.querySelectorAll("pre").forEach(function(pre){
+  var box=document.createElement("div");box.className="codebox";pre.parentNode.insertBefore(box,pre);box.appendChild(pre);
+  var b=document.createElement("button");b.type="button";b.className="copy";b.textContent="복사";b.setAttribute("aria-label","명령 복사");box.appendChild(b);
+  b.addEventListener("click",function(){
+    var t=pre.textContent.trim();
+    var ok=function(){b.textContent="복사됨";b.classList.add("done");setTimeout(function(){b.textContent="복사";b.classList.remove("done");},1600);};
+    var fallback=function(){var a=document.createElement("textarea");a.value=t;a.style.position="fixed";a.style.opacity="0";document.body.appendChild(a);a.select();try{document.execCommand("copy");ok();}catch(e){}a.remove();};
+    if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(t).then(ok,fallback);}else{fallback();}
+  });
+});
+</script>
 </body>
 </html>
