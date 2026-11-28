@@ -69,6 +69,8 @@ object GithubUpdates {
   @Volatile private var offered: UpdateManifest? = null
   @Volatile private var downloadJob: Job? = null
   @Volatile private var readyFile: File? = null
+  /** The versionCode [readyFile] was verified as; 0 when there is none. */
+  @Volatile private var readyVersionCode = 0
   private val downloading = AtomicBoolean(false)
   /** Android's confirmation for a session the user started, kept so the banner can reopen it. */
   @Volatile private var pendingConfirm: Intent? = null
@@ -112,7 +114,8 @@ object GithubUpdates {
       throw e
     }
     if (manifest == null) {
-      _status.value = if (userAsked) UpdateStatus.CheckFailed(R.string.upd_check_failed) else before
+      // A verified APK still waiting keeps its "Install" offer rather than hiding behind "check failed".
+      _status.value = if (userAsked && !before.offersUpdate) UpdateStatus.CheckFailed(R.string.upd_check_failed) else before
       return
     }
     accept(context, manifest)
@@ -121,10 +124,13 @@ object GithubUpdates {
   /** Records a check's answer; true when [manifest] is newer than this install. */
   private suspend fun accept(context: Context, manifest: UpdateManifest): Boolean {
     lastCheckedAt = System.currentTimeMillis()
+    // A newer release supersedes an APK verified earlier: drop it so it is downloaded fresh.
+    if (readyFile != null && readyVersionCode != manifest.versionCode) dropReady()
     withContext(Dispatchers.IO) { cleanLeftovers(context) }
     return if (manifest.versionCode > BuildConfig.VERSION_CODE) {
       offered = manifest
-      _status.value = UpdateStatus.Available(manifest.versionName, manifest.versionCode)
+      _status.value = if (readyApk(manifest) != null) UpdateStatus.ReadyToInstall(manifest.versionName)
+      else UpdateStatus.Available(manifest.versionName, manifest.versionCode)
       true
     } else {
       offered = null
@@ -147,7 +153,8 @@ object GithubUpdates {
       offeredVersionCode = manifest.versionCode, needsConfirmVersionCode = prefs.needsConfirmVersionCode,
       failedVersionCode = prefs.failedVersionCode, failedAttempts = prefs.failedAttempts,
     )
-    val file = if (trySilent) downloadAndVerify(app, manifest) ?: run { prefs.addSilentFailure(manifest.versionCode); null } else null
+    // An APK verified earlier (a failed silent install, or the app was opened mid-download) is reused.
+    val file = if (trySilent) readyApk(manifest) ?: downloadAndVerify(app, manifest) ?: run { prefs.addSilentFailure(manifest.versionCode); null } else null
     if (file != null) {
       when {
         // The user opened the app, turned auto-install off, or the work was stopped while downloading.
@@ -159,10 +166,22 @@ object GithubUpdates {
     if (!isStopped()) notifyIfDue(app, manifest)
   }
 
-  /** Checking, downloading, installing, or a verified APK waiting: a new check would only get in the way. */
+  /**
+   * An operation in flight (checking, downloading, installing). A verified APK that is merely waiting
+   * does not count: checks must still find a newer release, and the background retries the install.
+   */
   private fun busy(): Boolean = _status.value is UpdateStatus.Checking || downloading.get() ||
-    downloadJob?.isActive == true || _status.value is UpdateStatus.Installing ||
-    (_status.value is UpdateStatus.ReadyToInstall && readyFile?.exists() == true)
+    downloadJob?.isActive == true || _status.value is UpdateStatus.Installing
+
+  /** The verified APK for exactly [manifest], if it is still on disk. */
+  private fun readyApk(manifest: UpdateManifest): File? =
+    readyFile?.takeIf { readyVersionCode == manifest.versionCode && it.exists() }
+
+  private fun dropReady() {
+    readyFile?.delete()
+    readyFile = null
+    readyVersionCode = 0
+  }
 
   /** "Update" / "Install": downloads and verifies the offered APK, then installs it. Survives leaving the screen. */
   fun startUpdate(context: Context) {
@@ -173,7 +192,7 @@ object GithubUpdates {
         pendingConfirm?.let { runCatching { context.startActivity(Intent(it).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
         return
       }
-      is UpdateStatus.ReadyToInstall -> if (readyFile?.exists() == true) { installByUser(context); return }
+      is UpdateStatus.ReadyToInstall -> if (offered?.let(::readyApk) != null) { installByUser(context); return }
       else -> Unit
     }
     val manifest = offered ?: return
@@ -211,6 +230,7 @@ object GithubUpdates {
         return null
       }
       readyFile = file
+      readyVersionCode = manifest.versionCode
       _status.value = UpdateStatus.ReadyToInstall(manifest.versionName)
       return file
     } finally {
@@ -222,7 +242,7 @@ object GithubUpdates {
   private fun installByUser(context: Context) {
     val app = context.applicationContext
     val manifest = offered ?: return
-    val file = readyFile?.takeIf { it.exists() } ?: run {
+    val file = readyApk(manifest) ?: run {
       _status.value = UpdateStatus.Available(manifest.versionName, manifest.versionCode)
       return
     }
@@ -400,6 +420,7 @@ object GithubUpdates {
     val dir = File(context.cacheDir, UPDATE_DIR).apply { mkdirs() }
     dir.listFiles()?.forEach { it.delete() }
     readyFile = null
+    readyVersionCode = 0
     val target = File(dir, manifest.apkName)
     val digest = MessageDigest.getInstance("SHA-256")
     try {
