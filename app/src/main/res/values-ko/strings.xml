@@ -214,4 +214,39 @@
   <string name="link_invalid">Caduceus 연결 코드가 아닙니다.</string>
   <string name="scan_failed">QR 스캐너를 열 수 없습니다. 잠시 뒤 다시 누르거나, 휴대폰 카메라로 찍거나 코드를 붙여넣으세요.</string>
   <string name="scan_preparing">QR 스캐너를 내려받는 중입니다(처음 한 번, 1~2분 걸릴 수 있습니다). 준비되면 자동으로 열립니다.</string>
+  <!-- v0.2: 토큰 로그인, 프록시 헤더, 연결 진단 -->
+  <string name="auth_method">로그인 방식</string>
+  <string name="auth_method_password">비밀번호</string>
+  <string name="auth_method_token">세션 토큰</string>
+  <string name="field_token">세션 토큰</string>
+  <string name="field_token_saved">비워 두면 저장된 토큰을 씁니다</string>
+  <string name="field_token_help">대시보드의 HERMES_DASHBOARD_SESSION_TOKEN 값입니다. 아이디는 필요 없습니다.</string>
+  <string name="proxy_title">프록시 헤더</string>
+  <string name="proxy_desc">대시보드 앞에 접근 프록시(Cloudflare Access 등)가 있을 때만 씁니다. 한 줄에 “이름: 값” 하나씩.</string>
+  <string name="proxy_saved">저장됨: %1$s. 비워 두면 그대로 씁니다.</string>
+  <string name="proxy_bad_line">%1$d번째 줄이 “이름: 값” 형식이 아닙니다.</string>
+  <string name="proxy_reserved_line">%1$d번째 줄: 그 헤더는 앱이 직접 보냅니다.</string>
+  <string name="auth_bad_token">세션 토큰이 맞지 않습니다.</string>
+  <string name="auth_use_token">이 대시보드는 세션 토큰으로 로그인합니다. ‘세션 토큰’을 고르고 붙여 넣으세요.</string>
+  <string name="auth_key_lost">이 폰에서 저장된 로그인 정보를 더 이상 풀 수 없습니다(화면 잠금을 해제한 경우 등). 다시 로그인하세요.</string>
+  <string name="err_proxy_auth">Hermes 앞의 프록시가 요청을 거절했습니다(HTTP %1$s). 프록시 헤더에 필요한 값을 넣으세요.</string>
+  <string name="err_not_hermes">이 주소에서 응답은 왔지만 Hermes 대시보드가 아닙니다(HTTP %1$s). 주소와 포트를 확인하세요.</string>
+  <string name="err_old_version">이 서버의 Hermes는 %1$s입니다. Caduceus는 v0.23 이상이 필요합니다.</string>
+  <string name="err_ws_blocked">대화 연결이 막혔습니다. Hermes 앞에 리버스 프록시가 있다면 /api/ws의 WebSocket 업그레이드를 통과시키세요.</string>
+  <string name="err_ws_auth">서버가 대화 연결을 거절했습니다. 뒤로 가서 다시 연결하거나 다시 로그인하세요.</string>
+  <string name="chat_reconnect_attempt">연결이 끊겼습니다. 다시 연결하는 중…(%1$d번째)</string>
+  <string name="action_retry_now">지금 다시 시도</string>
+  <!-- clarify -->
+  <string name="clarify_title">Hermes의 질문</string>
+  <string name="clarify_other">직접 입력</string>
+  <string name="clarify_submit">답변 보내기</string>
+  <string name="clarify_skip">건너뛰기</string>
+  <string name="clarify_recommended">추천</string>
+  <!-- 알림 -->
+  <string name="notif_channel">승인·질문</string>
+  <string name="notif_channel_desc">Caduceus가 백그라운드에 있을 때 에이전트가 답을 기다리면 알립니다</string>
+  <string name="notif_approval_title">Hermes가 승인을 기다립니다</string>
+  <string name="notif_clarify_title">Hermes가 묻습니다</string>
+  <string name="chats_pinned">고정됨</string>
+  <string name="chats_loading_more">더 불러오는 중…</string>
 </resources>

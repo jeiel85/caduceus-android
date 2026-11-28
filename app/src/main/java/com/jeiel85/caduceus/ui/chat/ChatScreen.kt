@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.CheckCircle
@@ -90,6 +91,9 @@ import kotlinx.coroutines.launch
 import com.jeiel85.caduceus.R
 import com.jeiel85.caduceus.data.model.ApprovalRequest
 import com.jeiel85.caduceus.data.model.ChatMessage
+import com.jeiel85.caduceus.container
+import com.jeiel85.caduceus.data.model.ClarifyQuestion
+import com.jeiel85.caduceus.data.model.ClarifyRequest
 import com.jeiel85.caduceus.data.model.Role
 import com.jeiel85.caduceus.ui.components.BrandMark
 import com.jeiel85.caduceus.ui.theme.Brand
@@ -103,14 +107,18 @@ fun ChatScreen(
   onSend: (String) -> Unit,
   onStop: () -> Unit,
   onApproval: (String) -> Unit,
+  onClarify: (Map<String, Any>) -> Unit = {},
+  onSkipClarify: () -> Unit = {},
+  onRetry: () -> Unit = {},
 ) {
   var draft by rememberSaveable { mutableStateOf("") }
+  val askNotifications = rememberNotificationAsk()
   val list = rememberLazyListState()
   val haptics = rememberHaptics()
   val scope = rememberCoroutineScope()
   val atBottom by remember { derivedStateOf { val info = list.layoutInfo; val last = info.visibleItemsInfo.lastOrNull(); last == null || last.index >= info.totalItemsCount - 1 } }
   val lastText = state.messages.lastOrNull()?.text?.length ?: 0
-  LaunchedEffect(state.messages.size, lastText, state.approval, state.busy) {
+  LaunchedEffect(state.messages.size, lastText, state.approval, state.clarify, state.busy) {
     if (state.messages.isNotEmpty()) list.animateScrollToItem(state.messages.size)
   }
 
@@ -132,13 +140,19 @@ fun ChatScreen(
     Column(Modifier.padding(pad).fillMaxSize().imePadding()) {
       AnimatedVisibility(state.reconnecting) {
         Surface(color = MaterialTheme.colorScheme.tertiaryContainer, modifier = Modifier.fillMaxWidth()) {
-          Text(stringResource(R.string.chat_reconnect), Modifier.padding(8.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
+          Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+              if (state.reconnectAttempt > 1) stringResource(R.string.chat_reconnect_attempt, state.reconnectAttempt) else stringResource(R.string.chat_reconnect),
+              Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onTertiaryContainer,
+            )
+            androidx.compose.material3.TextButton(onClick = { haptics.tick(); onRetry() }) { Text(stringResource(R.string.action_retry_now)) }
+          }
         }
       }
       Box(Modifier.weight(1f).fillMaxWidth()) {
         when {
           state.connecting -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-          state.messages.isEmpty() -> EmptyChat(Modifier.align(Alignment.Center)) { haptics.confirm(); onSend(it) }
+          state.messages.isEmpty() -> EmptyChat(Modifier.align(Alignment.Center)) { haptics.confirm(); askNotifications(); onSend(it) }
           else -> LazyColumn(
             state = list,
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -152,6 +166,7 @@ fun ChatScreen(
                   ThinkingDots(state.status ?: stringResource(R.string.chat_thinking))
                 }
                 state.approval?.let { ApprovalCard(it) { c -> haptics.confirm(); onApproval(c) } }
+                state.clarify?.let { ClarifyCard(it, onSubmit = { a -> haptics.confirm(); onClarify(a) }, onSkip = { haptics.tick(); onSkipClarify() }) }
               }
             }
           }
@@ -165,12 +180,20 @@ fun ChatScreen(
           }
         }
       }
-      state.error?.let {
-        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+      val errorText = when (state.errorCode) {
+        "ws_blocked" -> stringResource(R.string.err_ws_blocked)
+        "ws_auth" -> stringResource(R.string.err_ws_auth)
+        else -> state.error
+      }
+      errorText?.let {
+        Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+          Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).padding(vertical = 4.dp))
+          if (state.errorCode != null) androidx.compose.material3.TextButton(onClick = { haptics.tick(); onRetry() }) { Text(stringResource(R.string.action_retry)) }
+        }
       }
       Composer(
         draft = draft, onDraft = { draft = it }, busy = state.busy, enabled = !state.connecting,
-        onSend = { haptics.confirm(); onSend(draft); draft = "" }, onStop = { haptics.confirm(); onStop() },
+        onSend = { haptics.confirm(); askNotifications(); onSend(draft); draft = "" }, onStop = { haptics.confirm(); onStop() },
       )
     }
   }
@@ -292,6 +315,97 @@ private fun ApprovalCard(req: ApprovalRequest, onChoice: (String) -> Unit) {
         }
       }
       if ("deny" in req.choices) OutlinedButton(onClick = { onChoice("deny") }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.approval_deny)) }
+    }
+  }
+}
+
+/**
+ * Asks once for notification permission (Android 13+), the first time the user sends a message:
+ * that is when a running turn may need an approval while the app is in the background.
+ */
+@Composable
+private fun rememberNotificationAsk(): () -> Unit {
+  if (android.os.Build.VERSION.SDK_INT < 33) return {}
+  val context = androidx.compose.ui.platform.LocalContext.current
+  val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+    androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+  ) { }
+  return remember(context) {
+    {
+      val settings = context.container.settings
+      val granted = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) ==
+        android.content.pm.PackageManager.PERMISSION_GRANTED
+      if (!granted && !settings.getBoolean("notif_asked", false)) {
+        settings.edit().putBoolean("notif_asked", true).apply()
+        launcher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+      }
+    }
+  }
+}
+
+/** The agent's `clarify` questions: pick a choice (or several), or type an answer. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun ClarifyCard(req: ClarifyRequest, onSubmit: (Map<String, Any>) -> Unit, onSkip: () -> Unit) {
+  val picked = remember(req.requestId) { androidx.compose.runtime.mutableStateMapOf<String, Set<String>>() }
+  val typed = remember(req.requestId) { androidx.compose.runtime.mutableStateMapOf<String, String>() }
+  fun answerOf(q: ClarifyQuestion): Any? {
+    val own = typed[q.qid].orEmpty().trim()
+    val sel = picked[q.qid].orEmpty()
+    return when {
+      q.multiSelect -> (sel.toList() + listOfNotNull(own.ifEmpty { null })).ifEmpty { null }
+      own.isNotEmpty() -> own
+      else -> sel.firstOrNull()
+    }
+  }
+  Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer), shape = RoundedCornerShape(20.dp)) {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.HelpOutline, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+        Spacer(Modifier.size(8.dp))
+        Text(stringResource(R.string.clarify_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+      }
+      req.questions.forEach { q ->
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(q.question, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
+          q.choices.forEach { raw ->
+            val recommended = raw.endsWith(ClarifyQuestion.RECOMMENDED)
+            val choice = raw.removeSuffix(ClarifyQuestion.RECOMMENDED).trim()
+            val on = choice in picked[q.qid].orEmpty()
+            val src = remember { MutableInteractionSource() }
+            Surface(
+              color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
+              shape = RoundedCornerShape(14.dp),
+              modifier = Modifier.fillMaxWidth().pressScale(src).clip(RoundedCornerShape(14.dp)).clickable(src, LocalIndication.current) {
+                val cur = picked[q.qid].orEmpty()
+                picked[q.qid] = if (q.multiSelect) (if (on) cur - choice else cur + choice) else (if (on) emptySet() else setOf(choice))
+                if (!q.multiSelect) typed.remove(q.qid)
+              },
+            ) {
+              Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (q.multiSelect) androidx.compose.material3.Checkbox(on, null) else androidx.compose.material3.RadioButton(on, null)
+                Spacer(Modifier.size(8.dp))
+                Text(choice, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                if (recommended) {
+                  Surface(color = MaterialTheme.colorScheme.tertiary, shape = RoundedCornerShape(50)) {
+                    Text(stringResource(R.string.clarify_recommended), Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                      style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onTertiary)
+                  }
+                }
+              }
+            }
+          }
+          androidx.compose.material3.OutlinedTextField(
+            typed[q.qid].orEmpty(),
+            { v -> typed[q.qid] = v; if (!q.multiSelect && v.isNotBlank()) picked.remove(q.qid) },
+            modifier = Modifier.fillMaxWidth(), maxLines = 4,
+            placeholder = { Text(stringResource(if (q.choices.isEmpty()) R.string.chat_input else R.string.clarify_other)) },
+          )
+        }
+      }
+      val answers = req.questions.mapNotNull { q -> answerOf(q)?.let { q.qid to it } }.toMap()
+      Button(onClick = { onSubmit(answers) }, enabled = answers.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.clarify_submit)) }
+      OutlinedButton(onClick = onSkip, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.clarify_skip)) }
     }
   }
 }

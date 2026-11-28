@@ -5,7 +5,10 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -32,7 +35,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.jeiel85.caduceus.ui.theme.Mono
 
-/** Markdown blocks the agent commonly produces. Deliberately small: no tables or HTML (rendered as text). */
+/** Markdown blocks the agent commonly produces. Deliberately small: GFM tables yes, HTML no (rendered as text). */
 sealed interface MdBlock {
   data class Heading(val level: Int, val text: String) : MdBlock
   data class Paragraph(val text: String) : MdBlock
@@ -40,12 +43,21 @@ sealed interface MdBlock {
   data class Quote(val text: String) : MdBlock
   data class Code(val lang: String, val code: String) : MdBlock
   data object Rule : MdBlock
+  /** A GFM pipe table; rows are padded to the header's column count. */
+  data class Table(val header: List<String>, val rows: List<List<String>>) : MdBlock
 }
 
 object MarkdownParser {
   private val ordered = Regex("^\\s*\\d+[.)]\\s+(.*)")
   private val bullet = Regex("^\\s*[-*+]\\s+(.*)")
   private val heading = Regex("^(#{1,6})\\s+(.*)")
+  private val tableRule = Regex("^\\|?\\s*:?-{3,}:?\\s*(\\|\\s*:?-{3,}:?\\s*)*\\|?$")
+
+  /** `| a | b |` → [a, b]; a `\\|` stays a literal pipe inside a cell. */
+  internal fun cells(line: String): List<String> {
+    val t = line.trim().removePrefix("|").let { if (it.endsWith("|") && !it.endsWith("\\|")) it.dropLast(1) else it }
+    return t.split(Regex("(?<!\\\\)\\|")).map { it.trim().replace("\\|", "|") }
+  }
 
   fun parse(src: String): List<MdBlock> {
     val out = mutableListOf<MdBlock>()
@@ -66,6 +78,18 @@ object MarkdownParser {
           out += MdBlock.Code(lang, code.toString().trimEnd('\n'))
         }
         trimmed.isEmpty() -> flushPara()
+        trimmed.contains('|') && i + 1 < lines.size && lines[i + 1].contains('|') && tableRule.matches(lines[i + 1].trim()) -> {
+          flushPara()
+          val header = cells(trimmed)
+          i += 2
+          val rows = mutableListOf<List<String>>()
+          while (i < lines.size && lines[i].trim().let { it.isNotEmpty() && it.contains('|') }) {
+            val r = cells(lines[i])
+            rows += List(header.size) { c -> r.getOrElse(c) { "" } }
+            i++
+          }
+          out += MdBlock.Table(header, rows); continue
+        }
         heading.matches(trimmed) -> {
           flushPara(); val m = heading.find(trimmed)!!
           out += MdBlock.Heading(m.groupValues[1].length, m.groupValues[2].trim())
@@ -156,7 +180,38 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier, color: Color = Mat
             Text(b.code, style = Mono.copy(color = MaterialTheme.colorScheme.onSurface), modifier = Modifier.horizontalScroll(rememberScrollState()))
           }
           MdBlock.Rule -> Text("— — —", color = MaterialTheme.colorScheme.outline, style = body)
+          is MdBlock.Table -> MdTable(b, codeBg, link, color)
         }
+      }
+    }
+  }
+}
+
+/** Wide tables scroll sideways inside the bubble; each column is as wide as its widest cell. */
+@Composable
+private fun MdTable(t: MdBlock.Table, codeBg: Color, link: Color, color: Color) {
+  val cell = MaterialTheme.typography.bodyMedium.copy(color = color)
+  val line = MaterialTheme.colorScheme.outlineVariant
+  androidx.compose.foundation.layout.Box(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest)
+      .horizontalScroll(rememberScrollState()),
+  ) {
+    Column(Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max)) {
+      (listOf(t.header) + t.rows).forEachIndexed { r, row ->
+        Row(
+          Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)
+            .background(if (r == 0) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent),
+        ) {
+          row.forEachIndexed { c, text ->
+            if (c > 0) androidx.compose.foundation.layout.Box(Modifier.width(1.dp).fillMaxHeight().background(line))
+            Text(
+              MarkdownParser.inline(text, codeBg, link),
+              style = if (r == 0) cell.copy(fontWeight = FontWeight.SemiBold) else cell,
+              modifier = Modifier.widthIn(min = 48.dp, max = 260.dp).padding(horizontal = 10.dp, vertical = 6.dp),
+            )
+          }
+        }
+        if (r < t.rows.size) androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(1.dp).background(line))
       }
     }
   }

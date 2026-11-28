@@ -47,23 +47,16 @@ class HermesApi(private val http: OkHttpClient, private val origin: HttpUrl, pri
     )
   }
 
-  fun sessions(profile: String?, limit: Int = 50, query: String? = null): List<SessionSummary> {
+  /**
+   * Recent sessions, [limit] (server max 100) from [offset]. A [query] uses `/api/sessions/search`,
+   * which returns one unpaged list, so its [SessionPage.total] is null.
+   */
+  fun sessions(profile: String?, limit: Int = 50, query: String? = null, offset: Int = 0): SessionPage {
     val path = buildString {
-      append(if (query.isNullOrBlank()) "/api/sessions?order=recent&limit=$limit" else "/api/sessions/search?limit=$limit&q=" + java.net.URLEncoder.encode(query, "UTF-8"))
-      if (!profile.isNullOrBlank()) append("&profile=").append(java.net.URLEncoder.encode(profile, "UTF-8"))
+      append(if (query.isNullOrBlank()) "/api/sessions?order=recent&limit=$limit&offset=$offset" else "/api/sessions/search?limit=$limit&q=" + enc(query))
+      if (!profile.isNullOrBlank()) append("&profile=").append(enc(profile))
     }
-    val body = get(path)
-    val arr = if (body.trimStart().startsWith("[")) JSONArray(body) else JSONObject(body).optJSONArray("sessions") ?: JSONObject(body).optJSONArray("results")
-    return arr.objects().map {
-      SessionSummary(
-        id = it.optString("id").ifEmpty { it.optString("session_id") },
-        title = it.optString("title").takeUnless { t -> t == "null" }.orEmpty(),
-        preview = it.optString("preview").takeUnless { t -> t == "null" }.orEmpty(),
-        startedAtEpochSec = it.optDouble("started_at", 0.0),
-        messageCount = it.optInt("message_count"),
-        source = it.optString("source"),
-      )
-    }.filter { it.id.isNotEmpty() }
+    return parseSessions(get(path), searched = !query.isNullOrBlank())
   }
 
   fun cronJobs(): List<CronJob> {
@@ -102,9 +95,10 @@ class HermesApi(private val http: OkHttpClient, private val origin: HttpUrl, pri
         estimatedCost = if (actual > 0) actual else t.optDouble("total_estimated_cost", 0.0),
         sessions = t.optInt("total_sessions"), apiCalls = t.optInt("total_api_calls"),
       ),
+      // ISO dates sort as text; the server's row order is not part of its contract.
       daily = o.optJSONArray("daily").objects().map {
         UsageDay(it.optString("day"), it.optLong("input_tokens") + it.optLong("output_tokens"), it.optDouble("estimated_cost", 0.0), it.optInt("sessions"))
-      },
+      }.sortedBy { it.day },
       models = o.optJSONArray("by_model").objects().map {
         UsageModel(it.optString("model"), it.optLong("input_tokens") + it.optLong("output_tokens"), it.optDouble("estimated_cost", 0.0), it.optInt("sessions"))
       }.sortedByDescending { it.cost },
@@ -218,6 +212,9 @@ class HermesApi(private val http: OkHttpClient, private val origin: HttpUrl, pri
         return call(builder, retried = true)
       }
       val text = resp.body?.string().orEmpty()
+      if (resp.code in 401..407 && ProxyHeaders.looksLikeProxy(resp, origin, text)) {
+        throw LinkException("A proxy in front of Hermes refused the request (HTTP ${resp.code}).", "proxy_auth", resp.code.toString())
+      }
       if (!resp.isSuccessful) {
         val detail = runCatching { JSONObject(text).optString("detail") }.getOrNull().orEmpty()
         throw ApiException(detail.ifEmpty { "HTTP ${resp.code}" }, resp.code)
@@ -225,6 +222,26 @@ class HermesApi(private val http: OkHttpClient, private val origin: HttpUrl, pri
       return text
     }
   }
+}
+
+internal fun parseSessions(body: String, searched: Boolean): SessionPage {
+  val root = if (body.trimStart().startsWith("[")) null else JSONObject(body)
+  val arr = if (root == null) JSONArray(body) else root.optJSONArray("sessions") ?: root.optJSONArray("results")
+  val items = arr.objects().map {
+    val started = it.optDouble("started_at", it.optDouble("session_started", 0.0)).takeUnless { v -> v.isNaN() } ?: 0.0
+    SessionSummary(
+      id = it.optString("id").ifEmpty { it.optString("session_id") },
+      title = it.optStringOrNull("title").orEmpty(),
+      preview = (it.optStringOrNull("preview") ?: it.optStringOrNull("snippet")).orEmpty(),
+      startedAtEpochSec = started,
+      messageCount = it.optInt("message_count"),
+      source = it.optString("source"),
+      lastActiveEpochSec = it.optDouble("last_active", 0.0).takeIf { a -> a > 0 } ?: started,
+      pinned = it.optBoolean("pinned"),
+    )
+  }.filter { it.id.isNotEmpty() }
+  val total = if (searched || root == null || !root.has("total")) null else root.optInt("total")
+  return SessionPage(items, total)
 }
 
 internal fun JSONArray?.objects(): List<JSONObject> =

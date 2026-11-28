@@ -69,10 +69,12 @@
 | SSH 터널(비밀번호·개인 키, 호스트 키 TOFU 고정) | P0 | JSch + Bouncy Castle |
 | 공용망 http 주소 경고 | P0 | Tailscale(100.64/10, *.ts.net)·사설망은 예외 |
 | 연결 단계 표시(SSH → 접속 → 로그인 → 상태) | P0 | |
-| 연결 진단(프록시 401 vs Hermes 401, WS 차단, 버전 미달) | P1, D | |
-| 리버스 프록시 HTTP Basic + `X-Hermes-Session-Token` | P1 | Caddy/nginx 앞단 사용자 |
+| 연결 진단(프록시 401 vs Hermes 401, Hermes가 아닌 서버, WS 업그레이드 차단, 버전 미달) | v0.2, D | §5.1 |
+| 배포 세션 토큰 로그인(`HERMES_DASHBOARD_SESSION_TOKEN`) | v0.2 | D-011. HTTP Basic 대신 |
+| 프록시 헤더(Cloudflare Access 서비스 토큰 등, 연결마다 암호화 저장) | v0.2 | D-011 |
+| Keystore 키 분실 감지 → 다시 로그인 안내 | v0.2 | |
 | QR·연결 코드·딥링크로 서버 추가(`caduceus-link.py`, 설정 페이지) | P0, D | §5.5 |
-| mTLS·사설 CA·Cloudflare Access 헤더 | P2 | |
+| mTLS·사설 CA | P2 | |
 | OAuth 공급자(Nous 로그인) 브라우저 흐름 | P2 | Custom Tabs + 루프백 |
 
 ### 3.2 대화
@@ -85,13 +87,15 @@
 | 승인 요청 카드(이번만/세션/항상/거부) | P0, D | 서버→클라이언트 `approval` 요청 |
 | 멈추기(`session.interrupt`) | P0 | |
 | 기존 대화 이어하기(`session.resume`, 기록 표시) | P0 | 텔레그램·크론 세션 포함 |
-| 끊김 감지 후 자동 재연결 | P0 | |
+| 끊김 감지 후 자동 재연결(지수 백오프 1→30초, 지금 다시 시도) | P0, v0.2 | 업그레이드 거절은 자동 재시도 안 함 |
 | 스티어(실행 중 추가 지시), 대기열 | P1 | |
 | 이미지·파일 첨부(`image.attach_bytes`, `/api/chat/file-upload`) | P1 | |
 | 음성 입력(`/api/audio/transcribe`), 읽어 주기 | P2 | |
-| 질문 응답(`clarify`), sudo·비밀값 요청 | P1 | 지금은 정중히 거절(-32601) |
+| 질문 응답(`clarify`: 1~5문항, 단일·다중 선택, 직접 입력, 건너뛰기) | v0.2 | §5.2 |
+| sudo·비밀값 요청 | P2 | 정중히 거절(-32601) |
 | 세션 분기·내보내기·삭제·제목 변경 | P2 | |
-| 표 렌더링, 수식, 이미지 미리보기 | P2 | |
+| 표 렌더링(GFM 파이프 표, 가로 스크롤) | v0.2 | |
+| 수식, 이미지 미리보기 | P2 | |
 
 ### 3.3 대화 목록
 | 기능 | 우선순위 |
@@ -99,7 +103,8 @@
 | 최근 세션 목록(출처 아이콘: 메신저·크론·터미널) | P0 |
 | 프로필 필터, 검색(`/api/sessions/search`) | P0 |
 | 당겨서 새로고침 | P0 |
-| 고정·보관, 무한 스크롤 | P1 |
+| 무한 스크롤(`offset`, 50개씩), 고정 표시, 최근 활동 시각 | v0.2 |
+| 고정·보관 변경 | P2 |
 | 암호화 오프라인 캐시(마지막 목록·대화 읽기 전용) | P2 |
 
 ### 3.4 홈(상태)
@@ -142,8 +147,8 @@
 ### 3.7 알림 (D)
 | 기능 | 우선순위 | 비고 |
 |---|---|---|
-| 앱이 열려 있을 때 승인 요청 알림 | P1 | 포그라운드 서비스, 소켓 유지 |
-| 알림에서 바로 허용/거부 | P1, D | |
+| 앱이 백그라운드에 있을 때 승인·질문 알림 | v0.2 | 포그라운드 서비스 없이(D-010). 프로세스가 살아 있는 동안만 |
+| 알림에서 바로 이번만 허용/거부 | v0.2, D | |
 | 앱이 닫혀 있을 때 푸시 | P2 | FCM은 서버 플러그인이 필요해 보류. ntfy/UnifiedPush 검토 |
 
 ### 3.8 앱 공통
@@ -179,7 +184,8 @@ com.jeiel85.caduceus
 │   ├── model/Models.kt           서버 설정·토큰·상태·세션·크론·메시지 등 값 객체
 │   ├── net/HermesAuth.kt         네이티브 PKCE 로그인·토큰 갱신
 │   ├── net/HermesApi.kt          대시보드 REST 호출(상태·프로필·세션·크론·WS 티켓)
-│   ├── net/HermesSocket.kt       /api/ws JSON-RPC 2.0: 요청/응답, 이벤트, 서버 요청
+│   ├── net/HermesSocket.kt       /api/ws JSON-RPC 2.0: 요청/응답, 이벤트, 서버 요청, 업그레이드 거절 구분
+│   ├── net/ProxyHeaders.kt       프록시 헤더 파싱·주입, 프록시 응답 판별, 버전 비교
 │   ├── ssh/SshTunnel.kt          SSH 로컬 포트포워딩, 호스트 키 TOFU
 │   ├── store/SecretBox.kt        Android Keystore AES-GCM 암호화
 │   ├── store/ServerStore.kt      서버 목록(JSON)과 암호화된 비밀값 보관
@@ -189,7 +195,8 @@ com.jeiel85.caduceus
 │   ├── AppRoot.kt                라우팅(메인 탭 / 대화 / 연결), 하단 탭
 │   ├── connect/ConnectScreen     서버 추가·편집, SSH 설정
 │   ├── home/HomeScreens          홈·대화 목록·자동화 화면
-│   ├── chat/ChatViewModel        한 대화의 소켓 이벤트 → 화면 상태
+│   ├── chat/ChatViewModel        한 대화의 소켓 이벤트 → 화면 상태, 재연결 백오프, 승인·질문 응답
+│   ├── notify/InputNotifier      백그라운드 승인·질문 알림, 알림 버튼 수신기
 │   ├── chat/ChatScreen, Markdown 대화 화면, 마크다운 파서·렌더러
 │   ├── settings/SettingsScreen   서버 관리, 테마, 정보
 │   ├── components/               브랜드 마크, 상태 점·알약, 카드
@@ -206,6 +213,7 @@ com.jeiel85.caduceus
 |---|---|
 | 네이티브 로그인 계약(쿠키·PKCE·코드 교환·만료) | MockWebServer로 v0.23.4 응답 재현 (`AuthFlowTest`) |
 | 마크다운 파서, 주소 정규화, 사설망 판정, 저장 형식 왕복, JSON-RPC 분배 | Robolectric 단위 테스트 (`CoreLogicTest`) |
+| 토큰 로그인, 프록시 헤더·진단, 키 분실, 세션 페이지, 백오프, clarify, 표 | MockWebServer + Robolectric (`RefinementTest`) |
 | GitHub 채널 버전 비교 | 채널 전용 단위 테스트 |
 | 화면·흐름 전체 | `tools/fake-hermes`(가짜 대시보드 + SSH 서버) + 에뮬레이터 |
 | 실서버 프로토콜 | hermes-a1에서 프로브 스크립트로 로그인·REST·WS·스트리밍 확인(2026-11-27) |
@@ -224,6 +232,10 @@ com.jeiel85.caduceus
 4. `POST /auth/native/token {code, code_verifier}` → `{access_token, refresh_token, expires_at, provider}`.
 5. 이후 모든 REST 호출에 `Authorization: Bearer <access_token>`을 붙입니다. 만료 60초 전이나 401을 받으면 `POST /auth/native/refresh`로 갱신하고, 그것도 실패하면 저장된 비밀번호로 1~4를 다시 합니다.
 
+- **세션 토큰 방식(v0.2):** 대시보드가 `session-token` 공급자(`HERMES_DASHBOARD_SESSION_TOKEN`)를 쓰면 1~4 없이 그 토큰을 `Authorization: Bearer`로, WS는 `/api/ws?token=`으로 보냅니다. 공급자 목록이 `session-token`뿐인데 비밀번호 방식을 고르면 토큰 방식을 쓰라고 안내합니다.
+- **연결 전 확인(v0.2):** 로그인 전에 공개 경로 `GET /api/status`로 버전을 읽어 v0.23 미만이면 멈춥니다. 응답이 JSON이 아니거나, `WWW-Authenticate`가 Bearer가 아니거나, 다른 호스트로 리디렉션되면 Hermes가 아닌 프록시가 답한 것으로 보고(401~407이면 `proxy_auth`, 그 밖은 `not_hermes`) 원인을 따로 알립니다. `/api/status`는 공개라 연결 성공 전에 `GET /api/profiles`로 자격 증명을 한 번 확인합니다.
+- **프록시 헤더:** 연결마다 저장한 헤더를 그 대시보드 호스트·포트로 가는 HTTP·WS 요청에만 붙입니다(리디렉션으로 다른 호스트에 새지 않음). `Authorization`·`Cookie`·`Host`·`Origin`·`Referer`·`X-Hermes-Session-Token`·`Sec-WebSocket-*` 등은 받지 않습니다(Hermes Desktop의 Extra gateway headers와 같은 규칙).
+
 ### 5.2 실시간 대화 (`/api/ws`)
 - `POST /api/auth/ws-ticket` → 30초 1회용 티켓. `ws(s)://<origin>/api/ws?ticket=<티켓>`으로 연결합니다.
 - 연결 직후 서버가 `gateway.ready` 이벤트를 보냅니다. 클라이언트는 `client.capabilities {server_requests: true}`를 보내야 승인 요청을 받습니다(보내지 않으면 서버가 즉시 실패 처리).
@@ -232,7 +244,12 @@ com.jeiel85.caduceus
   - 이벤트: `{"method":"event","params":{"type":…,"session_id":…,"payload":{…}}}`.
     쓰는 유형: `message.start/delta/complete`, `thinking.delta`, `tool.start/complete`, `session.title`, `session.info`, `status.update`, `request.cancel`, `error`.
   - 서버 요청: `{"id":"srq-…","method":"approval","params":{command, description, choices}}`.
-    답: `{"id":"srq-…","result":{"choice":"once|session|always|deny"}}`. 처리하지 않는 요청(`clarify`, `sudo`, `secret` 등)에는 `-32601` 오류로 답해 에이전트가 기다리지 않게 합니다.
+    답: `{"id":"srq-…","result":{"choice":"once|session|always|deny"}}`.
+  - 질문(v0.2): `{"method":"clarify","params":{session_id, questions:[{qid, question, choices?, multi_select?}]}}`. 첫 선택지 끝의 `(Recommended)`는 추천 표시입니다.
+    답: `{"result":{"answers":{"q0":"main","q1":["bug","ui"],"q2":null},"outcome":"submitted"}}`(다중 선택은 배열, 답하지 않은 문항은 null). 건너뛰기는 `{"result":{}}`. 문항별 `clarify.lock`은 쓰지 않고 한 번에 답합니다(tui_gateway/server_requests.py `settle_batch`).
+  - 처리하지 않는 요청(`sudo`, `secret` 등)에는 `-32601` 오류로 답해 에이전트가 기다리지 않게 합니다.
+  - 재연결: `session.resume` 결과의 `open_requests`(아직 답하지 않은 승인·질문)를 방금 받은 것처럼 다시 띄웁니다.
+  - 업그레이드가 101이 아닌 HTTP 응답을 받으면 401/403은 `ws_auth`, 그 밖은 프록시가 WebSocket을 막은 것(`ws_blocked`)으로 보고 자동 재시도하지 않습니다.
 - `session.create`는 실시간 id(`session_id`)와 저장 id(`stored_session_id`)를 따로 줍니다. 목록·이어하기에는 저장 id를 씁니다.
 
 ### 5.3 SSH 터널
@@ -246,7 +263,7 @@ com.jeiel85.caduceus
 |---|---|
 | 상태 | `GET /api/status` |
 | 프로필 | `GET /api/profiles` |
-| 세션 목록·검색 | `GET /api/sessions?limit=&profile=`, `GET /api/sessions/search?q=` |
+| 세션 목록·검색 | `GET /api/sessions?order=recent&limit=(≤100)&offset=&profile=` → `{sessions, total}`, `GET /api/sessions/search?q=`(페이지 없음) |
 | 크론 | `GET /api/cron/jobs`, `POST /api/cron/jobs/{id}/trigger|pause|resume` |
 | WS 티켓 | `POST /api/auth/ws-ticket` |
 
@@ -290,6 +307,8 @@ com.jeiel85.caduceus
 - **전송:** https와 사설망(Tailscale 100.64.0.0/10, *.ts.net, RFC1918, 루프백) http만 경고 없이 씁니다. 공용망 http는 연결 화면에서 경고합니다. 평문 허용은 SSH 터널(127.0.0.1)과 사설망 때문이며, 이 이유를 `network_security_config.xml`에 적어 두었습니다.
 - **수집하지 않음:** 분석·광고·충돌 보고 SDK가 없습니다. 앱은 사용자가 입력한 서버와 (GitHub 빌드에서 업데이트 확인을 누를 때만) GitHub API에만 접속합니다.
 - **승인 표시:** 서버가 가린(redacted) 명령을 그대로 보여 주고, 앱이 따로 해석하지 않습니다.
+- **세션 토큰·프록시 헤더:** 비밀번호와 같이 Keystore로 암호화해 둡니다. 연결 화면은 저장된 헤더의 이름만 보여 줍니다.
+- **알림:** 승인·질문 알림은 기기 안에서만 만듭니다(외부 푸시 서버 없음). Android 13 이상에서는 첫 메시지를 보낼 때 한 번 알림 권한을 묻습니다.
 
 ---
 
@@ -306,7 +325,8 @@ com.jeiel85.caduceus
 
 ## 9. 로드맵
 - **v0.1 (2026-11-28):** 3.x의 P0 전부(관리 탭, 빠른 연결, 인터랙션, 언어 선택 포함).
-- **v0.2:** 앱이 열려 있을 때 승인 알림과 알림 속 허용/거부, 연결 진단, 리버스 프록시 Basic 지원, 스티어, 첨부.
+- **v0.2 (2026-11-28):** 백그라운드 승인·질문 알림과 알림 속 허용/거부, `clarify` 응답, 연결 진단, 세션 토큰 로그인·프록시 헤더(D-011), 재연결 백오프, 대화 목록 무한 스크롤, 표 렌더링.
+- **v0.2.x 이후:** 스티어, 첨부.
 - **v0.3:** "오늘" 인박스, 앱 잠금, 오프라인 캐시.
 - **이후:** 칸반, 스킬·메모리 관리, 위젯, 태블릿 레이아웃, 서버 플러그인 기반 푸시.
 

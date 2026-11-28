@@ -22,6 +22,11 @@ class AppContainer(context: Context) {
   val settings = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
   /** A connect link opened from outside (QR via the camera app, a tapped link); consumed by AppRoot. */
   val incomingLink = kotlinx.coroutines.flow.MutableStateFlow<com.jeiel85.caduceus.data.ConnectLink?>(null)
+  /** True while an activity is started; chats post notifications only when it is false. */
+  val foreground = kotlinx.coroutines.flow.MutableStateFlow(false)
+  /** Approval answers picked from a notification action, consumed by the open chat. */
+  val inputActions = kotlinx.coroutines.flow.MutableSharedFlow<com.jeiel85.caduceus.ui.chat.InputAction>(extraBufferCapacity = 8)
+  val notifier by lazy { com.jeiel85.caduceus.ui.notify.InputNotifier(context.applicationContext) }
 }
 
 class CaduceusApp : Application() {

@@ -30,6 +30,8 @@ data class ServerDraft(
   val sshPassword: String = "",
   val sshKey: String = "",
   val sshPassphrase: String = "",
+  /** Proxy headers to save; null keeps the saved ones, an empty map removes them. */
+  val headers: Map<String, String>? = null,
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -63,10 +65,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     if (d.sshPassword.isNotEmpty()) s.putSecret(d.config.id, Secret.SSH_PASSWORD, d.sshPassword)
     if (d.sshKey.isNotEmpty()) s.putSecret(d.config.id, Secret.SSH_PRIVATE_KEY, d.sshKey)
     if (d.sshPassphrase.isNotEmpty()) s.putSecret(d.config.id, Secret.SSH_KEY_PASSPHRASE, d.sshPassphrase)
+    d.headers?.let { s.putExtraHeaders(d.config.id, it) }
     // A changed address or user invalidates the old tokens.
     s.putTokens(d.config.id, null)
     connect(d.config, d.password.ifEmpty { null })
   }
+
+  /** Names of the proxy headers saved for [id] (values stay hidden in the form). */
+  fun savedHeaderNames(id: String): List<String> = c.store.extraHeaders(id).keys.toList()
 
   fun remove(id: String) {
     if (c.store.activeServerId == id) c.connection.disconnect()
@@ -74,7 +80,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     c.store.activeServerId?.let { next -> c.store.get(next)?.let { connect(it) } }
   }
 
-  fun hasSavedPassword(id: String) = c.store.secret(id, Secret.DASHBOARD_PASSWORD) != null
+  /** A saved dashboard password or, for token sign-in, a saved session token. */
+  fun hasSavedPassword(id: String) =
+    c.store.secret(id, Secret.DASHBOARD_PASSWORD) != null || c.store.secret(id, Secret.SESSION_TOKEN) != null
 }
 
 data class Overview(
@@ -87,6 +95,9 @@ data class Overview(
 
 data class SessionsState(
   val items: List<SessionSummary> = emptyList(),
+  /** Server-side count for the current filter; null for search results (one unpaged list). */
+  val total: Int? = null,
+  val loadingMore: Boolean = false,
   val profile: String? = null,
   val query: String = "",
   val loading: Boolean = false,
@@ -129,9 +140,30 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
   fun refreshSessions() = viewModelScope.launch {
     val s = _sessions.value
     _sessions.update { it.copy(loading = true, error = null) }
-    runCatching { withApi { it.sessions(s.profile, 60, s.query.ifBlank { null }) } }
-      .onSuccess { list -> _sessions.update { it.copy(items = list, loading = false) } }
+    runCatching { withApi { it.sessions(s.profile, PAGE, s.query.ifBlank { null }) } }
+      .onSuccess { page -> _sessions.update { it.copy(items = page.items, total = page.total, loading = false) } }
       .onFailure { e -> _sessions.update { it.copy(loading = false, error = e.message) } }
+  }
+
+  /** Appends the next page when the list is scrolled to its end. */
+  fun loadMoreSessions() {
+    val s = _sessions.value
+    val total = s.total ?: return
+    if (s.loading || s.loadingMore || s.items.size >= total) return
+    _sessions.update { it.copy(loadingMore = true) }
+    viewModelScope.launch {
+      runCatching { withApi { it.sessions(s.profile, PAGE, null, offset = s.items.size) } }
+        .onSuccess { page ->
+          _sessions.update { st ->
+            // A filter changed meanwhile: drop this page.
+            if (st.profile != s.profile || st.query != s.query) return@update st.copy(loadingMore = false)
+            val seen = st.items.mapTo(HashSet()) { it.id }
+            // An empty page means the list shrank under us; stop asking.
+            st.copy(items = st.items + page.items.filter { it.id !in seen }, total = if (page.items.isEmpty()) st.items.size else page.total, loadingMore = false)
+          }
+        }
+        .onFailure { e -> _sessions.update { it.copy(loadingMore = false, error = e.message) } }
+    }
   }
 
   fun setProfileFilter(p: String?) { _sessions.update { it.copy(profile = p) }; refreshSessions() }
@@ -158,9 +190,11 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
 
   fun deleteSession(s: SessionSummary, done: String) = viewModelScope.launch {
     runCatching { withApi { it.deleteSession(s.id) } }
-      .onSuccess { _toast.value = done; _sessions.update { st -> st.copy(items = st.items.filterNot { it.id == s.id }) } }
+      .onSuccess { _toast.value = done; _sessions.update { st -> st.copy(items = st.items.filterNot { it.id == s.id }, total = st.total?.minus(1)) } }
       .onFailure { e -> _toast.value = e.message }
   }
 
   suspend fun cronRuns(job: CronJob) = withApi { it.cronRuns(job.id) }
+
+  private companion object { const val PAGE = 50 }
 }

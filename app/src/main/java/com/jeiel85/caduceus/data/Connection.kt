@@ -1,14 +1,19 @@
 package com.jeiel85.caduceus.data
 
+import com.jeiel85.caduceus.data.model.AuthKind
 import com.jeiel85.caduceus.data.model.ServerConfig
 import com.jeiel85.caduceus.data.model.SshAuth
 import com.jeiel85.caduceus.data.model.Tokens
+import com.jeiel85.caduceus.data.net.ApiException
 import com.jeiel85.caduceus.data.net.AuthException
 import com.jeiel85.caduceus.data.net.AuthMode
 import com.jeiel85.caduceus.data.net.HermesApi
 import com.jeiel85.caduceus.data.net.HermesAuth
 import com.jeiel85.caduceus.data.net.HermesSocket
+import com.jeiel85.caduceus.data.net.LinkException
+import com.jeiel85.caduceus.data.net.ProxyHeaders
 import com.jeiel85.caduceus.data.net.TokenSource
+import com.jeiel85.caduceus.data.net.isSupportedVersion
 import com.jeiel85.caduceus.data.ssh.SshTunnel
 import com.jeiel85.caduceus.data.store.Secret
 import com.jeiel85.caduceus.data.store.ServerStore
@@ -27,13 +32,19 @@ sealed interface LinkState {
   data object Idle : LinkState
   data class Connecting(val step: String) : LinkState
   data class Online(val server: ServerConfig, val version: String) : LinkState
-  data class Failed(val server: ServerConfig, val message: String, val needsSignIn: Boolean = false, val code: String? = null) : LinkState
+  data class Failed(
+    val server: ServerConfig, val message: String, val needsSignIn: Boolean = false, val code: String? = null, val detail: String? = null,
+  ) : LinkState
 }
 
 /** One live link to the active server: optional SSH tunnel → origin → bearer tokens → REST/WS. */
-class Connection(private val http: OkHttpClient, private val store: ServerStore) {
-  private val auth = HermesAuth(http)
+class Connection(private val baseHttp: OkHttpClient, private val store: ServerStore) {
   private val lock = Mutex()
+  /** [baseHttp] plus the active server's proxy headers; replaced on every [connect]. */
+  private var http: OkHttpClient = baseHttp
+  private var auth = HermesAuth(baseHttp)
+  /** Set in token mode: the deployment token also authorizes the `/api/ws` upgrade (`?token=`). */
+  private var sessionToken: String? = null
   private var tunnel: SshTunnel? = null
   private var socket: HermesSocket? = null
 
@@ -50,42 +61,50 @@ class Connection(private val http: OkHttpClient, private val store: ServerStore)
     withContext(Dispatchers.IO) {
       teardown()
       runCatching {
+        // Secrets the Keystore can no longer open (lock screen removed, credentials cleared): say so,
+        // drop them, and ask for a fresh sign-in instead of failing later with "wrong password".
+        val lost = store.unreadableSecrets(server.id)
+        if (lost.isNotEmpty()) {
+          store.clearSecrets(server.id, lost)
+          if (password == null) throw AuthException("Saved sign-in can no longer be decrypted on this device.", AuthException.Kind.KEY_LOST)
+        }
         val origin = openOrigin(server)
         this@Connection.origin = origin
+        http = baseHttp.newBuilder().addInterceptor(ProxyHeaders.interceptor(origin, store.extraHeaders(server.id))).build()
+        auth = HermesAuth(http)
         _state.value = LinkState.Connecting("auth")
-        val mode = auth.authMode(origin)
-        val tokens = when (mode) {
-          AuthMode.Open -> null
-          is AuthMode.BrowserOnly -> throw AuthException(
-            "This dashboard only offers browser sign-in (${mode.providers.joinToString()}). Enable a username/password provider.",
-            AuthException.Kind.UNSUPPORTED,
-          )
-          is AuthMode.Password -> {
-            val saved = store.tokens(server.id)
-            when {
-              password != null -> auth.signIn(origin, mode.provider, server.username, password).also {
-                store.putSecret(server.id, Secret.DASHBOARD_PASSWORD, password)
-              }
-              saved != null -> saved
-              else -> {
-                val pw = store.secret(server.id, Secret.DASHBOARD_PASSWORD)
-                  ?: throw AuthException("Sign in to continue.", AuthException.Kind.EXPIRED)
-                auth.signIn(origin, mode.provider, server.username, pw)
-              }
-            }.also { store.putTokens(server.id, it) }
-          }
+        auth.probe(origin)?.let { v ->
+          if (!isSupportedVersion(v)) throw LinkException("Hermes $v is too old; v0.23 or later is required.", "old_version", v)
         }
-        val source = StoredTokens(server, origin, tokens, mode)
+        val source: TokenSource = if (server.auth == AuthKind.TOKEN) {
+          val token = password ?: store.secret(server.id, Secret.SESSION_TOKEN)
+            ?: throw AuthException("Enter the session token to continue.", AuthException.Kind.EXPIRED)
+          if (password != null) store.putSecret(server.id, Secret.SESSION_TOKEN, password)
+          sessionToken = token
+          FixedToken(token)
+        } else {
+          sessionToken = null
+          val mode = auth.authMode(origin)
+          StoredTokens(server, origin, passwordTokens(server, origin, password, mode), mode)
+        }
         val api = HermesApi(http, origin, source)
         _state.value = LinkState.Connecting("status")
         val status = api.status()
+        // /api/status is public, so prove the credentials on a gated route before saying "online".
+        runCatching { api.profiles() }.onFailure { e ->
+          if (e is ApiException && e.code == 401) {
+            throw if (server.auth == AuthKind.TOKEN) AuthException("The session token was not accepted.", AuthException.Kind.BAD_TOKEN)
+            else AuthException("Session expired. Sign in again.", AuthException.Kind.EXPIRED)
+          }
+          if (e is LinkException) throw e
+        }
         this@Connection.api = api
         _state.value = LinkState.Online(server, status.version)
       }.onFailure { e ->
         _state.value = LinkState.Failed(
           server, e.message ?: e.javaClass.simpleName,
-          needsSignIn = e is AuthException && e.kind in setOf(AuthException.Kind.EXPIRED, AuthException.Kind.BAD_CREDENTIALS),
-          code = failureCode(e),
+          needsSignIn = e is AuthException && e.kind in SIGN_IN_KINDS,
+          code = failureCode(e), detail = (e as? LinkException)?.detail,
         )
         teardown()
       }
@@ -99,8 +118,8 @@ class Connection(private val http: OkHttpClient, private val store: ServerStore)
     val origin = origin!!
     withContext(Dispatchers.IO) {
       socket?.close()
-      val ticket = runCatching { api.wsTicket() }.getOrNull()
-      HermesSocket(http).also { it.connect(origin, ticket); socket = it }
+      val credential = sessionToken?.let { "token" to it } ?: runCatching { api.wsTicket() }.getOrNull()?.let { "ticket" to it }
+      HermesSocket(http).also { it.connect(origin, credential); socket = it }
     }
   }
 
@@ -136,6 +155,36 @@ class Connection(private val http: OkHttpClient, private val store: ServerStore)
     return "http://127.0.0.1:$port/".toHttpUrlOrNull()!!
   }
 
+  /** Password-provider tokens: [password] signs in now, else saved tokens, else the saved password. */
+  private fun passwordTokens(server: ServerConfig, origin: HttpUrl, password: String?, mode: AuthMode): Tokens? = when (mode) {
+    AuthMode.Open -> null
+    AuthMode.TokenOnly -> throw AuthException("This dashboard signs in with a deployment session token.", AuthException.Kind.USE_TOKEN)
+    is AuthMode.BrowserOnly -> throw AuthException(
+      "This dashboard only offers browser sign-in (${mode.providers.joinToString()}). Enable a username/password provider.",
+      AuthException.Kind.UNSUPPORTED,
+    )
+    is AuthMode.Password -> {
+      val saved = store.tokens(server.id)
+      when {
+        password != null -> auth.signIn(origin, mode.provider, server.username, password).also {
+          store.putSecret(server.id, Secret.DASHBOARD_PASSWORD, password)
+        }
+        saved != null -> saved
+        else -> {
+          val pw = store.secret(server.id, Secret.DASHBOARD_PASSWORD)
+            ?: throw AuthException("Sign in to continue.", AuthException.Kind.EXPIRED)
+          auth.signIn(origin, mode.provider, server.username, pw)
+        }
+      }.also { store.putTokens(server.id, it) }
+    }
+  }
+
+  /** A deployment session token: sent as-is, never refreshed. */
+  private class FixedToken(private val token: String) : TokenSource {
+    override fun token() = token
+    override fun invalidate() = Unit
+  }
+
   private inner class StoredTokens(
     private val server: ServerConfig,
     private val origin: HttpUrl,
@@ -163,9 +212,15 @@ class Connection(private val http: OkHttpClient, private val store: ServerStore)
   }
 
   companion object {
+    private val SIGN_IN_KINDS = setOf(
+      AuthException.Kind.EXPIRED, AuthException.Kind.BAD_CREDENTIALS, AuthException.Kind.BAD_TOKEN,
+      AuthException.Kind.USE_TOKEN, AuthException.Kind.KEY_LOST,
+    )
+
     /** Stable code for a connect failure so the UI can explain it in the user's language. */
     fun failureCode(e: Throwable): String? = when {
       e is AuthException -> "auth_" + e.kind.name.lowercase()
+      e is LinkException -> e.code
       e is com.jeiel85.caduceus.data.ssh.HostKeyChangedException || e.cause is com.jeiel85.caduceus.data.ssh.HostKeyChangedException -> "host_key"
       e is java.net.UnknownHostException || e is java.net.ConnectException || e is java.net.SocketTimeoutException ||
         e is java.net.NoRouteToHostException || (e is com.jcraft.jsch.JSchException && (e.message?.contains("timeout", true) == true || e.cause is java.io.IOException)) -> "unreachable"

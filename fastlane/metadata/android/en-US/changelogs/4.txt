@@ -1,0 +1,6 @@
+Answer the agent's questions (clarify) by picking options or typing.
+Approval and question notifications while the app is in the background; approve right from the notification.
+Session-token sign-in and proxy headers (Cloudflare Access and others).
+Clear messages for proxy refusals, non-Hermes servers, old Hermes versions and blocked WebSockets.
+Reconnects back off gradually, with a Retry now button.
+The chat list loads older chats as you scroll; tables in replies are rendered.

@@ -1,6 +1,18 @@
 # Changelog
 
-## Unreleased
+## v0.2.0 - 2026-11-28
+
+- Answer the agent's questions (`clarify`): one to five questions per card, single or multiple choice with the recommended option marked, your own answer, or skip.
+- Approval and question notifications while Caduceus is in the background; approvals can be answered (allow once / deny) from the notification. Android 13+ asks for notification permission once, when you send your first message.
+- Questions and approvals still waiting after a reconnect come back on screen.
+- Sign in with a deployment session token (`HERMES_DASHBOARD_SESSION_TOKEN`) instead of a password.
+- Proxy headers per server (e.g. Cloudflare Access service tokens), stored encrypted and sent only to that dashboard.
+- Connection diagnostics: a proxy refusal is told apart from a wrong password; a non-Hermes server, Hermes older than v0.23, and a proxy that blocks WebSocket upgrades each get their own message.
+- If the phone can no longer decrypt saved sign-in data (for example after the screen lock was removed), the app says so and asks you to sign in again.
+- Chat reconnects back off from 1 s to 30 s and show the attempt count, with a Retry now button.
+- Chat list loads older chats as you scroll, marks pinned chats and shows the latest activity time.
+- Markdown tables in replies (scroll sideways when wide).
+- Usage chart days are sorted by date.
 
 ## v0.1.2 - 2026-11-28
 

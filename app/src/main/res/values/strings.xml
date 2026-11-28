@@ -219,4 +219,39 @@
   <string name="link_invalid">That isn’t a Caduceus connection code.</string>
   <string name="scan_failed">The QR scanner isn’t available. Try again in a moment, scan with your camera app, or paste the code.</string>
   <string name="scan_preparing">Downloading the QR scanner (first time only, may take a minute or two)… it opens by itself when done.</string>
+  <!-- v0.2: token sign-in, proxy headers, diagnostics -->
+  <string name="auth_method">Sign-in</string>
+  <string name="auth_method_password">Password</string>
+  <string name="auth_method_token">Session token</string>
+  <string name="field_token">Session token</string>
+  <string name="field_token_saved">Leave empty to keep the saved token</string>
+  <string name="field_token_help">The dashboard’s HERMES_DASHBOARD_SESSION_TOKEN. No username needed.</string>
+  <string name="proxy_title">Proxy headers</string>
+  <string name="proxy_desc">Only if an access proxy (Cloudflare Access, etc.) sits in front of the dashboard. One “Name: value” per line.</string>
+  <string name="proxy_saved">Saved: %1$s. Leave empty to keep them.</string>
+  <string name="proxy_bad_line">Line %1$d isn’t a “Name: value” header.</string>
+  <string name="proxy_reserved_line">Line %1$d: the app sets that header itself.</string>
+  <string name="auth_bad_token">The session token wasn’t accepted.</string>
+  <string name="auth_use_token">This dashboard signs in with a session token. Choose Session token and paste it.</string>
+  <string name="auth_key_lost">This phone can no longer unlock the saved sign-in (for example after the screen lock was removed). Sign in again.</string>
+  <string name="err_proxy_auth">A proxy in front of Hermes refused the request (HTTP %1$s). Add the headers it needs under Proxy headers.</string>
+  <string name="err_not_hermes">Something answered at this address, but it isn’t a Hermes dashboard (HTTP %1$s). Check the address and port.</string>
+  <string name="err_old_version">This server runs Hermes %1$s. Caduceus needs v0.23 or later.</string>
+  <string name="err_ws_blocked">The chat connection was blocked. If a reverse proxy is in front of Hermes, let it pass WebSocket upgrades for /api/ws.</string>
+  <string name="err_ws_auth">The server refused the chat connection. Go back and reconnect, or sign in again.</string>
+  <string name="chat_reconnect_attempt">Connection lost. Reconnecting… (attempt %1$d)</string>
+  <string name="action_retry_now">Retry now</string>
+  <!-- clarify -->
+  <string name="clarify_title">Hermes has a question</string>
+  <string name="clarify_other">Other answer</string>
+  <string name="clarify_submit">Send answers</string>
+  <string name="clarify_skip">Skip</string>
+  <string name="clarify_recommended">Recommended</string>
+  <!-- notifications -->
+  <string name="notif_channel">Approvals and questions</string>
+  <string name="notif_channel_desc">When the agent waits for you while Caduceus is in the background</string>
+  <string name="notif_approval_title">Hermes needs your approval</string>
+  <string name="notif_clarify_title">Hermes is asking you</string>
+  <string name="chats_pinned">Pinned</string>
+  <string name="chats_loading_more">Loading more…</string>
 </resources>

@@ -5,21 +5,30 @@ import androidx.lifecycle.viewModelScope
 import com.jeiel85.caduceus.data.Connection
 import com.jeiel85.caduceus.data.model.ApprovalRequest
 import com.jeiel85.caduceus.data.model.ChatMessage
+import com.jeiel85.caduceus.data.model.ClarifyQuestion
+import com.jeiel85.caduceus.data.model.ClarifyRequest
 import com.jeiel85.caduceus.data.model.Role
 import com.jeiel85.caduceus.data.model.ToolCall
 import com.jeiel85.caduceus.data.net.HermesSocket
 import com.jeiel85.caduceus.data.net.RpcEvent
 import com.jeiel85.caduceus.data.net.ServerRequest
+import com.jeiel85.caduceus.data.net.UpgradeRefused
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.random.Random
 
 data class ChatUiState(
   val title: String = "",
@@ -30,10 +39,25 @@ data class ChatUiState(
   val thinking: Boolean = false,
   val status: String? = null,
   val approval: ApprovalRequest? = null,
+  val clarify: ClarifyRequest? = null,
   val connecting: Boolean = true,
   val reconnecting: Boolean = false,
+  /** Failed reconnect attempts in a row (shown so a long outage does not look stuck). */
+  val reconnectAttempt: Int = 0,
   val error: String? = null,
+  /** `ws_blocked` / `ws_auth` when the gateway upgrade itself was refused; the UI explains these. */
+  val errorCode: String? = null,
 )
+
+/** A user's pick made outside the chat screen — from a notification action. */
+data class InputAction(val requestId: String, val choice: String)
+
+/** Shows that the agent is waiting for the user while the app is in the background. */
+interface InputAlerts {
+  fun approval(req: ApprovalRequest, chatTitle: String)
+  fun clarify(req: ClarifyRequest, chatTitle: String)
+  fun clear(requestId: String)
+}
 
 /**
  * One conversation over the gateway socket. [storedSessionId] resumes an existing session
@@ -44,6 +68,9 @@ class ChatViewModel(
   private var storedSessionId: String?,
   private val profile: String?,
   title: String = "",
+  private val alerts: InputAlerts? = null,
+  private val foreground: StateFlow<Boolean> = MutableStateFlow(true),
+  actions: Flow<InputAction> = emptyFlow(),
 ) : ViewModel() {
   private val _state = MutableStateFlow(ChatUiState(profile = profile, title = title))
   val state: StateFlow<ChatUiState> = _state.asStateFlow()
@@ -51,12 +78,25 @@ class ChatViewModel(
   private var socket: HermesSocket? = null
   private var liveSid: String? = null
   private var listeners: Job? = null
+  private var retryJob: Job? = null
+  private var attempt = 0
   private var closedByUser = false
 
-  init { viewModelScope.launch { open(initial = true) } }
+  init {
+    viewModelScope.launch { open(initial = true) }
+    viewModelScope.launch {
+      actions.collect { a -> if (_state.value.approval?.requestId == a.requestId) answerApproval(a.choice) }
+    }
+    viewModelScope.launch {
+      // Back in the app: the cards are on screen, so the notifications are no longer needed.
+      foreground.collect { fg -> if (fg) pendingRequestIds().forEach { alerts?.clear(it) } }
+    }
+  }
+
+  private fun pendingRequestIds() = listOfNotNull(_state.value.approval?.requestId, _state.value.clarify?.requestId)
 
   private suspend fun open(initial: Boolean) {
-    _state.update { it.copy(connecting = initial, reconnecting = !initial, error = null) }
+    _state.update { it.copy(connecting = initial && it.messages.isEmpty(), reconnecting = !initial, error = null, errorCode = null) }
     val result = runCatching {
       val s = connection.socket()
       socket = s
@@ -76,14 +116,45 @@ class ChatViewModel(
       } else _state.value.messages
       _state.update {
         it.copy(
-          messages = msgs, model = info?.optString("model").orEmpty(),
+          messages = msgs, model = info?.optString("model").orEmpty().ifEmpty { it.model },
           profile = info?.optString("profile_name")?.ifEmpty { null } ?: it.profile,
-          connecting = false, reconnecting = false,
+          connecting = false, reconnecting = false, reconnectAttempt = 0,
           busy = res.optBoolean("running") || res.optString("status") == "streaming",
         )
       }
+      // Questions still waiting from before a reconnect come back with the resume (tui_gateway/server_requests.py).
+      res.optJSONArray("open_requests").objectsOrEmpty().forEach { r ->
+        onServerRequest(ServerRequest(r.opt("id").toString(), r.optString("method"), r.optJSONObject("params") ?: JSONObject()))
+      }
+      attempt = 0
     }
-    result.onFailure { e -> _state.update { it.copy(connecting = false, reconnecting = false, error = e.message) } }
+    result.onFailure { e ->
+      val code = (e as? UpgradeRefused)?.let { if (it.isAuth) "ws_auth" else "ws_blocked" }
+      _state.update {
+        it.copy(connecting = false, reconnecting = false, error = e.message, errorCode = code, reconnectAttempt = attempt)
+      }
+      scheduleReconnect()
+    }
+  }
+
+  /** Tries again after [backoffMs]; a refused upgrade is not retried by itself (it would only fail the same way). */
+  private fun scheduleReconnect() {
+    if (closedByUser || retryJob?.isActive == true || _state.value.errorCode != null) return
+    val wait = backoffMs(attempt++)
+    retryJob = viewModelScope.launch {
+      _state.update { it.copy(reconnecting = true, reconnectAttempt = attempt) }
+      delay(wait)
+      retryJob = null
+      open(initial = false)
+    }
+  }
+
+  /** The banner's "retry now". */
+  fun retryNow() {
+    retryJob?.cancel()
+    retryJob = null
+    attempt = 0
+    viewModelScope.launch { open(initial = false) }
   }
 
   private fun listen(s: HermesSocket) {
@@ -92,12 +163,7 @@ class ChatViewModel(
       launch { s.events.collect { ev -> if (ev.sessionId == liveSid || ev.sessionId.isEmpty()) onEvent(ev) } }
       launch { s.requests.collect(::onServerRequest) }
       launch {
-        s.state.collect { st ->
-          if (st == HermesSocket.State.CLOSED && !closedByUser) {
-            delay(1500)
-            open(initial = false)
-          }
-        }
+        s.state.collect { st -> if (st == HermesSocket.State.CLOSED && !closedByUser) scheduleReconnect() }
       }
     }
   }
@@ -106,7 +172,7 @@ class ChatViewModel(
     val sid = liveSid ?: return
     val trimmed = text.trim().ifEmpty { return }
     _state.update {
-      it.copy(messages = it.messages + ChatMessage("u-${System.nanoTime()}", Role.USER, trimmed), busy = true, error = null)
+      it.copy(messages = it.messages + ChatMessage("u-${System.nanoTime()}", Role.USER, trimmed), busy = true, error = null, errorCode = null)
     }
     viewModelScope.launch {
       runCatching { socket?.call("prompt.submit", JSONObject().put("session_id", sid).put("text", trimmed)) }
@@ -122,29 +188,54 @@ class ChatViewModel(
   fun answerApproval(choice: String) {
     val req = _state.value.approval ?: return
     socket?.respond(req.requestId, JSONObject().put("choice", choice))
+    alerts?.clear(req.requestId)
     _state.update { it.copy(approval = null) }
   }
 
-  fun dismissError() = _state.update { it.copy(error = null) }
+  /** [answers]: qid → the chosen text (single) or list of texts (multi-select); a missing qid is skipped. */
+  fun answerClarify(answers: Map<String, Any>) {
+    val req = _state.value.clarify ?: return
+    socket?.respond(req.requestId, clarifyResult(req, answers))
+    alerts?.clear(req.requestId)
+    _state.update { it.copy(clarify = null) }
+  }
+
+  /** Skips every question; the agent is told the user did not answer. */
+  fun skipClarify() {
+    val req = _state.value.clarify ?: return
+    socket?.respond(req.requestId, JSONObject())
+    alerts?.clear(req.requestId)
+    _state.update { it.copy(clarify = null) }
+  }
+
+  fun dismissError() = _state.update { it.copy(error = null, errorCode = null) }
 
   private fun onServerRequest(req: ServerRequest) {
     val reqSid = req.params.optString("session_id")
     if (reqSid.isNotEmpty() && reqSid != liveSid) return
-    if (req.method != "approval") {
-      socket?.decline(req.id)
-      return
-    }
-    val choices = req.params.optJSONArray("choices")?.let { a -> (0 until a.length()).map { a.getString(it) } }
-      ?: listOf("once", "deny")
-    _state.update {
-      it.copy(
-        approval = ApprovalRequest(
+    when (req.method) {
+      "approval" -> {
+        val choices = req.params.optJSONArray("choices")?.let { a -> (0 until a.length()).map { a.getString(it) } }
+          ?: listOf("once", "deny")
+        val approval = ApprovalRequest(
           requestId = req.id, sessionId = reqSid,
           command = req.params.optString("command"),
           description = req.params.optString("description").ifEmpty { req.params.optString("label") },
           choices = choices,
-        ),
-      )
+        )
+        _state.update { it.copy(approval = approval) }
+        if (!foreground.value) alerts?.approval(approval, _state.value.title)
+      }
+      "clarify" -> {
+        val clarify = parseClarify(req)
+        if (clarify == null) {
+          socket?.respond(req.id, JSONObject())
+          return
+        }
+        _state.update { it.copy(clarify = clarify) }
+        if (!foreground.value) alerts?.clarify(clarify, _state.value.title)
+      }
+      else -> socket?.decline(req.id)
     }
   }
 
@@ -177,7 +268,16 @@ class ChatViewModel(
       "session.title" -> _state.update { it.copy(title = p.optString("title")) }
       "session.info" -> _state.update { it.copy(model = p.optString("model").ifEmpty { it.model }) }
       "status.update" -> _state.update { it.copy(status = p.optString("text").ifEmpty { null }) }
-      "request.cancel" -> _state.update { st -> if (st.approval?.requestId == p.optString("id")) st.copy(approval = null) else st }
+      "request.cancel" -> {
+        val id = p.optString("id")
+        alerts?.clear(id)
+        _state.update { st ->
+          st.copy(
+            approval = st.approval?.takeUnless { it.requestId == id },
+            clarify = st.clarify?.takeUnless { it.requestId == id },
+          )
+        }
+      }
       "error" -> _state.update { it.copy(error = p.optString("message").ifEmpty { p.toString() }, busy = false) }
     }
   }
@@ -202,6 +302,7 @@ class ChatViewModel(
   @OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class)
   override fun onCleared() {
     closedByUser = true
+    pendingRequestIds().forEach { alerts?.clear(it) }
     val sid = liveSid
     val s = socket
     if (sid != null && s != null) {
@@ -217,5 +318,39 @@ class ChatViewModel(
       if (text.isBlank()) return null
       return ChatMessage("h-" + o.optString("row_id", System.nanoTime().toString()), role, text)
     }
+
+    /** 1 s, 2 s, 4 s … capped at 30 s, ±20 % so several clients do not retry in lockstep. */
+    internal fun backoffMs(attempt: Int, jitter: Double = Random.nextDouble()): Long {
+      val base = min(30_000.0, 1_000.0 * 2.0.pow(attempt.coerceIn(0, 5)))
+      return (base * (0.8 + 0.4 * jitter)).toLong()
+    }
+
+    /** Same validation as Hermes Desktop (store/clarify.ts): blank questions dropped, multi-select only with choices. */
+    internal fun parseClarify(req: ServerRequest): ClarifyRequest? {
+      val qs = req.params.optJSONArray("questions").objectsOrEmpty().mapNotNull { q ->
+        val qid = q.optString("qid").trim()
+        val text = q.optString("question").trim()
+        if (qid.isEmpty() || text.isEmpty()) return@mapNotNull null
+        val choices = q.optJSONArray("choices")?.let { a -> (0 until a.length()).mapNotNull { a.optString(it).trim().ifEmpty { null } } }.orEmpty()
+        ClarifyQuestion(qid, text, choices, multiSelect = q.optBoolean("multi_select") && choices.isNotEmpty())
+      }
+      if (qs.isEmpty()) return null
+      return ClarifyRequest(req.id, req.params.optString("session_id"), qs)
+    }
+
+    internal fun clarifyResult(req: ClarifyRequest, answers: Map<String, Any>): JSONObject {
+      val out = JSONObject()
+      req.questions.forEach { q ->
+        when (val a = answers[q.qid]) {
+          is List<*> -> out.put(q.qid, JSONArray(a.map { it.toString() }))
+          is String -> if (a.isNotBlank()) out.put(q.qid, a.trim()) else out.put(q.qid, JSONObject.NULL)
+          else -> out.put(q.qid, JSONObject.NULL)
+        }
+      }
+      return JSONObject().put("answers", out).put("outcome", "submitted")
+    }
+
+    private fun JSONArray?.objectsOrEmpty(): List<JSONObject> =
+      if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
   }
 }

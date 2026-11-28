@@ -27,6 +27,16 @@ class MainActivity : ComponentActivity() {
     com.jeiel85.caduceus.data.ConnectLink.parse(data.toString())?.let { container.incomingLink.value = it }
   }
 
+  override fun onStart() {
+    super.onStart()
+    container.foreground.value = true
+  }
+
+  override fun onStop() {
+    container.foreground.value = false
+    super.onStop()
+  }
+
   override fun attachBaseContext(newBase: android.content.Context) = super.attachBaseContext(AppLocale.wrap(newBase))
 
   override fun onCreate(savedInstanceState: Bundle?) {

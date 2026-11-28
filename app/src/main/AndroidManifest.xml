@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
   <uses-permission android:name="android.permission.INTERNET" />
+  <!-- Approval / question alerts while the app is in the background (docs/DECISIONS.md D-010). -->
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
   <application
     android:name=".CaduceusApp"
@@ -34,5 +36,6 @@
         <data android:scheme="caduceus" android:host="connect" />
       </intent-filter>
     </activity>
+    <receiver android:name=".ui.notify.InputActionReceiver" android:exported="false" />
   </application>
 </manifest>

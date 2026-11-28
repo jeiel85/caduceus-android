@@ -51,7 +51,9 @@ import androidx.compose.ui.unit.dp
 import com.jeiel85.caduceus.R
 import com.jeiel85.caduceus.data.Connection
 import com.jeiel85.caduceus.data.LinkState
+import com.jeiel85.caduceus.data.model.AuthKind
 import com.jeiel85.caduceus.data.model.ServerConfig
+import com.jeiel85.caduceus.data.net.ProxyHeaders
 import com.jeiel85.caduceus.data.model.SshAuth
 import com.jeiel85.caduceus.data.model.SshConfig
 import com.jeiel85.caduceus.ui.ServerDraft
@@ -73,6 +75,7 @@ import com.jeiel85.caduceus.ui.components.rememberHaptics
 fun ConnectScreen(
   existing: ServerConfig?,
   hasSavedPassword: Boolean,
+  savedHeaderNames: List<String> = emptyList(),
   link: LinkState,
   onSubmit: (ServerDraft) -> Unit,
   onBack: (() -> Unit)?,
@@ -82,6 +85,9 @@ fun ConnectScreen(
   var address by remember { mutableStateOf(existing?.baseUrl ?: "") }
   var user by remember { mutableStateOf(existing?.username ?: "") }
   var password by remember { mutableStateOf("") }
+  var authKind by remember { mutableStateOf(existing?.auth ?: AuthKind.PASSWORD) }
+  var useProxy by remember { mutableStateOf(savedHeaderNames.isNotEmpty()) }
+  var headersText by remember { mutableStateOf("") }
   var useSsh by remember { mutableStateOf(existing?.ssh != null) }
   var sshHost by remember { mutableStateOf(existing?.ssh?.host ?: "") }
   var sshPort by remember { mutableStateOf((existing?.ssh?.port ?: 22).toString()) }
@@ -137,8 +143,13 @@ fun ConnectScreen(
   val origin = Connection.normalizeOrigin(address)
   val cleartextWarning = !useSsh && address.trim().startsWith("http://") &&
     (address.trim().toHttpUrlOrNull()?.host?.let { !Connection.isPrivateHost(it) } ?: false)
-  val valid = user.isNotBlank() && (if (useSsh) sshHost.isNotBlank() && sshUser.isNotBlank() && remotePort.toIntOrNull() != null else origin != null) &&
-    (password.isNotEmpty() || hasSavedPassword)
+  val parsedHeaders = if (useProxy && headersText.isNotBlank()) ProxyHeaders.parse(headersText) else null
+  val headerError = (parsedHeaders as? ProxyHeaders.Parsed.Bad)?.let {
+    stringResource(if (it.reserved) R.string.proxy_reserved_line else R.string.proxy_bad_line, it.line)
+  }
+  val tokenMode = authKind == AuthKind.TOKEN
+  val valid = headerError == null && (tokenMode || user.isNotBlank()) && (if (useSsh) sshHost.isNotBlank() && sshUser.isNotBlank() && remotePort.toIntOrNull() != null else origin != null) &&
+    (password.isNotEmpty() || (hasSavedPassword && existing?.auth == authKind))
 
   Box(Modifier.fillMaxSize()) {
     Column(
@@ -184,9 +195,24 @@ fun ConnectScreen(
         AnimatedVisibility(!useSsh) {
           Field(address, { address = it }, stringResource(R.string.field_address), placeholder = stringResource(R.string.field_address_hint), keyboard = KeyboardType.Uri)
         }
-        Field(user, { user = it }, stringResource(R.string.field_username))
-        SecretField(password, { password = it }, stringResource(R.string.field_password),
-          support = if (hasSavedPassword) stringResource(R.string.field_password_saved) else null)
+        Text(stringResource(R.string.auth_method), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+          AuthKind.entries.forEachIndexed { i, k ->
+            SegmentedButton(authKind == k, { authKind = k; password = "" }, SegmentedButtonDefaults.itemShape(i, AuthKind.entries.size)) {
+              Text(stringResource(if (k == AuthKind.PASSWORD) R.string.auth_method_password else R.string.auth_method_token))
+            }
+          }
+        }
+        AnimatedVisibility(!tokenMode) { Field(user, { user = it }, stringResource(R.string.field_username)) }
+        val savedSecret = hasSavedPassword && existing?.auth == authKind
+        SecretField(
+          password, { password = it }, stringResource(if (tokenMode) R.string.field_token else R.string.field_password),
+          support = when {
+            savedSecret -> stringResource(if (tokenMode) R.string.field_token_saved else R.string.field_password_saved)
+            tokenMode -> stringResource(R.string.field_token_help)
+            else -> null
+          },
+        )
         if (cleartextWarning) Hint(Icons.Filled.Warning, stringResource(R.string.warn_cleartext), MaterialTheme.colorScheme.error)
       }
 
@@ -232,6 +258,28 @@ fun ConnectScreen(
         }
       }
 
+      GlassCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.proxy_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.proxy_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          }
+          Switch(useProxy, { useProxy = it })
+        }
+        AnimatedVisibility(useProxy) {
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+              headersText, { headersText = it }, modifier = Modifier.fillMaxWidth().height(120.dp), textStyle = com.jeiel85.caduceus.ui.theme.Mono,
+              placeholder = { Text("CF-Access-Client-Id: …\nCF-Access-Client-Secret: …", style = com.jeiel85.caduceus.ui.theme.Mono) },
+              isError = headerError != null,
+              supportingText = (headerError ?: savedHeaderNames.takeIf { it.isNotEmpty() && headersText.isBlank() }?.let {
+                stringResource(R.string.proxy_saved, it.joinToString())
+              })?.let { t -> { Text(t) } },
+            )
+          }
+        }
+      }
+
       failure?.let { Hint(Icons.Filled.Warning, com.jeiel85.caduceus.ui.failureText(it), MaterialTheme.colorScheme.error) }
 
       Button(
@@ -244,8 +292,16 @@ fun ConnectScreen(
           val base = existing ?: ServerConfig(name = "", baseUrl = "", username = "")
           onSubmit(
             ServerDraft(
-              config = base.copy(name = name.trim().ifEmpty { "Hermes" }, baseUrl = origin?.toString() ?: address.trim(), username = user.trim(), ssh = ssh),
-              password = password, sshPassword = sshPassword, sshKey = sshKey, sshPassphrase = sshPassphrase,
+              config = base.copy(
+                name = name.trim().ifEmpty { "Hermes" }, baseUrl = origin?.toString() ?: address.trim(),
+                username = if (tokenMode) "" else user.trim(), ssh = ssh, auth = authKind,
+              ),
+              password = password.trim().takeIf { tokenMode } ?: password, sshPassword = sshPassword, sshKey = sshKey, sshPassphrase = sshPassphrase,
+              headers = when {
+                !useProxy -> emptyMap()
+                parsedHeaders is ProxyHeaders.Parsed.Ok -> parsedHeaders.headers
+                else -> null
+              },
             ),
           )
         },

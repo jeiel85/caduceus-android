@@ -10,7 +10,11 @@ data class ServerConfig(
   val baseUrl: String,
   val username: String,
   val ssh: SshConfig? = null,
+  /** How the dashboard is signed in to. [AuthKind.TOKEN] = a deployment session token (`HERMES_DASHBOARD_SESSION_TOKEN`). */
+  val auth: AuthKind = AuthKind.PASSWORD,
 )
+
+enum class AuthKind { PASSWORD, TOKEN }
 
 enum class SshAuth { PASSWORD, PRIVATE_KEY }
 
@@ -59,7 +63,13 @@ data class SessionSummary(
   val startedAtEpochSec: Double,
   val messageCount: Int,
   val source: String,
+  /** Latest activity (the list is ordered by it); falls back to [startedAtEpochSec]. */
+  val lastActiveEpochSec: Double = startedAtEpochSec,
+  val pinned: Boolean = false,
 )
+
+/** One page of `/api/sessions`; [total] is null for search results, which are not paged. */
+data class SessionPage(val items: List<SessionSummary>, val total: Int?)
 
 data class CronJob(
   val id: String,
@@ -95,6 +105,18 @@ data class ApprovalRequest(
   val description: String,
   val choices: List<String>,
 )
+
+/**
+ * A server→client `clarify` request: 1–5 questions the agent asks in one call
+ * (tools/clarify_tool.py). Answered with `{"answers": {qid: answer}, "outcome": "submitted"}`,
+ * where a multi-select answer is a list; an empty result `{}` skips the whole batch.
+ */
+data class ClarifyRequest(val requestId: String, val sessionId: String, val questions: List<ClarifyQuestion>)
+
+data class ClarifyQuestion(val qid: String, val question: String, val choices: List<String>, val multiSelect: Boolean) {
+  /** The agent marks its suggested option by appending this to the first choice. */
+  companion object { const val RECOMMENDED = "(Recommended)" }
+}
 
 data class UsageTotals(
   val days: Int,
