@@ -1,0 +1,3 @@
+- QR scan: fixed the scanner giving up with "isn't available" when its first download failed. The app now waits (up to 3 minutes) while Google Play services retries and opens the scanner as soon as it is ready.
+- Closing the scanner with Back no longer leaves a message behind.
+- One-line server setup (caduceus-link.py) finds the address and username and prints the connection QR in the terminal.
