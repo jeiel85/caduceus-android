@@ -1,0 +1,28 @@
+Caduceus is an unofficial Android client for a Hermes Agent server that you run yourself. It uses only the API your server's dashboard (hermes dashboard) already serves, so there is nothing to install on the server.
+
+■ Chat
+• New conversations with any profile (agent), streamed live
+• Markdown and code blocks, tap-to-expand tool calls, stop button
+• Pick up sessions started from Telegram or cron
+
+■ Approvals on your phone
+• When the agent asks before a risky command: allow once, for the session, always, or deny
+
+■ Automations
+• See failing cron jobs, run now, pause or resume, run history
+
+■ Manage
+• Usage and cost by model, CPU / memory / disk, gateway restart
+• Telegram pairing approvals, skills and MCP servers on/off, logs
+
+■ Easy setup
+• Scan a QR made on your server, or paste a setup code
+• Tailscale / HTTPS by default, plus a built-in SSH tunnel with host-key pinning for dashboards that only listen on the server
+
+■ Privacy
+• Passwords, tokens and SSH keys are encrypted with the Android Keystore and stay on the device
+• No ads, no tracking. The developer runs no server and receives none of your data.
+
+Requirements: Hermes Agent v0.23 or later, dashboard username/password sign-in, and a way for the phone to reach the server (Tailscale, LAN or SSH).
+
+Caduceus is an independent client and is not affiliated with Nous Research. Open source (MIT): github.com/jeiel85/caduceus-android

@@ -36,12 +36,12 @@ li{margin:4px 0}
 <ul>
 <li>Only to the servers you add (directly or through the SSH tunnel you configure). Your messages, approvals and other content go to <b>your</b> server, which processes them under your own configuration — including any AI model provider you set up there.</li>
 <li>The GitHub-distributed build contacts the GitHub API (api.github.com) only when you tap “Check for updates”. The Google Play build never does.</li>
-<li>“Scan QR” uses the Google Play services code scanner. Scanning happens on the device; the app receives only the decoded text. Play services may download the scanner module the first time.</li>
+<li>“Scan QR” uses the Google Play services code scanner. Scanning happens on the device; the app receives only the decoded text. Play services may download the scanner module the first time. When you use it, Google's ML Kit sends Google diagnostic and usage data about the scanner (device model and OS version, app package and version, a per-installation identifier, performance and error codes), encrypted in transit and not shared with third parties — see <a href="https://developers.google.com/ml-kit/android-data-disclosure">ML Kit data disclosure</a>. No camera images or scanned contents are sent. The app never sends this data to the developer.</li>
 </ul>
 
 <h2>What the app does not do</h2>
 <ul>
-<li>No analytics, advertising, crash-reporting or tracking SDKs.</li>
+<li>No analytics, advertising, crash-reporting or tracking SDKs of its own (only the Google scanner diagnostics described above, when you scan a QR code).</li>
 <li>No accounts with the developer, no data selling or sharing.</li>
 </ul>
 
@@ -73,17 +73,20 @@ li{margin:4px 0}
 <ul>
 <li>사용자가 추가한 서버에만 연결합니다(직접 또는 설정한 SSH 터널을 통해). 메시지·승인 등 내용은 <b>사용자의 서버</b>로 가며, 그 서버의 설정(그곳에 연결한 AI 모델 제공자 포함)에 따라 처리됩니다.</li>
 <li>GitHub 배포판은 “업데이트 확인”을 누를 때만 GitHub API(api.github.com)에 접속합니다. Google Play 배포판은 접속하지 않습니다.</li>
-<li>“QR 스캔”은 Google Play 서비스의 코드 스캐너를 씁니다. 인식은 기기 안에서 하고, 앱은 읽힌 글자만 받습니다. 처음 쓸 때 Play 서비스가 스캐너 모듈을 내려받을 수 있습니다.</li>
+<li>“QR 스캔”은 Google Play 서비스의 코드 스캐너를 씁니다. 인식은 기기 안에서 하고, 앱은 읽힌 글자만 받습니다. 처음 쓸 때 Play 서비스가 스캐너 모듈을 내려받을 수 있습니다. 스캐너를 쓸 때 Google ML Kit는 스캐너 진단·사용 정보(기기 모델·OS 버전, 앱 패키지·버전, 설치별 식별자, 성능·오류 코드)를 Google에 보냅니다. 전송 중 암호화되며 제3자와 공유되지 않습니다(<a href="https://developers.google.com/ml-kit/android-data-disclosure">ML Kit 데이터 공개</a>). 카메라 영상이나 스캔한 내용은 보내지 않으며, 이 정보는 개발자에게 전달되지 않습니다.</li>
 </ul>
 
 <h2>하지 않는 것</h2>
 <ul>
-<li>분석·광고·충돌 보고·추적 SDK를 쓰지 않습니다.</li>
+<li>자체 분석·광고·충돌 보고·추적 SDK를 쓰지 않습니다(QR을 스캔할 때의 위 Google 스캐너 진단 정보만 예외).</li>
 <li>개발자 계정이 없고, 데이터를 판매하거나 공유하지 않습니다.</li>
 </ul>
 
 <h2>권한</h2>
 <p>서버에 접속하기 위한 인터넷 권한만 씁니다.</p>
+
+<h2>아동</h2>
+<p>이 앱은 서버 운영자를 위한 도구이며 아동을 대상으로 하지 않습니다.</p>
 
 <h2>문의</h2>
 <p><a href="https://github.com/jeiel85/caduceus-android/issues">GitHub 이슈</a>로 문의해 주십시오. 방침이 바뀌면 이 페이지와 저장소 기록에 게시합니다.</p>

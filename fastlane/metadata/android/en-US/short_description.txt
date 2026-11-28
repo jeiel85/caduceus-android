@@ -1,0 +1,1 @@
+Unofficial pocket console for self-hosted Hermes Agent: chat, approve, automate

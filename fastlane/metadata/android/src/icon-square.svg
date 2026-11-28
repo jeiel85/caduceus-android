@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" role="img" aria-label="Caduceus">
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1B2550"/><stop offset="1" stop-color="#0B1020"/></linearGradient></defs>
+  <rect width="108" height="108" rx="0" fill="url(#bg)"/>
+  <path fill="#E8B64C" d="M54,33 C46,27 36,26 27,29 C33,31 37,33 40,36 C35,36 31,37 28,39 C35,40 40,41 45,40 C47,39 51,37 54,36 Z"/>
+  <path fill="#E8B64C" d="M54,33 C62,27 72,26 81,29 C75,31 71,33 68,36 C73,36 77,37 80,39 C73,40 68,41 63,40 C61,39 57,37 54,36 Z"/>
+  <rect x="52.4" y="30" width="3.2" height="52" fill="#F6D78B"/>
+  <circle cx="54" cy="24" r="4" fill="#F6D78B"/>
+  <path fill="none" stroke="#7FD1C7" stroke-width="3.2" stroke-linecap="round" d="M48,42 C62,46 62,54 54,57 C46,60 46,67 54,70 C60,72 60,77 55,80"/>
+  <path fill="none" stroke="#9DB4FF" stroke-width="3.2" stroke-linecap="round" d="M60,42 C46,46 46,54 54,57 C62,60 62,67 54,70 C48,72 48,77 53,80"/>
+</svg>
