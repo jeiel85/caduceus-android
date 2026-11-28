@@ -23,8 +23,10 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
       - uses: gradle/actions/setup-gradle@v6
-      - name: Connection script tests
-        run: python3 tools/test_caduceus_link.py
+      - name: Connection and update-manifest script tests
+        run: |
+          python3 tools/test_caduceus_link.py
+          python3 tools/test_update_manifest.py
       - name: Unit tests (both channels)
         run: ./gradlew testPlayDebugUnitTest testGithubDebugUnitTest
       - name: Release lint (hard gate)
@@ -86,6 +88,7 @@ jobs:
         run: ./gradlew -Pcaduceus.requireReleaseSigning=true :app:assembleGithubRelease :app:bundlePlayRelease
 
       # Public certificate fingerprints, so a swapped secret cannot ship a wrongly signed build.
+      # GITHUB_APK_SHA256 is also UPDATE_SIGNER_SHA256 in app/build.gradle.kts (the updater compares it).
       - name: Verify release signing certificates
         env:
           GITHUB_APK_SHA256: 6531be7344170474da76db78fb20e53be0e85327f158362adbe23beb475304f7
@@ -108,6 +111,14 @@ jobs:
           cp app/build/outputs/apk/github/release/app-github-release.apk "caduceus-$GITHUB_REF_NAME.apk"
           cp app/build/outputs/mapping/githubRelease/mapping.txt "caduceus-$GITHUB_REF_NAME.mapping.txt"
 
+      # The GitHub build's in-app updater reads releases/latest/download/update.json and builds the
+      # APK URL itself from the repository, the tag and "apk" (docs/DECISIONS.md D-012).
+      - name: Prepare update.json
+        run: |
+          CODE="$(sed -n 's/^ *versionCode = \([0-9]*\).*/\1/p' app/build.gradle.kts | head -1)"
+          python3 tools/update_manifest.py "$CODE" "${GITHUB_REF_NAME#v}" "caduceus-$GITHUB_REF_NAME.apk" update.json
+          cat update.json
+
       - name: Upload Play AAB (for play-publish)
         uses: actions/upload-artifact@v7
         with:
@@ -122,5 +133,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # caduceus-link.py keeps a fixed name: the one-line setup command fetches releases/latest/download/caduceus-link.py.
-          gh release create "$GITHUB_REF_NAME" "caduceus-$GITHUB_REF_NAME.apk" "caduceus-$GITHUB_REF_NAME.mapping.txt" tools/caduceus-link.py \
+          gh release create "$GITHUB_REF_NAME" "caduceus-$GITHUB_REF_NAME.apk" "caduceus-$GITHUB_REF_NAME.mapping.txt" tools/caduceus-link.py update.json \
             --repo "$GITHUB_REPOSITORY" --title "Caduceus $GITHUB_REF_NAME" --notes-file notes.md

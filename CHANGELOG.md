@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.1 - 2026-11-29
+
+- GitHub build: in-app automatic updates, like the other sideloaded EL Studio apps. Each release carries `update.json`; the app checks it when it comes to the front (at most every 6 hours) and every 12 hours in the background, downloads the APK, verifies its size, SHA-256, package and version and that this install is signed with the GitHub key, then installs it. On Android 12+ it installs while you are not using the app (Settings can turn the background check and automatic install off); otherwise a banner and a notification offer it. Android asks once to allow installs from Caduceus. The Play build is unchanged (Google Play updates it).
+- Approval/question alerts left from a closed app are cleared on start without touching update notifications.
+- v0.2.0 and earlier have no updater: install v0.2.1 from GitHub Releases once; later versions arrive by themselves.
+
 ## v0.2.0 - 2026-11-28
 
 - Answer the agent's questions (`clarify`): one to five questions per card, single or multiple choice with the recommended option marked, your own answer, or skip.

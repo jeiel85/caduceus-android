@@ -1,0 +1,1 @@
+Internal polish. On start, only approval and question alerts left from the previous run are cleared.

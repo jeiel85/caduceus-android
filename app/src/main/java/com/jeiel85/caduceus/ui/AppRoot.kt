@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -206,7 +207,10 @@ private fun MainScaffold(main: MainViewModel, dash: DashboardViewModel, admin: A
     },
     snackbarHost = { SnackbarHost(snack) },
   ) { pad ->
-    Box(Modifier.padding(pad).fillMaxSize()) {
+    Column(Modifier.padding(pad).fillMaxSize()) {
+    // GitHub build: "a new version is out" (Play build: nothing).
+    com.jeiel85.caduceus.update.UpdateBanner()
+    Box(Modifier.weight(1f).fillMaxWidth()) {
       if (tab != Tab.MANAGE && link !is LinkState.Online) {
         LinkBanner(link, onRetry = main::reconnect, onEdit = { go(Route.Connect(main.activeId)) })
         return@Box
@@ -233,6 +237,7 @@ private fun MainScaffold(main: MainViewModel, dash: DashboardViewModel, admin: A
         }
         Tab.MANAGE -> ManageScreen(pendingPairings) { go(Route.Admin(it)) }
       }
+    }
     }
   }
 }
