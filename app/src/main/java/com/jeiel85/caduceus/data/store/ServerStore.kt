@@ -1,6 +1,7 @@
 package com.jeiel85.caduceus.data.store
 
 import android.content.SharedPreferences
+import com.jeiel85.caduceus.data.model.AuthKind
 import com.jeiel85.caduceus.data.model.ServerConfig
 import com.jeiel85.caduceus.data.model.SshAuth
 import com.jeiel85.caduceus.data.model.SshConfig
@@ -12,7 +13,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Kinds of per-server secret. Each is sealed with [SecretBox] under its own preference key. */
-enum class Secret { DASHBOARD_PASSWORD, SSH_PASSWORD, SSH_PRIVATE_KEY, SSH_KEY_PASSPHRASE, TOKENS }
+enum class Secret { DASHBOARD_PASSWORD, SSH_PASSWORD, SSH_PRIVATE_KEY, SSH_KEY_PASSPHRASE, TOKENS, SESSION_TOKEN, EXTRA_HEADERS }
 
 /**
  * Saved servers (plain JSON — no secrets) plus their sealed secrets. One SharedPreferences
@@ -48,6 +49,27 @@ class ServerStore(private val prefs: SharedPreferences, private val box: SecretB
     }.apply()
   }
 
+  /**
+   * Secrets stored for [id] that can no longer be decrypted — the Keystore key is gone (screen
+   * lock removed, credentials cleared, a restore onto another device). The caller tells the user
+   * to sign in again instead of failing with a misleading "wrong password".
+   */
+  fun unreadableSecrets(id: String): List<Secret> =
+    Secret.entries.filter { kind -> prefs.getString(secretKey(id, kind), null)?.let { box.open(it) == null } == true }
+
+  /** Drops [kinds] for [id] (used after [unreadableSecrets] so fresh values can be saved). */
+  fun clearSecrets(id: String, kinds: Collection<Secret>) {
+    prefs.edit().apply { kinds.forEach { remove(secretKey(id, it)) } }.apply()
+  }
+
+  /** Extra request headers for a proxy in front of the dashboard (e.g. Cloudflare Access service tokens). */
+  fun extraHeaders(id: String): Map<String, String> = secret(id, Secret.EXTRA_HEADERS)?.let { raw ->
+    runCatching { JSONObject(raw).let { o -> o.keys().asSequence().associateWith { o.getString(it) } } }.getOrNull()
+  } ?: emptyMap()
+
+  fun putExtraHeaders(id: String, headers: Map<String, String>) =
+    putSecret(id, Secret.EXTRA_HEADERS, headers.takeIf { it.isNotEmpty() }?.let { JSONObject(it).toString() })
+
   fun tokens(id: String): Tokens? = secret(id, Secret.TOKENS)?.let { raw ->
     runCatching {
       val o = JSONObject(raw)
@@ -78,6 +100,7 @@ class ServerStore(private val prefs: SharedPreferences, private val box: SecretB
       list.forEach { s ->
         put(JSONObject().apply {
           put("id", s.id); put("name", s.name); put("baseUrl", s.baseUrl); put("username", s.username)
+          if (s.auth != AuthKind.PASSWORD) put("auth", s.auth.name)
           s.ssh?.let { ssh ->
             put("ssh", JSONObject().apply {
               put("host", ssh.host); put("port", ssh.port); put("user", ssh.user); put("auth", ssh.auth.name)
@@ -94,6 +117,7 @@ class ServerStore(private val prefs: SharedPreferences, private val box: SecretB
       ServerConfig(
         id = o.getString("id"), name = o.getString("name"), baseUrl = o.optString("baseUrl"),
         username = o.optString("username"),
+        auth = runCatching { AuthKind.valueOf(o.optString("auth")) }.getOrDefault(AuthKind.PASSWORD),
         ssh = o.optJSONObject("ssh")?.let { s ->
           SshConfig(
             host = s.getString("host"), port = s.optInt("port", 22), user = s.getString("user"),

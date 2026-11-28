@@ -28,6 +28,15 @@ data class ServerRequest(val id: String, val method: String, val params: JSONObj
 class RpcException(message: String, val code: Int) : Exception(message)
 
 /**
+ * The `/api/ws` upgrade was answered with a plain HTTP response instead of 101. 401/403 mean the
+ * ticket or token was refused; anything else usually means a proxy that does not pass WebSocket
+ * upgrades through (nginx without `proxy_set_header Upgrade`, some tunnels and CDNs).
+ */
+class UpgradeRefused(val httpCode: Int) : Exception("WebSocket upgrade refused (HTTP $httpCode)") {
+  val isAuth: Boolean get() = httpCode == 401 || httpCode == 403
+}
+
+/**
  * The dashboard's `/api/ws` gateway: newline-free JSON-RPC 2.0 frames both ways, the same
  * protocol Hermes' own TUI and desktop app speak (tui_gateway/ws.py). After the upgrade the
  * server sends `gateway.ready`; we then declare `client.capabilities {server_requests:true}`
@@ -53,10 +62,17 @@ class HermesSocket(private val http: OkHttpClient) {
   var closeReason: String? = null
     private set
 
-  /** Opens the socket and waits for `gateway.ready`. [ticket] comes from `POST /api/auth/ws-ticket`. */
-  suspend fun connect(origin: HttpUrl, ticket: String?) {
+  /** Set when the upgrade got an HTTP status instead of 101 (see [UpgradeRefused]). */
+  @Volatile var upgradeCode: Int? = null
+    private set
+
+  /**
+   * Opens the socket and waits for `gateway.ready`. [credential] is `ticket` (from
+   * `POST /api/auth/ws-ticket`) or `token` (a deployment session token) with its value.
+   */
+  suspend fun connect(origin: HttpUrl, credential: Pair<String, String>?) {
     _state.value = State.CONNECTING
-    val wsUrl = origin.newBuilder().encodedPath("/api/ws").apply { if (ticket != null) addQueryParameter("ticket", ticket) }
+    val wsUrl = origin.newBuilder().encodedPath("/api/ws").apply { credential?.let { addQueryParameter(it.first, it.second) } }
       .build().toString().replaceFirst("http", "ws")
     ws = http.newWebSocket(Request.Builder().url(wsUrl).build(), Listener())
     withTimeout(20_000) { ready.await() }
@@ -132,14 +148,16 @@ class HermesSocket(private val http: OkHttpClient) {
 
     override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = shutdown(reason.ifEmpty { "closed ($code)" })
 
-    override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) =
+    override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+      if (response != null && response.code != 101) upgradeCode = response.code
       shutdown(response?.let { "HTTP ${it.code}" } ?: (t.message ?: t.javaClass.simpleName))
+    }
   }
 
   private fun shutdown(reason: String) {
     closeReason = reason
     _state.value = State.CLOSED
-    if (!ready.isCompleted) ready.completeExceptionally(RpcException("Connection failed: $reason", -1))
+    if (!ready.isCompleted) ready.completeExceptionally(upgradeCode?.let(::UpgradeRefused) ?: RpcException("Connection failed: $reason", -1))
     pending.values.forEach { it.completeExceptionally(RpcException("Connection lost: $reason", -1)) }
     pending.clear()
   }

@@ -25,19 +25,20 @@ Chat with your agents, approve risky commands, and keep an eye on automations �
 
 - **Connects straight to your server.** Uses the dashboard API that `hermes dashboard` already serves — nothing to install on the server.
 - **Streams conversations** with any profile (agent): Markdown, code blocks, tool-call chips, stop button, and resuming existing sessions (including ones started from Telegram or cron).
-- **Approvals on your phone.** When the agent asks before running a dangerous command, allow once / for the session / always, or deny.
+- **Approvals and questions on your phone.** When the agent asks before running a dangerous command, allow once / for the session / always, or deny. When it asks you to choose (`clarify`), pick options or type an answer. If Caduceus is in the background, a notification tells you, and approvals can be answered from it.
 - **Automations at a glance.** See which cron jobs are failing, run one now, pause or resume.
 - **Manage tab.** Usage and cost by model, CPU/memory/disk and gateway restart, Telegram pairing approvals (with a badge), skills and MCP servers on/off, logs.
 - **One-scan setup.** `tools/caduceus-link.py` or the [setup page](https://jeiel85.github.io/caduceus-android/connect.html) makes a QR; scan it in the app or with the phone camera, or paste the code.
 - **Server health.** Gateway state, every messaging platform, Hermes version.
-- **Safe connections.** Tailscale / HTTPS by default, plus a built-in **SSH tunnel** (password or private key, host-key pinning) for dashboards that only listen on the server's loopback.
+- **Safe connections.** Tailscale / HTTPS by default, plus a built-in **SSH tunnel** (password or private key, host-key pinning) for dashboards that only listen on the server's loopback. Behind an access proxy, sign in with a deployment session token and add the headers the proxy needs (e.g. Cloudflare Access service tokens).
+- **Clear connection errors.** Tells a proxy refusal apart from a wrong password, spots a non-Hermes server, an old Hermes, and a proxy that blocks WebSockets.
 - **Private by design.** Passwords, tokens and SSH keys are encrypted with the Android Keystore and excluded from backups. No analytics, no ads, no tracking.
 - Haptics, swipe to delete, tap-to-expand tool calls, animated charts and quick-start prompts.
 - Multiple servers, dark/light themes, English and Korean (switchable in the app).
 
 ## Requirements
 
-- Hermes Agent **v0.23 or later** with the dashboard running (`hermes dashboard`) and a username/password sign-in (`HERMES_DASHBOARD_BASIC_AUTH_USERNAME` / `…_PASSWORD`).
+- Hermes Agent **v0.23 or later** with the dashboard running (`hermes dashboard`) and either a username/password sign-in (`HERMES_DASHBOARD_BASIC_AUTH_USERNAME` / `…_PASSWORD`) or a deployment session token (`HERMES_DASHBOARD_SESSION_TOKEN`).
 - A way for the phone to reach it: Tailscale (recommended), your LAN, or SSH.
 
 Typical Tailscale setup on the server:

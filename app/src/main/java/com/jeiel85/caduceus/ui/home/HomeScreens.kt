@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SmartToy
@@ -215,6 +216,7 @@ fun SessionsScreen(
   onOpen: (SessionSummary) -> Unit,
   onRename: (SessionSummary, String) -> Unit,
   onDelete: (SessionSummary) -> Unit,
+  onLoadMore: () -> Unit = {},
 ) {
   var renaming by remember { mutableStateOf<SessionSummary?>(null) }
   var deleting by remember { mutableStateOf<SessionSummary?>(null) }
@@ -257,6 +259,16 @@ fun SessionsScreen(
       items(state.items, key = { it.id }) { s ->
         Box(Modifier.animateItem()) { SwipeRow(onSwiped = { deleting = s }) { SessionRow(s, onOpen, onRename = { renaming = it }, onDelete = { deleting = it }) } }
       }
+      // Reaching this row asks for the next page (the server caps a page at 100).
+      val total = state.total
+      if (total != null && state.items.isNotEmpty() && state.items.size < total) item(key = "more") {
+        LaunchedEffect(state.items.size) { onLoadMore() }
+        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+          CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+          Spacer(Modifier.size(10.dp))
+          Text(stringResource(R.string.chats_loading_more), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+      }
     }
   }
 }
@@ -276,11 +288,17 @@ private fun SessionRow(s: SessionSummary, onOpen: (SessionSummary) -> Unit, onRe
       }
       Spacer(Modifier.size(12.dp))
       Column(Modifier.weight(1f)) {
-        Text(s.title.ifEmpty { s.preview.ifEmpty { s.id } }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          if (s.pinned) {
+            Icon(Icons.Filled.PushPin, stringResource(R.string.chats_pinned), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.size(4.dp))
+          }
+          Text(s.title.ifEmpty { s.preview.ifEmpty { s.id } }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         if (s.preview.isNotEmpty() && s.title.isNotEmpty()) Text(s.preview, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text("${sourceLabel(s.source)} · ${stringResource(R.string.chats_messages, s.messageCount)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
       }
-      Text(relativeTime(s.startedAtEpochSec), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(relativeTime(s.lastActiveEpochSec), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       Box {
         IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.chats_more)) }
         DropdownMenu(menu, { menu = false }) {

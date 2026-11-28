@@ -28,7 +28,7 @@ li{margin:4px 0}
 <h2>What the app stores on your phone</h2>
 <ul>
 <li>Server settings you enter: name, address, username, SSH host/port/user, and the SSH host-key fingerprint.</li>
-<li>Secrets you enter: dashboard password, sign-in tokens, SSH password or private key and passphrase. These are encrypted with a key held in the Android Keystore.</li>
+<li>Secrets you enter: dashboard password or session token, sign-in tokens, proxy headers, SSH password or private key and passphrase. These are encrypted with a key held in the Android Keystore.</li>
 <li>Your theme choice.</li>
 </ul>
 <p>This data stays on the device. It is excluded from Android cloud backup and device-to-device transfer, and it is deleted when you remove a server or uninstall the app.</p>
@@ -47,7 +47,7 @@ li{margin:4px 0}
 </ul>
 
 <h2>Permissions</h2>
-<p>Internet access only, to reach your server.</p>
+<p>Internet access, to reach your server. Notifications (Android 13+ asks first), to tell you when the agent waits for an approval or an answer while the app is in the background. Notifications are created on the phone; no push service is used.</p>
 
 <h2>Children</h2>
 <p>The app is a tool for server operators and is not directed at children.</p>
@@ -65,7 +65,7 @@ li{margin:4px 0}
 <h2>폰에 저장하는 정보</h2>
 <ul>
 <li>입력한 서버 설정: 이름, 주소, 아이디, SSH 호스트·포트·사용자, SSH 호스트 키 지문</li>
-<li>입력한 비밀값: 대시보드 비밀번호, 로그인 토큰, SSH 비밀번호 또는 개인 키와 암호. Android Keystore에 있는 키로 암호화합니다.</li>
+<li>입력한 비밀값: 대시보드 비밀번호 또는 세션 토큰, 로그인 토큰, 프록시 헤더, SSH 비밀번호 또는 개인 키와 암호. Android Keystore에 있는 키로 암호화합니다.</li>
 <li>테마 설정</li>
 </ul>
 <p>이 정보는 기기 안에만 있습니다. Android 클라우드 백업과 기기 간 이전에서 제외되며, 서버를 지우거나 앱을 삭제하면 함께 지워집니다.</p>
@@ -84,7 +84,7 @@ li{margin:4px 0}
 </ul>
 
 <h2>권한</h2>
-<p>서버에 접속하기 위한 인터넷 권한만 씁니다.</p>
+<p>서버에 접속하기 위한 인터넷 권한과, 앱이 백그라운드에 있을 때 에이전트가 승인·답을 기다린다고 알리기 위한 알림 권한(Android 13 이상은 먼저 묻습니다)을 씁니다. 알림은 폰 안에서 만들며 푸시 서비스를 쓰지 않습니다.</p>
 
 <h2>아동</h2>
 <p>이 앱은 서버 운영자를 위한 도구이며 아동을 대상으로 하지 않습니다.</p>

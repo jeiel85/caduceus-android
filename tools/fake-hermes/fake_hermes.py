@@ -10,6 +10,11 @@ All data is canned; nothing leaves this machine.
     adb reverse tcp:8022 tcp:8022
 
 Test credentials (dev only): dashboard `demo` / `demo-pass`, SSH `tunnel` / `tunnel-pass`.
+
+Options (environment): FAKE_LANG=ko (Korean content), FAKE_SESSION_TOKEN=<token> (token sign-in
+instead of a password), FAKE_PROXY_HEADER="Name: value" (an access proxy that wants that header),
+FAKE_EXTRA_SESSIONS=<n> (more chats, to page the list). A prompt containing "ask" / "질문" gets a
+`clarify` request; "rm " / "delete" / "삭제" an `approval`.
 """
 import asyncio
 import base64
@@ -93,20 +98,31 @@ def b64url(b: bytes) -> str:
     return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
 
 
+# FAKE_SESSION_TOKEN=xyz: act like a dashboard using the deployment session-token provider
+# (bearer REST + /api/ws?token=). FAKE_PROXY_HEADER="Name: value": act like an access proxy that
+# answers 403 HTML to any request without that header.
+SESSION_TOKEN = os.environ.get("FAKE_SESSION_TOKEN")
+PROXY_HEADER = tuple(x.strip() for x in os.environ["FAKE_PROXY_HEADER"].split(":", 1)) if os.environ.get("FAKE_PROXY_HEADER") else None
+
+
 def bearer_ok(req: web.Request) -> bool:
     auth = req.headers.get("Authorization", "")
-    return auth.startswith("Bearer ") and auth[7:] in tokens
+    return auth.startswith("Bearer ") and (auth[7:] in tokens or (SESSION_TOKEN is not None and auth[7:] == SESSION_TOKEN))
 
 
 @web.middleware
 async def gate(req, handler):
-    open_paths = {"/api/auth/providers", "/auth/native/authorize", "/auth/password-login", "/auth/native/token", "/auth/native/refresh", "/login", "/api/ws"}
+    if PROXY_HEADER and req.headers.get(PROXY_HEADER[0]) != PROXY_HEADER[1]:
+        return web.Response(status=403, content_type="text/html", text="<html><body>Blocked by access proxy</body></html>")
+    open_paths = {"/api/status", "/api/auth/providers", "/auth/native/authorize", "/auth/password-login", "/auth/native/token", "/auth/native/refresh", "/login", "/api/ws"}
     if req.path.startswith("/api/") and req.path not in open_paths and not bearer_ok(req):
         return web.json_response({"detail": "Not authenticated"}, status=401)
     return await handler(req)
 
 
 async def providers(_):
+    if SESSION_TOKEN:
+        return web.json_response({"providers": [{"name": "session-token", "display_name": "Deployment Session Token", "supports_password": False}]})
     return web.json_response({"providers": [{"name": "basic", "display_name": "Username & Password", "supports_password": True}]})
 
 
@@ -169,10 +185,18 @@ async def profiles(_):
     return web.json_response({"profiles": PROFILES})
 
 
+FILLER = [{"id": "20261101_%06d_f%d" % (i, i), "title": "Older chat %d" % (i + 1), "preview": "", "started_at": now - (30 + i) * 3600,
+           "last_active": now - (30 + i) * 3600, "message_count": 2, "source": "telegram"} for i in range(int(os.environ.get("FAKE_EXTRA_SESSIONS", "0")))]
+
+
 async def sessions(req):
     q = req.query.get("q", "").lower()
-    items = [s for s in SESSIONS if q in (s["title"] + s["preview"]).lower()] if q else SESSIONS
-    return web.json_response({"sessions": items})
+    if q:
+        return web.json_response({"results": [s for s in SESSIONS if q in (s["title"] + s["preview"]).lower()]})
+    # Same paging contract as hermes_cli/web_routers/sessions.py (limit <= 100, offset, total).
+    rows = SESSIONS + FILLER
+    limit, offset = min(int(req.query.get("limit", "20")), 100), int(req.query.get("offset", "0"))
+    return web.json_response({"sessions": rows[offset:offset + limit], "total": len(rows), "limit": limit, "offset": offset})
 
 
 async def cron_jobs(_):
@@ -215,7 +239,8 @@ def answer_text():
 
 
 async def gateway_ws(req):
-    if req.query.get("ticket") not in tickets:
+    by_token = SESSION_TOKEN is not None and req.query.get("token") == SESSION_TOKEN
+    if not by_token and req.query.get("ticket") not in tickets:
         return web.Response(status=403)
     tickets.discard(req.query.get("ticket"))
     ws = web.WebSocketResponse()
@@ -243,6 +268,19 @@ async def gateway_ws(req):
                 "choices": ["once", "session", "always", "deny"], "request_id": rid}})
             choice = (await fut).get("choice", "deny")
             reply = (("GitHub CI 감시를 다시 실행했습니다. 이번에는 성공했습니다." if "자동화" in text else "디렉터리를 지웠습니다.") if choice != "deny" else "알겠습니다. 그대로 두었습니다.") if ANSWER_KO else ("Deleted the directory." if choice != "deny" else "Okay, I left it alone.")
+            await event("message.delta", sid, {"text": reply, "turn_id": turn})
+            await event("message.complete", sid, {"text": reply, "status": "complete"})
+            return
+        if "ask" in text.lower() or "질문" in text:
+            rid = "srq-" + secrets.token_hex(6)
+            fut = asyncio.get_running_loop().create_future()
+            answers[rid] = fut
+            await send({"jsonrpc": "2.0", "id": rid, "method": "clarify", "params": {"session_id": sid, "questions": [
+                {"qid": "q0", "question": "Which branch should I deploy?", "choices": ["main (Recommended)", "dev"]},
+                {"qid": "q1", "question": "Notify which channels?", "choices": ["Telegram", "Threads"], "multi_select": True},
+                {"qid": "q2", "question": "Anything to add to the notes?"}]}})
+            got = (await fut).get("answers")
+            reply = ("You answered: " + json.dumps(got, ensure_ascii=False)) if got else "Okay, I'll decide myself."
             await event("message.delta", sid, {"text": reply, "turn_id": turn})
             await event("message.complete", sid, {"text": reply, "status": "complete"})
             return

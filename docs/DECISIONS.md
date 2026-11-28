@@ -44,3 +44,15 @@
 - **대안:** CameraX + ML Kit 번들, ZXing.
 - **결정:** `play-services-code-scanner`. 카메라 권한이 필요 없고 앱 크기가 늘지 않습니다.
 - **비용:** Play services가 없는 기기(일부 커스텀 ROM, 향후 F-Droid 빌드)에서는 스캐너가 열리지 않습니다. 이때는 휴대폰 카메라 딥링크나 코드 붙여넣기로 연결합니다. F-Droid 채널을 만들 때 다시 검토합니다.
+
+## D-010 백그라운드 승인 알림: 포그라운드 서비스 없이 (2026-11-28)
+- **대안:** 대화 중 포그라운드 서비스로 소켓 유지, 서버 플러그인 + 푸시(FCM·ntfy).
+- **결정:** 앱 프로세스가 소켓을 쥐고 있는 동안에만, 앱이 백그라운드일 때 승인·질문 알림을 띄웁니다. 승인 알림에는 이번만 허용/거부 버튼을 둡니다.
+- **이유:** Android 14+의 포그라운드 서비스는 유형 선언과 Play Console 권한 신고가 필요하고, 대화 앱의 용도(`remoteMessaging` 등)가 이 앱에 딱 맞지 않습니다. 푸시는 서버에 아무것도 설치하지 않는 원칙(D-003)과 부딪힙니다.
+- **비용:** 시스템이 프로세스를 정리하면 알림이 오지 않습니다(돌아오면 `open_requests`로 카드는 다시 뜹니다). 실사용에서 놓침이 잦으면 포그라운드 서비스를 다시 검토합니다.
+
+## D-011 프록시 앞단 지원: HTTP Basic 대신 세션 토큰 + 프록시 헤더 (2026-11-28)
+- **대안:** 리버스 프록시 HTTP Basic 인증(백로그 원안).
+- **결정:** Hermes의 배포 세션 토큰(`session-token` 공급자) 로그인과, 연결마다 저장하는 추가 헤더(Cloudflare Access `CF-Access-Client-Id/Secret` 등)를 지원합니다.
+- **이유:** 프록시 Basic은 `Authorization` 헤더를 쓰는데, 같은 헤더로 Hermes Bearer 토큰을 보내야 해서 둘을 함께 쓸 수 없습니다. Hermes Desktop도 같은 이유로 추가 헤더에서 `Authorization`을 빼고 토큰·추가 헤더 방식만 둡니다(apps/desktop README, v0.23.4).
+- **되돌리기 어려운 부분:** 저장 형식에 `auth`(PASSWORD/TOKEN) 필드와 비밀값 `SESSION_TOKEN`·`EXTRA_HEADERS`(JSON)를 더했습니다. 필드가 없으면 PASSWORD로 읽습니다.

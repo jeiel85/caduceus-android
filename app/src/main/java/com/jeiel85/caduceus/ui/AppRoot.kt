@@ -106,16 +106,23 @@ fun AppRoot(main: MainViewModel = viewModel(), dash: DashboardViewModel = viewMo
         LaunchedEffect(link, submitted) { if (submitted && link is LinkState.Online) route = Route.Main }
         ConnectScreen(
           existing = existing, hasSavedPassword = existing?.let { main.hasSavedPassword(it.id) } ?: false,
+          savedHeaderNames = existing?.let { main.savedHeaderNames(it.id) } ?: emptyList(),
           link = if (submitted) link else LinkState.Idle,
           onSubmit = { submitted = true; main.saveAndConnect(it) }, onBack = { route = Route.Main }, prefill = r.prefill,
         )
       }
       is Route.Chat -> {
         BackHandler { route = Route.Main; dash.refreshSessions() }
-        val connection = LocalContext.current.container.connection
-        val vm: ChatViewModel = viewModel(key = "chat-${r.storedId}-${r.nonce}", factory = viewModelFactory { initializer { ChatViewModel(connection, r.storedId, r.profile, r.title) } })
+        val c = LocalContext.current.container
+        val vm: ChatViewModel = viewModel(
+          key = "chat-${r.storedId}-${r.nonce}",
+          factory = viewModelFactory { initializer { ChatViewModel(c.connection, r.storedId, r.profile, r.title, c.notifier, c.foreground, c.inputActions) } },
+        )
         val st by vm.state.collectAsStateWithLifecycle()
-        ChatScreen(st, onBack = { route = Route.Main; dash.refreshSessions() }, onSend = vm::send, onStop = vm::stop, onApproval = vm::answerApproval)
+        ChatScreen(
+          st, onBack = { route = Route.Main; dash.refreshSessions() }, onSend = vm::send, onStop = vm::stop, onApproval = vm::answerApproval,
+          onClarify = vm::answerClarify, onSkipClarify = vm::skipClarify, onRetry = vm::retryNow,
+        )
       }
       is Route.Admin -> {
         BackHandler { route = Route.Main }
@@ -184,6 +191,7 @@ private fun MainScaffold(main: MainViewModel, dash: DashboardViewModel, admin: A
           sessions, overview.profiles, onQuery = dash::setQuery, onProfile = dash::setProfileFilter,
           onRefresh = { dash.refreshSessions() }, onOpen = { go(Route.Chat(it.id, sessions.profile, it.title)) },
           onRename = { s, t -> dash.renameSession(s, t, renamed) }, onDelete = { dash.deleteSession(it, deleted) },
+          onLoadMore = dash::loadMoreSessions,
         )
         Tab.CRON -> {
           val started = stringResource(R.string.cron_triggered, "%s")
@@ -206,6 +214,12 @@ fun failureText(f: LinkState.Failed): String = when (f.code) {
   "auth_rate_limited" -> stringResource(R.string.auth_rate_limited)
   "auth_expired" -> stringResource(R.string.auth_expired)
   "auth_unsupported" -> stringResource(R.string.auth_unsupported)
+  "auth_bad_token" -> stringResource(R.string.auth_bad_token)
+  "auth_use_token" -> stringResource(R.string.auth_use_token)
+  "auth_key_lost" -> stringResource(R.string.auth_key_lost)
+  "proxy_auth" -> stringResource(R.string.err_proxy_auth, f.detail.orEmpty())
+  "not_hermes" -> stringResource(R.string.err_not_hermes, f.detail.orEmpty())
+  "old_version" -> stringResource(R.string.err_old_version, f.detail.orEmpty())
   "host_key" -> stringResource(R.string.err_host_key)
   "unreachable" -> stringResource(R.string.err_unreachable)
   else -> f.message

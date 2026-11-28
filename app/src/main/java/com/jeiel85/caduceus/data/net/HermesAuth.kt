@@ -15,7 +15,7 @@ import java.security.SecureRandom
 import android.util.Base64 as AndroidBase64
 
 class AuthException(message: String, val kind: Kind) : Exception(message) {
-  enum class Kind { BAD_CREDENTIALS, RATE_LIMITED, UNSUPPORTED, SERVER, EXPIRED }
+  enum class Kind { BAD_CREDENTIALS, RATE_LIMITED, UNSUPPORTED, SERVER, EXPIRED, BAD_TOKEN, USE_TOKEN, KEY_LOST }
 }
 
 /** How the dashboard wants to be authenticated, read from `/api/auth/providers`. */
@@ -25,6 +25,8 @@ sealed interface AuthMode {
   data class Password(val provider: String, val displayName: String) : AuthMode
   /** Only OAuth-style providers (e.g. Nous) — needs a browser; not supported in the MVP. */
   data class BrowserOnly(val providers: List<String>) : AuthMode
+  /** Only the deployment session-token provider (`HERMES_DASHBOARD_SESSION_TOKEN`): sign in with the token instead. */
+  data object TokenOnly : AuthMode
 }
 
 /**
@@ -42,6 +44,26 @@ sealed interface AuthMode {
 class HermesAuth(private val base: OkHttpClient) {
   private val json = "application/json".toMediaType()
 
+  /**
+   * Reads the public `/api/status` before signing in: returns the Hermes version (null when this
+   * build gates the route), and throws [LinkException] when something other than Hermes answered:
+   * an access proxy asking for its own credentials, or a different web server on that address.
+   */
+  fun probe(origin: HttpUrl): String? {
+    val req = Request.Builder().url(origin.resolve("/api/status")!!).get().build()
+    base.newCall(req).execute().use { resp ->
+      val body = resp.body?.string().orEmpty()
+      if (ProxyHeaders.looksLikeProxy(resp, origin, body)) {
+        if (resp.code in 401..407 || resp.request.url.host != origin.host) {
+          throw LinkException("A proxy in front of Hermes refused the request (HTTP ${resp.code}).", "proxy_auth", resp.code.toString())
+        }
+        throw LinkException("This address does not answer like a Hermes dashboard (HTTP ${resp.code}).", "not_hermes", resp.code.toString())
+      }
+      if (!resp.isSuccessful) return null
+      return runCatching { JSONObject(body).optString("version") }.getOrNull()?.ifEmpty { null }
+    }
+  }
+
   fun authMode(origin: HttpUrl): AuthMode {
     val req = Request.Builder().url(origin.resolve("/api/auth/providers")!!).get().build()
     base.newCall(req).execute().use { resp ->
@@ -53,7 +75,8 @@ class HermesAuth(private val base: OkHttpClient) {
         val p = arr.getJSONObject(i)
         if (p.optBoolean("supports_password")) return AuthMode.Password(p.getString("name"), p.optString("display_name"))
       }
-      return AuthMode.BrowserOnly((0 until arr.length()).map { arr.getJSONObject(it).getString("name") })
+      val names = (0 until arr.length()).map { arr.getJSONObject(it).getString("name") }
+      return if (names.all { it == SESSION_TOKEN_PROVIDER }) AuthMode.TokenOnly else AuthMode.BrowserOnly(names)
     }
   }
 
@@ -117,6 +140,9 @@ class HermesAuth(private val base: OkHttpClient) {
   companion object {
     /** Never listened on: the code is read from the `next` URL the server returns. */
     const val LOOPBACK_REDIRECT = "http://127.0.0.1:53682/callback"
+
+    /** plugins/dashboard_auth/session_token: accepts the deployment token as bearer or `?token=`. */
+    const val SESSION_TOKEN_PROVIDER = "session-token"
 
     fun parseTokens(o: JSONObject) = Tokens(
       accessToken = o.getString("access_token"),
