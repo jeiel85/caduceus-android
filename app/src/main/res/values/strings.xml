@@ -217,7 +217,10 @@
   <string name="paste_hint">caduceus://connect?d=… or the code</string>
   <string name="link_loaded">Connection details filled in. Check the password and tap Connect.</string>
   <string name="link_invalid">That isn’t a Caduceus connection code.</string>
-  <string name="scan_failed">The QR scanner isn’t available. Try again in a moment, scan with your camera app, or paste the code.</string>
+  <string name="scan_failed">The QR scanner isn’t available (%1$s). Try again in a moment, scan with your camera app, or paste the code.</string>
+  <string name="scan_cancel">Cancel</string>
+  <string name="scan_not_read">No QR code was read (%1$s). Scan again or paste the code.</string>
+  <string name="scan_needs_play">QR scanning needs the Google Play Store and Play services (%1$s). Scan with your camera app or paste the code instead.</string>
   <string name="scan_preparing">Downloading the QR scanner (first time only, may take a minute or two)… it opens by itself when done.</string>
   <!-- v0.2: token sign-in, proxy headers, diagnostics -->
   <string name="auth_method">Sign-in</string>

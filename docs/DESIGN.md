@@ -272,7 +272,7 @@ com.jeiel85.caduceus
 ### 5.5 빠른 연결(QR·코드·딥링크)
 - 형식: `caduceus://connect?d=<base64url(JSON)>`. JSON 키는 `v`(=1), `n` 이름, `u` 대시보드 주소, `l` 아이디, `p` 비밀번호(선택), `s` SSH(`h` 호스트, `o` 포트, `l` 사용자, `r`·`q` 서버 기준 대시보드 주소).
 - 생성: `tools/caduceus-link.py`(표준 라이브러리만, QR 인코더 내장. 릴리스에 같은 이름으로 첨부해 `curl -fsSL …/releases/latest/download/caduceus-link.py | python3 -` 한 줄로 실행. 주소는 대시보드 포트로 향하는 `tailscale serve` 규칙 → Tailscale IP 순으로, 아이디는 환경 변수 → Hermes Docker 컨테이너 → `~/.hermes/.env` 순으로 찾음. 비밀번호는 읽어도 `--include-password` 없이는 넣지 않음) 또는 `docs/connect.html`(브라우저 안에서만 QR을 그림, `#d=`로 받은 코드도 표시).
-- 읽기: 앱의 QR 스캔(Google 코드 스캐너, 카메라 권한 불필요, 처음엔 모듈을 내려받음. 첫 다운로드가 실패해도 Play services가 뒤에서 다시 받으므로 `ui/connect/QrScanner.kt`가 최대 3분 동안 모듈을 확인하다가 준비되면 스캐너를 엶), 휴대폰 카메라 앱이 여는 딥링크, 코드 붙여넣기(클립보드 자동 감지).
+- 읽기: 앱의 QR 스캔(Google 코드 스캐너, 카메라 권한 불필요, 처음엔 모듈을 내려받음. 첫 다운로드가 실패해도 Play services가 뒤에서 다시 받으므로 `ui/connect/QrScanner.kt`가 최대 3분 동안 모듈을 확인하다가 준비되면 스캐너를 엶. 기다리는 동안 진행 표시와 취소 버튼을 보여 주고, Play services나 Play 스토어가 없으면 기다리지 않고 바로 알림. 실패 안내에는 `timeout`·`api-17`·`no-play-store` 같은 짧은 원인 코드를 붙여 테스터 제보로 원인을 알 수 있게 함. 스캐너가 열린 뒤의 실패는 "읽지 못함"으로 따로 안내함: Play services 26.45는 뒤로가기를 취소가 아니라 오류(`mlkit-13`)로 돌려줌. 스캔은 `ConnectScanViewModel`에서 돌아 화면 회전에도 이어지고, 연결 화면의 비밀이 아닌 입력값은 `rememberSaveable`로 남김(비밀번호·키·프록시 헤더는 저장 상태에 넣지 않음)), 휴대폰 카메라 앱이 여는 딥링크, 코드 붙여넣기(클립보드 자동 감지).
 - 비밀번호는 기본으로 넣지 않습니다. `--include-password`나 체크박스를 고를 때만 넣고, 화면 공유 경고를 띄웁니다.
 - 읽은 값은 연결 화면을 채우기만 하고, 연결은 사용자가 누릅니다.
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.1 - 2026-11-29
+
+- QR scan: while the scanner downloads, the quick-connect card shows a progress bar and a Cancel button. Without Google Play services or the Play Store, the app says so at once instead of waiting 3 minutes.
+- QR scan messages now carry a short reason code (for example `timeout`, `api-17`, `no-play-store`, `mlkit-13`) to quote in bug reports.
+- Closing the scanner without a code no longer claims the scanner is unavailable: current Play services report Back as an error (`mlkit-13`), which now reads "No QR code was read".
+- Rotating the screen keeps a scan in progress and what you typed on the Connect screen (passwords, keys and proxy headers are not saved across rotation).
+
 ## v0.2.0 - 2026-11-28
 
 - Answer the agent's questions (`clarify`): one to five questions per card, single or multiple choice with the recommended option marked, your own answer, or skip.

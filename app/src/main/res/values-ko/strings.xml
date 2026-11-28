@@ -212,7 +212,10 @@
   <string name="paste_hint">caduceus://connect?d=… 링크나 코드</string>
   <string name="link_loaded">연결 정보를 채웠습니다. 비밀번호를 확인하고 연결을 누르세요.</string>
   <string name="link_invalid">Caduceus 연결 코드가 아닙니다.</string>
-  <string name="scan_failed">QR 스캐너를 열 수 없습니다. 잠시 뒤 다시 누르거나, 휴대폰 카메라로 찍거나 코드를 붙여넣으세요.</string>
+  <string name="scan_failed">QR 스캐너를 열 수 없습니다(%1$s). 잠시 뒤 다시 누르거나, 휴대폰 카메라로 찍거나 코드를 붙여넣으세요.</string>
+  <string name="scan_cancel">취소</string>
+  <string name="scan_not_read">QR 코드를 읽지 못했습니다(%1$s). 다시 스캔하거나 코드를 붙여넣으세요.</string>
+  <string name="scan_needs_play">QR 스캔에는 Google Play 스토어와 Play 서비스가 필요합니다(%1$s). 휴대폰 카메라로 찍거나 코드를 붙여넣으세요.</string>
   <string name="scan_preparing">QR 스캐너를 내려받는 중입니다(처음 한 번, 1~2분 걸릴 수 있습니다). 준비되면 자동으로 열립니다.</string>
   <!-- v0.2: 토큰 로그인, 프록시 헤더, 연결 진단 -->
   <string name="auth_method">로그인 방식</string>
