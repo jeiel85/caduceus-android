@@ -44,6 +44,7 @@ class MainActivity : ComponentActivity() {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
     handleLink(intent)
+    com.jeiel85.caduceus.update.UpdateHooks.onAppStart(this)
     setContent {
       val main: MainViewModel = viewModel()
       val theme by main.theme.collectAsStateWithLifecycle()

@@ -39,8 +39,10 @@ class CaduceusApp : Application() {
     Security.removeProvider("BC")
     Security.insertProviderAt(BouncyCastleProvider(), 1)
     container = AppContainer(this)
-    // A new process holds no gateway socket, so alerts left from the last one can no longer be answered.
-    androidx.core.app.NotificationManagerCompat.from(this).cancelAll()
+    // A new process holds no gateway socket, so approval/question alerts left from the last one can
+    // no longer be answered. Other notifications (app updates) stay.
+    val nm = getSystemService(android.app.NotificationManager::class.java)
+    nm.activeNotifications.filter { it.tag == com.jeiel85.caduceus.ui.notify.InputNotifier.TAG }.forEach { nm.cancel(it.tag, it.id) }
   }
 }
 

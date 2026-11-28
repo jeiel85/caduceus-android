@@ -85,7 +85,7 @@ class InputNotifier(private val context: Context) : InputAlerts {
 
   companion object {
     const val CHANNEL = "agent_input"
-    private const val TAG = "input"
+    const val TAG = "input"
     const val EXTRA_REQUEST = "request_id"
     const val EXTRA_CHOICE = "choice"
   }
@@ -96,7 +96,7 @@ class InputActionReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     val id = intent.getStringExtra(InputNotifier.EXTRA_REQUEST) ?: return
     val choice = intent.getStringExtra(InputNotifier.EXTRA_CHOICE) ?: return
-    NotificationManagerCompat.from(context).cancel("input", id.hashCode())
+    NotificationManagerCompat.from(context).cancel(InputNotifier.TAG, id.hashCode())
     val actions = context.container.inputActions
     // No chat is listening (the app was closed since the alert): the answer would go nowhere, so say so.
     if (actions.subscriptionCount.value == 0 || !actions.tryEmit(InputAction(id, choice))) {

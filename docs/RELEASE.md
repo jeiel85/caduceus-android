@@ -13,13 +13,14 @@
 | GitHub APK 키 | `.keystore/caduceus-github-release.p12`, `.keystore/github-release-signing.properties` | `CADUCEUS_GITHUB_` |
 
 - 백업: `G:\내 드라이브\모바일 앱 개발\Caduceus\릴리즈 키스토어\` (키스토어와 properties 함께).
-- 인증서 SHA-256 지문은 `.github/workflows/android.yml`의 `Verify release signing certificates` 단계에 적혀 있어, 시크릿이 바뀌면 릴리스가 멈춥니다.
+- 인증서 SHA-256 지문은 `.github/workflows/android.yml`의 `Verify release signing certificates` 단계에 적혀 있어, 시크릿이 바뀌면 릴리스가 멈춥니다. GitHub APK 지문은 `app/build.gradle.kts`의 `UPDATE_SIGNER_SHA256`에도 있습니다(업데이터가 설치본 서명과 비교). 키를 바꾸면 둘을 함께 고칩니다. 에뮬레이터에서 디버그 키로 업데이트를 시험할 때는 `-Pcaduceus.updateSignerSha256=<디버그 키 SHA-256>`으로 빌드합니다.
 - CI 시크릿: `CADUCEUS_PLAY_KEYSTORE_BASE64`, `CADUCEUS_PLAY_STORE_PASSWORD`, `CADUCEUS_PLAY_KEY_ALIAS`, `CADUCEUS_PLAY_KEY_PASSWORD`, 그리고 `CADUCEUS_GITHUB_*` 같은 네 개.
 
 ## GitHub 릴리스
 1. 버전·CHANGELOG·출시 노트를 커밋하고 main에 올립니다.
 2. `git tag vX.Y.Z && git push origin vX.Y.Z`
-3. 워크플로가 테스트 → 서명 빌드 → 지문 확인 → 릴리스(APK, R8 매핑)를 만들고, Play용 AAB를 아티팩트로 올립니다.
+3. 워크플로가 테스트 → 서명 빌드 → 지문 확인 → 릴리스(APK, R8 매핑, `caduceus-link.py`, `update.json`)를 만들고, Play용 AAB를 아티팩트로 올립니다.
+   - `update.json`은 GitHub 빌드의 앱 내 업데이터가 읽습니다(`tools/update_manifest.py`, D-012). 이미 설치된 앱이 읽는 공개 계약이라 형식을 바꾸지 않습니다. 앱이 APK 주소를 `v<versionName>` 태그로 만들므로 태그와 `versionName`이 같아야 합니다(워크플로가 확인).
 
 ## Play (비공개 테스트 alpha)
 전역 스킬 `play-publish`로 올립니다. Chrome으로 Play Console을 조작하지 않습니다.

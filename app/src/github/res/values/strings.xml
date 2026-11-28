@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GitHub build only: the in-app updater (update/). -->
+<resources>
+  <string name="upd_checking">Checking GitHub for a new version…</string>
+  <string name="upd_check_failed">Couldn’t check GitHub for updates. Check your internet connection.</string>
+  <string name="upd_downloading">Downloading %1$s… %2$d%%</string>
+  <string name="upd_ready">Version %1$s is downloaded and verified. Tap Install.</string>
+  <string name="upd_installing">Installing %1$s…</string>
+  <string name="upd_action_update">Update</string>
+  <string name="upd_action_install">Install</string>
+  <string name="upd_action_retry">Try again</string>
+  <string name="upd_dismiss">Not now</string>
+  <string name="upd_signer_mismatch">This copy of Caduceus is signed with a different key than the GitHub releases, so it can’t be updated in place. Uninstall it and install the APK from GitHub Releases (app data is removed).</string>
+  <string name="upd_verify_failed">The downloaded file doesn’t match the one on GitHub, so it wasn’t installed. Try again.</string>
+  <string name="upd_download_failed">Couldn’t download the new version. Check your internet connection and try again.</string>
+  <string name="upd_not_apk">The downloaded file isn’t a valid APK, so it wasn’t installed.</string>
+  <string name="upd_wrong_app">The downloaded file isn’t Caduceus, so it wasn’t installed.</string>
+  <string name="upd_wrong_version">The downloaded file’s version doesn’t match the release, so it wasn’t installed.</string>
+  <string name="upd_install_start_failed">Couldn’t start the installation. Try again.</string>
+  <string name="upd_install_failed">The update couldn’t be installed.</string>
+  <string name="upd_fail_blocked">Another app or a device policy blocked the update.</string>
+  <string name="upd_fail_storage">Not enough storage to install the update.</string>
+  <string name="upd_fail_incompatible">The update isn’t compatible with this device.</string>
+  <string name="upd_background">Check for new versions in the background</string>
+  <string name="upd_auto_install">Install automatically while the app isn’t in use</string>
+  <string name="upd_caption_manual">Checks only when you open the app or tap Check for updates.</string>
+  <string name="upd_caption_notify">Checks GitHub every 12 hours and tells you once when a new version is out.</string>
+  <string name="upd_caption_auto">Checks GitHub every 12 hours and installs a new version while you’re not using the app, then tells you. The first time, Android may ask you to confirm.</string>
+  <string name="upd_caption_no_notif">Notifications are off, so you’ll only see the banner in the app.</string>
+  <string name="upd_channel">App updates</string>
+  <string name="upd_channel_desc">When a new Caduceus version is out on GitHub, or was installed</string>
+  <string name="upd_notif_available">Caduceus %1$s is available</string>
+  <string name="upd_notif_available_text">Tap to open Caduceus and install it.</string>
+  <string name="upd_notif_updated">Caduceus updated to %1$s</string>
+  <string name="upd_notif_updated_text">Tap to open.</string>
+</resources>

@@ -50,8 +50,8 @@ android {
     applicationId = "com.jeiel85.caduceus"
     minSdk = 26
     targetSdk = 36
-    versionCode = 4
-    versionName = "0.2.0"
+    versionCode = 5
+    versionName = "0.2.1"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
@@ -85,8 +85,16 @@ android {
     create("github") {
       dimension = "channel"
       buildConfigField("String", "CHANNEL", "\"github\"")
-      // Where the update check looks (src/github/.../UpdateCheck.kt).
+      // Where the in-app updater looks (src/github/.../update/GithubUpdates.kt, docs/DECISIONS.md D-012).
       buildConfigField("String", "UPDATE_REPO", "\"jeiel85/caduceus-android\"")
+      // SHA-256 of the GitHub release certificate: an install signed with any other key is not
+      // offered an in-place update (Android would refuse it). Same value as GITHUB_APK_SHA256 in
+      // .github/workflows/android.yml. -Pcaduceus.updateSignerSha256=<hex> points it at another key
+      // (e.g. the debug key, to try the updater on an emulator).
+      val updateSigner = (findProperty("caduceus.updateSignerSha256") as String?)
+        ?: "6531be7344170474da76db78fb20e53be0e85327f158362adbe23beb475304f7"
+      require(Regex("[0-9a-f]{64}").matches(updateSigner)) { "caduceus.updateSignerSha256 must be 64 lower-case hex digits" }
+      buildConfigField("String", "UPDATE_SIGNER_SHA256", "\"$updateSigner\"")
       if (githubSigning.isComplete) signingConfig = signingConfigs.getByName("github")
     }
   }
@@ -130,6 +138,8 @@ dependencies {
   implementation(libs.androidx.compose.material.icons.extended)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.okhttp)
+  // GitHub build only: the 12-hour background update check (docs/DECISIONS.md D-012).
+  "githubImplementation"(libs.androidx.work.runtime.ktx)
   // QR scan without a camera permission: Google Play services shows its own scanner UI.
   implementation(libs.play.services.code.scanner)
   // SSH tunnel to a dashboard that only listens on the server's loopback (docs/DESIGN.md §5.3).
