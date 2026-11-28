@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GitHub 빌드 전용: 앱 내 업데이트(update/). -->
+<resources>
+  <string name="upd_checking">GitHub에서 새 버전을 확인하는 중…</string>
+  <string name="upd_check_failed">GitHub에서 업데이트를 확인하지 못했습니다. 인터넷 연결을 확인하세요.</string>
+  <string name="upd_downloading">%1$s 버전을 받는 중… %2$d%%</string>
+  <string name="upd_ready">%1$s 버전을 받아 확인했습니다. 설치를 누르세요.</string>
+  <string name="upd_installing">%1$s 버전을 설치하는 중…</string>
+  <string name="upd_action_update">업데이트</string>
+  <string name="upd_action_install">설치</string>
+  <string name="upd_action_retry">다시 시도</string>
+  <string name="upd_dismiss">나중에</string>
+  <string name="upd_signer_mismatch">이 Caduceus는 GitHub 릴리스와 다른 키로 서명되어 있어 그 위에 업데이트할 수 없습니다. 앱을 지우고 GitHub 릴리스에서 APK를 받아 설치하세요(앱 데이터는 지워집니다).</string>
+  <string name="upd_verify_failed">받은 파일이 GitHub에 올라간 파일과 달라 설치하지 않았습니다. 다시 시도하세요.</string>
+  <string name="upd_download_failed">새 버전을 받지 못했습니다. 인터넷 연결을 확인하고 다시 시도하세요.</string>
+  <string name="upd_not_apk">받은 파일이 올바른 APK가 아니라 설치하지 않았습니다.</string>
+  <string name="upd_wrong_app">받은 파일이 Caduceus가 아니라 설치하지 않았습니다.</string>
+  <string name="upd_wrong_version">받은 파일의 버전이 릴리스와 달라 설치하지 않았습니다.</string>
+  <string name="upd_install_start_failed">설치를 시작하지 못했습니다. 다시 시도하세요.</string>
+  <string name="upd_install_failed">업데이트를 설치하지 못했습니다.</string>
+  <string name="upd_fail_blocked">다른 앱이나 기기 정책이 업데이트를 막았습니다.</string>
+  <string name="upd_fail_storage">저장 공간이 부족해 업데이트를 설치하지 못했습니다.</string>
+  <string name="upd_fail_incompatible">이 기기와 호환되지 않는 업데이트입니다.</string>
+  <string name="upd_background">앱을 열지 않아도 새 버전 확인</string>
+  <string name="upd_auto_install">앱을 쓰지 않을 때 자동으로 설치</string>
+  <string name="upd_caption_manual">앱을 열 때와 ‘업데이트 확인’을 누를 때만 확인합니다.</string>
+  <string name="upd_caption_notify">12시간마다 GitHub를 확인하고 새 버전이 나오면 한 번 알립니다.</string>
+  <string name="upd_caption_auto">12시간마다 GitHub를 확인하고, 앱을 쓰지 않는 동안 새 버전을 설치한 뒤 알립니다. 처음 한 번은 Android가 설치 확인을 요청할 수 있습니다.</string>
+  <string name="upd_caption_no_notif">알림이 꺼져 있어 앱 안의 배너로만 알립니다.</string>
+  <string name="upd_channel">앱 업데이트</string>
+  <string name="upd_channel_desc">GitHub에 Caduceus 새 버전이 나왔거나 설치했을 때 알립니다</string>
+  <string name="upd_notif_available">Caduceus %1$s 버전이 나왔습니다</string>
+  <string name="upd_notif_available_text">눌러서 Caduceus를 열고 설치하세요.</string>
+  <string name="upd_notif_updated">Caduceus를 %1$s 버전으로 업데이트했습니다</string>
+  <string name="upd_notif_updated_text">눌러서 여세요.</string>
+</resources>

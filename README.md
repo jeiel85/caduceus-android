@@ -35,6 +35,7 @@ Chat with your agents, approve risky commands, and keep an eye on automations â€
 - **Private by design.** Passwords, tokens and SSH keys are encrypted with the Android Keystore and excluded from backups. No analytics, no ads, no tracking.
 - Haptics, swipe to delete, tap-to-expand tool calls, animated charts and quick-start prompts.
 - Multiple servers, dark/light themes, English and Korean (switchable in the app).
+- **Updates itself** (GitHub build): checks GitHub Releases, verifies the APK and installs it, automatically while you are not using the app on Android 12+. The Play build is updated by Google Play.
 
 ## Requirements
 

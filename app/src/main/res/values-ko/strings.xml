@@ -95,11 +95,9 @@
   <string name="settings_update">업데이트 확인</string>
   <string name="update_available">새 버전(%1$s)이 나왔습니다</string>
   <string name="update_latest">최신 버전입니다</string>
-  <string name="update_failed">업데이트를 확인하지 못했습니다</string>
   <string name="delete_server_confirm">%1$s 서버와 저장된 로그인 정보를 이 폰에서 지울까요?</string>
   <string name="settings_language">언어</string>
   <string name="lang_system">시스템 설정</string>
-  <string name="update_open">GitHub 릴리스 열기</string>
   <string name="time_now">방금</string>
   <string name="time_min">%1$d분 전</string>
   <string name="time_hour">%1$d시간 전</string>

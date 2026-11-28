@@ -22,6 +22,7 @@
 ## D-004 배포 채널별 빌드·키 분리 (2026-11-28)
 - **결정:** product flavor `play`/`github`. 키는 채널마다 따로(Play 업로드 키, GitHub APK 키). GitHub 빌드만 업데이트 확인 코드를 갖고, 그것도 릴리스 페이지를 여는 것까지만 합니다(`REQUEST_INSTALL_PACKAGES` 없음). Play 빌드에는 업데이트 코드가 없습니다.
 - **이유:** 전역 배포 규칙. 앱 내 APK 설치는 권한 범위가 넓고 Play 정책상 GitHub 빌드에도 꼭 필요하지 않아 MVP에서는 넣지 않았습니다.
+- **변경(v0.2.1):** GitHub 빌드에 앱 내 자동 업데이트를 넣었습니다(D-012). Play 빌드에는 여전히 업데이트 코드·권한이 없습니다.
 
 ## D-005 비밀값 저장: Android Keystore AES-GCM (2026-11-28)
 - **대안:** EncryptedSharedPreferences(지원 중단), 비밀번호 저장 안 함.
@@ -56,3 +57,9 @@
 - **결정:** Hermes의 배포 세션 토큰(`session-token` 공급자) 로그인과, 연결마다 저장하는 추가 헤더(Cloudflare Access `CF-Access-Client-Id/Secret` 등)를 지원합니다.
 - **이유:** 프록시 Basic은 `Authorization` 헤더를 쓰는데, 같은 헤더로 Hermes Bearer 토큰을 보내야 해서 둘을 함께 쓸 수 없습니다. Hermes Desktop도 같은 이유로 추가 헤더에서 `Authorization`을 빼고 토큰·추가 헤더 방식만 둡니다(apps/desktop README, v0.23.4).
 - **되돌리기 어려운 부분:** 저장 형식에 `auth`(PASSWORD/TOKEN) 필드와 비밀값 `SESSION_TOKEN`·`EXTRA_HEADERS`(JSON)를 더했습니다. 필드가 없으면 PASSWORD로 읽습니다.
+
+## D-012 GitHub 빌드 앱 내 자동 업데이트 (2026-11-29)
+- **대안:** 지금처럼 릴리스 페이지만 열기(D-004), GitHub API `releases/latest`의 APK를 바로 설치.
+- **결정:** 다른 사이드로드 앱(BebeCup·Homebase·Markleaf)과 같은 방식. 릴리스마다 워크플로가 `update.json`(`versionCode`, `versionName`, `apk`, `sha256`, `size`)을 첨부하고, 앱은 `releases/latest/download/update.json`을 읽습니다. APK 주소는 앱이 저장소·`v<versionName>`·파일 이름으로 직접 만듭니다. 받은 APK는 크기·SHA-256·패키지·versionCode를 확인하고, 설치본이 GitHub 키(`UPDATE_SIGNER_SHA256`)로 서명돼 있을 때만 PackageInstaller 세션으로 설치합니다. 앱이 앞에 올 때(6시간에 한 번)와 12시간마다 WorkManager로 확인하고, Android 12 이상에서는 앱을 쓰지 않는 동안 확인 없이 설치합니다(설정에서 끌 수 있음). 그 밖에는 배너·알림으로 알립니다.
+- **권한:** GitHub 빌드에만 `REQUEST_INSTALL_PACKAGES`, `UPDATE_PACKAGES_WITHOUT_USER_ACTION`, `ENFORCE_UPDATE_OWNERSHIP`. Play 빌드는 그대로 Play가 업데이트합니다(전역 채널 규칙).
+- **되돌리기 어려운 부분:** `update.json` 형식은 이미 설치된 앱이 읽는 공개 계약이라 바꾸지 않습니다. GitHub 키를 바꾸면 워크플로의 `GITHUB_APK_SHA256`과 `app/build.gradle.kts`의 `UPDATE_SIGNER_SHA256`을 함께 고칩니다. 업데이터가 없는 v0.2.0 이하는 한 번은 직접 설치해야 합니다.

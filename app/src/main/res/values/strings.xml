@@ -97,13 +97,11 @@
   <string name="settings_update">Check for updates</string>
   <string name="update_available">Version %1$s is available</string>
   <string name="update_latest">You have the latest version</string>
-  <string name="update_failed">Could not check for updates</string>
   <string name="delete_server_confirm">Remove %1$s and its saved credentials from this phone?</string>
   <string name="settings_language">Language</string>
   <string name="lang_system">System</string>
   <string name="lang_ko" translatable="false">한국어</string>
   <string name="lang_en" translatable="false">English</string>
-  <string name="update_open">Open GitHub Releases</string>
   <string name="time_now">now</string>
   <string name="time_min">%1$dm</string>
   <string name="time_hour">%1$dh</string>

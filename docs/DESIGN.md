@@ -156,7 +156,7 @@
 |---|---|
 | 다크/라이트/시스템 테마, 브랜드 색 | P0 |
 | 한국어·영어 | P0 |
-| GitHub 빌드 업데이트 확인(릴리스 페이지 링크) | P0 |
+| GitHub 빌드 앱 내 자동 업데이트(`update.json`, SHA-256·서명 확인, 12시간마다 확인, 안 쓸 때 자동 설치) | v0.2.1 (D-012) |
 | 앱 잠금(생체 인증), 화면 캡처 차단 옵션 | P1 |
 | 홈 화면 위젯(크론 실패·승인 대기) | P2 |
 | 태블릿 2단 레이아웃 | P2 |
@@ -201,7 +201,7 @@ com.jeiel85.caduceus
 │   ├── settings/SettingsScreen   서버 관리, 테마, 정보
 │   ├── components/               브랜드 마크, 상태 점·알약, 카드
 │   └── theme/                    색·글꼴·모양
-└── update/UpdateSection          채널별 구현(play: 빈 함수, github: 릴리스 확인)
+└── update/                       채널별 구현. play: 빈 함수. github: UpdateModel(update.json·상태·정책), GithubUpdates(확인·다운로드·검증·설치), UpdateWorker(12시간 확인·알림·설치 결과), UpdateSection(설정·배너)
 ```
 
 - **흐름:** 화면 → ViewModel → `Connection`/`HermesApi`/`HermesSocket` → 서버. 반대 방향은 StateFlow 구독뿐입니다.
@@ -305,7 +305,7 @@ com.jeiel85.caduceus
 - **저장:** 서버 목록(비밀 아님)은 앱 전용 SharedPreferences에, 비밀번호·토큰·SSH 키는 Android Keystore의 AES-256-GCM 키로 암호화해 둡니다. 키는 기기 밖으로 나가지 않습니다.
 - **백업 제외:** 클라우드 백업과 기기 이전 모두에서 앱 데이터를 뺍니다(`data_extraction_rules.xml`, `allowBackup=false`).
 - **전송:** https와 사설망(Tailscale 100.64.0.0/10, *.ts.net, RFC1918, 루프백) http만 경고 없이 씁니다. 공용망 http는 연결 화면에서 경고합니다. 평문 허용은 SSH 터널(127.0.0.1)과 사설망 때문이며, 이 이유를 `network_security_config.xml`에 적어 두었습니다.
-- **수집하지 않음:** 분석·광고·충돌 보고 SDK가 없습니다. 앱은 사용자가 입력한 서버와 (GitHub 빌드에서 업데이트 확인을 누를 때만) GitHub API에만 접속합니다.
+- **수집하지 않음:** 분석·광고·충돌 보고 SDK가 없습니다. 앱은 사용자가 입력한 서버와, GitHub 빌드에서는 업데이트 확인용 GitHub 릴리스(`update.json`, 새 APK)에만 접속합니다.
 - **승인 표시:** 서버가 가린(redacted) 명령을 그대로 보여 주고, 앱이 따로 해석하지 않습니다.
 - **세션 토큰·프록시 헤더:** 비밀번호와 같이 Keystore로 암호화해 둡니다. 연결 화면은 저장된 헤더의 이름만 보여 줍니다.
 - **알림:** 승인·질문 알림은 기기 안에서만 만듭니다(외부 푸시 서버 없음). Android 13 이상에서는 첫 메시지를 보낼 때 한 번 알림 권한을 묻습니다.
@@ -315,7 +315,7 @@ com.jeiel85.caduceus
 ## 8. 배포 채널
 | 채널 | 빌드 | 서명 키 | 업데이트 |
 |---|---|---|---|
-| GitHub Releases | `githubRelease` APK | GitHub 전용 키 | 설정 > 업데이트 확인 → 릴리스 페이지(설치 권한 없음) |
+| GitHub Releases | `githubRelease` APK | GitHub 전용 키 | 앱 내 업데이터(D-012): 배너·설정에서 받아 설치, 12시간마다 확인, Android 12+는 앱을 안 쓸 때 자동 설치 |
 | Google Play (비공개 테스트 alpha) | `playRelease` AAB | Play 업로드 키(Play 앱 서명) | Play 스토어 |
 
 - 두 채널은 서명이 달라 서로 덮어 설치할 수 없습니다. 채널을 바꾸려면 지우고 다시 설치합니다.
