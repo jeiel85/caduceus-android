@@ -12,10 +12,12 @@ class RecentAlerts(private val prefs: SharedPreferences, private val now: () -> 
     val t = now()
     val last = prefs.getLong(KEY + jobId, 0L)
     if (last != 0L && t - last in 0 until WINDOW_MS) return false
-    val edit = prefs.edit().putLong(KEY + jobId, t)
-    // Old marks are dropped as new ones are written, so the file stays small.
-    prefs.all.forEach { (k, v) -> if (k.startsWith(KEY) && v is Long && t - v >= WINDOW_MS) edit.remove(k) }
-    edit.apply()
+    val key = KEY + jobId
+    val edit = prefs.edit()
+    // Old marks are dropped as new ones are written, so the file stays small. The key being marked now
+    // is left out: in one Editor a later remove() of the same key would win over its putLong().
+    prefs.all.forEach { (k, v) -> if (k != key && k.startsWith(KEY) && v is Long && t - v >= WINDOW_MS) edit.remove(k) }
+    edit.putLong(key, t).apply()
     return true
   }
 

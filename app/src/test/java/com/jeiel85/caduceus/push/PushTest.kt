@@ -59,6 +59,7 @@ class PushTest {
     assertTrue("other jobs are separate", r.claim("other"))
     now += RecentAlerts.WINDOW_MS
     assertTrue("a later run alerts again", r.claim("job"))
+    assertFalse("and that later run is marked too (not dropped by the cleanup of its old mark)", r.claim("job"))
   }
 
   private fun broadcast(action: String, token: String?, extras: Intent.() -> Unit = {}) =
