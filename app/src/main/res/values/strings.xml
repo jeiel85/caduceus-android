@@ -252,6 +252,7 @@
   <string name="notif_channel_desc">When the agent waits for you while Caduceus is in the background</string>
   <string name="notif_approval_title">Hermes needs your approval</string>
   <string name="notif_clarify_title">Hermes is asking you</string>
+  <string name="notif_stale">That request is no longer open in Caduceus. Open the chat again to see what is waiting.</string>
   <string name="chats_pinned">Pinned</string>
   <string name="chats_loading_more">Loading more…</string>
 </resources>

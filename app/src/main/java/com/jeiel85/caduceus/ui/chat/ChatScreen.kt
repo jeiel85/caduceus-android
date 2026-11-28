@@ -192,7 +192,8 @@ fun ChatScreen(
         }
       }
       Composer(
-        draft = draft, onDraft = { draft = it }, busy = state.busy, enabled = !state.connecting,
+        // No sending into a dead socket: while reconnecting or after a refused upgrade, Retry comes first.
+        draft = draft, onDraft = { draft = it }, busy = state.busy, enabled = !state.connecting && !state.reconnecting && state.errorCode == null,
         onSend = { haptics.confirm(); askNotifications(); onSend(draft); draft = "" }, onStop = { haptics.confirm(); onStop() },
       )
     }

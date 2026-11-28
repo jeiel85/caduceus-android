@@ -96,7 +96,11 @@ class InputActionReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     val id = intent.getStringExtra(InputNotifier.EXTRA_REQUEST) ?: return
     val choice = intent.getStringExtra(InputNotifier.EXTRA_CHOICE) ?: return
-    context.container.inputActions.tryEmit(InputAction(id, choice))
     NotificationManagerCompat.from(context).cancel("input", id.hashCode())
+    val actions = context.container.inputActions
+    // No chat is listening (the app was closed since the alert): the answer would go nowhere, so say so.
+    if (actions.subscriptionCount.value == 0 || !actions.tryEmit(InputAction(id, choice))) {
+      android.widget.Toast.makeText(context, R.string.notif_stale, android.widget.Toast.LENGTH_LONG).show()
+    }
   }
 }

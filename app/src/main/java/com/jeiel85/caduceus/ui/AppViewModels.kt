@@ -97,6 +97,8 @@ data class SessionsState(
   val items: List<SessionSummary> = emptyList(),
   /** Server-side count for the current filter; null for search results (one unpaged list). */
   val total: Int? = null,
+  /** Server offset of the next page (rows returned so far, duplicates included). */
+  val nextOffset: Int = 0,
   val loadingMore: Boolean = false,
   val profile: String? = null,
   val query: String = "",
@@ -114,6 +116,8 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
   private val _toast = MutableStateFlow<String?>(null)
   val toast: StateFlow<String?> = _toast.asStateFlow()
   private var searchJob: Job? = null
+  /** Bumped by every full reload, so a "load more" that started before it is dropped. */
+  private var generation = 0
 
   init {
     viewModelScope.launch {
@@ -139,9 +143,13 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
 
   fun refreshSessions() = viewModelScope.launch {
     val s = _sessions.value
+    val gen = ++generation
     _sessions.update { it.copy(loading = true, error = null) }
     runCatching { withApi { it.sessions(s.profile, PAGE, s.query.ifBlank { null }) } }
-      .onSuccess { page -> _sessions.update { it.copy(items = page.items, total = page.total, loading = false) } }
+      .onSuccess { page ->
+        if (gen != generation) return@onSuccess
+        _sessions.update { it.copy(items = page.items, total = page.total, nextOffset = page.items.size, loading = false) }
+      }
       .onFailure { e -> _sessions.update { it.copy(loading = false, error = e.message) } }
   }
 
@@ -149,17 +157,23 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
   fun loadMoreSessions() {
     val s = _sessions.value
     val total = s.total ?: return
-    if (s.loading || s.loadingMore || s.items.size >= total) return
+    if (s.loading || s.loadingMore || s.nextOffset >= total) return
+    val gen = generation
     _sessions.update { it.copy(loadingMore = true) }
     viewModelScope.launch {
-      runCatching { withApi { it.sessions(s.profile, PAGE, null, offset = s.items.size) } }
+      runCatching { withApi { it.sessions(s.profile, PAGE, null, offset = s.nextOffset) } }
         .onSuccess { page ->
           _sessions.update { st ->
-            // A filter changed meanwhile: drop this page.
-            if (st.profile != s.profile || st.query != s.query) return@update st.copy(loadingMore = false)
+            // A reload or filter change happened meanwhile: this page belongs to the old list.
+            if (gen != generation) return@update st.copy(loadingMore = false)
             val seen = st.items.mapTo(HashSet()) { it.id }
+            // Rows that shifted down show up twice; skip them but still advance the offset.
             // An empty page means the list shrank under us; stop asking.
-            st.copy(items = st.items + page.items.filter { it.id !in seen }, total = if (page.items.isEmpty()) st.items.size else page.total, loadingMore = false)
+            st.copy(
+              items = st.items + page.items.filter { it.id !in seen },
+              nextOffset = st.nextOffset + page.items.size,
+              total = if (page.items.isEmpty()) st.nextOffset else page.total, loadingMore = false,
+            )
           }
         }
         .onFailure { e -> _sessions.update { it.copy(loadingMore = false, error = e.message) } }
@@ -190,7 +204,10 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
 
   fun deleteSession(s: SessionSummary, done: String) = viewModelScope.launch {
     runCatching { withApi { it.deleteSession(s.id) } }
-      .onSuccess { _toast.value = done; _sessions.update { st -> st.copy(items = st.items.filterNot { it.id == s.id }, total = st.total?.minus(1)) } }
+      .onSuccess {
+        _toast.value = done
+        _sessions.update { st -> st.copy(items = st.items.filterNot { it.id == s.id }, total = st.total?.minus(1), nextOffset = (st.nextOffset - 1).coerceAtLeast(0)) }
+      }
       .onFailure { e -> _toast.value = e.message }
   }
 

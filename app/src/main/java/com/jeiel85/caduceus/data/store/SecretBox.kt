@@ -13,6 +13,8 @@ import javax.crypto.spec.GCMParameterSpec
 interface SecretBox {
   fun seal(plain: String): String
   fun open(sealed: String): String?
+  /** True when [sealed] can never be opened again (the key is gone), as opposed to a passing error. */
+  fun isLost(sealed: String): Boolean = open(sealed) == null
 }
 
 /**
@@ -44,12 +46,30 @@ class KeystoreSecretBox(private val alias: String = "caduceus.secrets.v1") : Sec
     return Base64.encodeToString(iv + ct, Base64.NO_WRAP)
   }
 
-  override fun open(sealed: String): String? = runCatching {
+  override fun open(sealed: String): String? = runCatching { decrypt(sealed) }.getOrNull()
+
+  /**
+   * Only a failed tag check (the key was replaced, so [key] made a new one) or a key the system
+   * invalidated counts as lost; a transient Keystore error must not make the caller delete secrets.
+   */
+  override fun isLost(sealed: String): Boolean = try {
+    decrypt(sealed); false
+  } catch (e: javax.crypto.AEADBadTagException) {
+    true
+  } catch (e: android.security.keystore.KeyPermanentlyInvalidatedException) {
+    true
+  } catch (e: java.security.UnrecoverableKeyException) {
+    true
+  } catch (e: Exception) {
+    false
+  }
+
+  private fun decrypt(sealed: String): String {
     val raw = Base64.decode(sealed, Base64.NO_WRAP)
     val iv = raw.copyOfRange(0, 12)
     val ct = raw.copyOfRange(12, raw.size)
     val cipher = Cipher.getInstance("AES/GCM/NoPadding")
     cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))
-    String(cipher.doFinal(ct), Charsets.UTF_8)
-  }.getOrNull()
+    return String(cipher.doFinal(ct), Charsets.UTF_8)
+  }
 }

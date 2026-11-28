@@ -66,11 +66,14 @@ class Connection(private val baseHttp: OkHttpClient, private val store: ServerSt
         val lost = store.unreadableSecrets(server.id)
         if (lost.isNotEmpty()) {
           store.clearSecrets(server.id, lost)
-          if (password == null) throw AuthException("Saved sign-in can no longer be decrypted on this device.", AuthException.Kind.KEY_LOST)
+          // A password or token typed just now replaces the lost sign-in; lost SSH secrets or proxy headers do not.
+          val replaced = if (password != null) setOf(Secret.DASHBOARD_PASSWORD, Secret.SESSION_TOKEN, Secret.TOKENS) else emptySet()
+          if ((lost - replaced).isNotEmpty()) throw AuthException("Saved sign-in can no longer be decrypted on this device.", AuthException.Kind.KEY_LOST)
         }
         val origin = openOrigin(server)
         this@Connection.origin = origin
-        http = baseHttp.newBuilder().addInterceptor(ProxyHeaders.interceptor(origin, store.extraHeaders(server.id))).build()
+        // A network interceptor runs for every hop, so a redirect to another host or port never gets the headers.
+        http = baseHttp.newBuilder().addNetworkInterceptor(ProxyHeaders.interceptor(origin, store.extraHeaders(server.id))).build()
         auth = HermesAuth(http)
         _state.value = LinkState.Connecting("auth")
         auth.probe(origin)?.let { v ->
@@ -118,7 +121,10 @@ class Connection(private val baseHttp: OkHttpClient, private val store: ServerSt
     val origin = origin!!
     withContext(Dispatchers.IO) {
       socket?.close()
-      val credential = sessionToken?.let { "token" to it } ?: runCatching { api.wsTicket() }.getOrNull()?.let { "ticket" to it }
+      // A dashboard without auth has no ticket route (4xx): connect without one. A network or 5xx
+      // failure is thrown so the chat retries, instead of an upgrade without a ticket being refused.
+      val credential = sessionToken?.let { "token" to it }
+        ?: try { "ticket" to api.wsTicket() } catch (e: ApiException) { if (e.code in 400..499) null else throw e }
       HermesSocket(http).also { it.connect(origin, credential); socket = it }
     }
   }

@@ -5,10 +5,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -20,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -187,31 +185,65 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier, color: Color = Mat
   }
 }
 
-/** Wide tables scroll sideways inside the bubble; each column is as wide as its widest cell. */
+/** Where the last layout put the rows and columns, read by the divider drawing in the same frame. */
+private class TableGeometry {
+  var colEdges = IntArray(0)
+  var rowEdges = IntArray(0)
+}
+
+/**
+ * Wide tables scroll sideways inside the bubble. Every cell of a column gets that column's width
+ * (its widest cell, 48–260 dp), and every cell of a row that row's height, so the grid lines up.
+ */
 @Composable
 private fun MdTable(t: MdBlock.Table, codeBg: Color, link: Color, color: Color) {
   val cell = MaterialTheme.typography.bodyMedium.copy(color = color)
   val line = MaterialTheme.colorScheme.outlineVariant
+  val headerBg = MaterialTheme.colorScheme.surfaceContainerHigh
+  val rows = remember(t) { listOf(t.header) + t.rows }
+  val cols = t.header.size
+  val geo = remember(t) { TableGeometry() }
   androidx.compose.foundation.layout.Box(
     Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest)
       .horizontalScroll(rememberScrollState()),
   ) {
-    Column(Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max)) {
-      (listOf(t.header) + t.rows).forEachIndexed { r, row ->
-        Row(
-          Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)
-            .background(if (r == 0) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent),
-        ) {
-          row.forEachIndexed { c, text ->
-            if (c > 0) androidx.compose.foundation.layout.Box(Modifier.width(1.dp).fillMaxHeight().background(line))
+    androidx.compose.ui.layout.Layout(
+      content = {
+        rows.forEachIndexed { r, row ->
+          row.forEach { text ->
             Text(
               MarkdownParser.inline(text, codeBg, link),
               style = if (r == 0) cell.copy(fontWeight = FontWeight.SemiBold) else cell,
-              modifier = Modifier.widthIn(min = 48.dp, max = 260.dp).padding(horizontal = 10.dp, vertical = 6.dp),
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
             )
           }
         }
-        if (r < t.rows.size) androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(1.dp).background(line))
+      },
+      modifier = Modifier.drawBehind {
+        if (geo.rowEdges.size < 2) return@drawBehind
+        drawRect(headerBg, size = androidx.compose.ui.geometry.Size(size.width, geo.rowEdges[1].toFloat()))
+        val stroke = 1.dp.toPx()
+        for (i in 1 until geo.rowEdges.size - 1) {
+          val y = geo.rowEdges[i].toFloat()
+          drawLine(line, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(size.width, y), stroke)
+        }
+        for (i in 1 until geo.colEdges.size - 1) {
+          val x = geo.colEdges[i].toFloat()
+          drawLine(line, androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x, size.height), stroke)
+        }
+      },
+    ) { measurables, _ ->
+      val minW = 48.dp.roundToPx()
+      val maxW = 260.dp.roundToPx()
+      val widths = IntArray(cols) { c ->
+        rows.indices.maxOf { r -> measurables[r * cols + c].maxIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity).coerceIn(minW, maxW) }
+      }
+      val placeables = measurables.mapIndexed { i, m -> m.measure(androidx.compose.ui.unit.Constraints.fixedWidth(widths[i % cols])) }
+      val heights = IntArray(rows.size) { r -> (0 until cols).maxOf { c -> placeables[r * cols + c].height } }
+      geo.colEdges = IntArray(cols + 1).also { e -> for (c in 0 until cols) e[c + 1] = e[c] + widths[c] }
+      geo.rowEdges = IntArray(rows.size + 1).also { e -> for (r in rows.indices) e[r + 1] = e[r] + heights[r] }
+      layout(geo.colEdges.last(), geo.rowEdges.last()) {
+        placeables.forEachIndexed { i, p -> p.place(geo.colEdges[i % cols], geo.rowEdges[i / cols]) }
       }
     }
   }

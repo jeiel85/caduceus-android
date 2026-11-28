@@ -234,7 +234,7 @@ com.jeiel85.caduceus
 
 - **세션 토큰 방식(v0.2):** 대시보드가 `session-token` 공급자(`HERMES_DASHBOARD_SESSION_TOKEN`)를 쓰면 1~4 없이 그 토큰을 `Authorization: Bearer`로, WS는 `/api/ws?token=`으로 보냅니다. 공급자 목록이 `session-token`뿐인데 비밀번호 방식을 고르면 토큰 방식을 쓰라고 안내합니다.
 - **연결 전 확인(v0.2):** 로그인 전에 공개 경로 `GET /api/status`로 버전을 읽어 v0.23 미만이면 멈춥니다. 응답이 JSON이 아니거나, `WWW-Authenticate`가 Bearer가 아니거나, 다른 호스트로 리디렉션되면 Hermes가 아닌 프록시가 답한 것으로 보고(401~407이면 `proxy_auth`, 그 밖은 `not_hermes`) 원인을 따로 알립니다. `/api/status`는 공개라 연결 성공 전에 `GET /api/profiles`로 자격 증명을 한 번 확인합니다.
-- **프록시 헤더:** 연결마다 저장한 헤더를 그 대시보드 호스트·포트로 가는 HTTP·WS 요청에만 붙입니다(리디렉션으로 다른 호스트에 새지 않음). `Authorization`·`Cookie`·`Host`·`Origin`·`Referer`·`X-Hermes-Session-Token`·`Sec-WebSocket-*` 등은 받지 않습니다(Hermes Desktop의 Extra gateway headers와 같은 규칙).
+- **프록시 헤더:** 연결마다 저장한 헤더를 그 대시보드 호스트·포트로 가는 HTTP·WS 요청에만 붙입니다(네트워크 인터셉터라 리디렉션 홉마다 검사해 다른 호스트·포트로 새지 않음). `Authorization`·`Cookie`·`Host`·`Origin`·`Referer`·`X-Hermes-Session-Token`·`Sec-WebSocket-*` 등은 받지 않습니다(Hermes Desktop의 Extra gateway headers와 같은 규칙).
 
 ### 5.2 실시간 대화 (`/api/ws`)
 - `POST /api/auth/ws-ticket` → 30초 1회용 티켓. `ws(s)://<origin>/api/ws?ticket=<티켓>`으로 연결합니다.
@@ -249,7 +249,7 @@ com.jeiel85.caduceus
     답: `{"result":{"answers":{"q0":"main","q1":["bug","ui"],"q2":null},"outcome":"submitted"}}`(다중 선택은 배열, 답하지 않은 문항은 null). 건너뛰기는 `{"result":{}}`. 문항별 `clarify.lock`은 쓰지 않고 한 번에 답합니다(tui_gateway/server_requests.py `settle_batch`).
   - 처리하지 않는 요청(`sudo`, `secret` 등)에는 `-32601` 오류로 답해 에이전트가 기다리지 않게 합니다.
   - 재연결: `session.resume` 결과의 `open_requests`(아직 답하지 않은 승인·질문)를 방금 받은 것처럼 다시 띄웁니다.
-  - 업그레이드가 101이 아닌 HTTP 응답을 받으면 401/403은 `ws_auth`, 그 밖은 프록시가 WebSocket을 막은 것(`ws_blocked`)으로 보고 자동 재시도하지 않습니다.
+  - 업그레이드가 101이 아닌 4xx(408·429 제외)를 받으면 401/403은 `ws_auth`, 그 밖은 프록시가 WebSocket을 막은 것(`ws_blocked`)으로 보고 자동 재시도하지 않습니다. 5xx·408·429는 백엔드 재시작 중으로 보고 백오프로 다시 시도합니다.
 - `session.create`는 실시간 id(`session_id`)와 저장 id(`stored_session_id`)를 따로 줍니다. 목록·이어하기에는 저장 id를 씁니다.
 
 ### 5.3 SSH 터널
