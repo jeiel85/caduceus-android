@@ -217,6 +217,6 @@
   <string name="paste_hint">caduceus://connect?d=… or the code</string>
   <string name="link_loaded">Connection details filled in. Check the password and tap Connect.</string>
   <string name="link_invalid">That isn’t a Caduceus connection code.</string>
-  <string name="scan_failed">The QR scanner isn’t available. Scan with your camera app or paste the code instead.</string>
-  <string name="scan_preparing">Getting the QR scanner ready… it opens by itself when done.</string>
+  <string name="scan_failed">The QR scanner isn’t available. Try again in a moment, scan with your camera app, or paste the code.</string>
+  <string name="scan_preparing">Downloading the QR scanner (first time only, may take a minute or two)… it opens by itself when done.</string>
 </resources>

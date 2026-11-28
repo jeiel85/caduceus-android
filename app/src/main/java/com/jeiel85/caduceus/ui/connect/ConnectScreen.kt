@@ -62,6 +62,9 @@ import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalContext
 import com.jeiel85.caduceus.data.ConnectLink
 import com.jeiel85.caduceus.ui.components.rememberHaptics
@@ -109,35 +112,19 @@ fun ConnectScreen(
   LaunchedEffect(prefill) { prefill?.let(::apply) }
 
   val preparingMsg = stringResource(R.string.scan_preparing)
+  val scope = rememberCoroutineScope()
+  // Tied to this screen: leaving it (or choosing paste) stops a scanner that is still downloading
+  // from popping up later.
+  var scanJob by remember { mutableStateOf<Job?>(null) }
   fun scan() {
-    runCatching {
-      val scanner = com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(
-        context,
-        com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions.Builder()
-          .setBarcodeFormats(com.google.mlkit.vision.barcode.common.Barcode.FORMAT_QR_CODE).build(),
-      )
-      fun start() {
-        scanner.startScan()
-          .addOnSuccessListener { code -> ConnectLink.parse(code.rawValue.orEmpty())?.let(::apply) ?: run { notice = invalidMsg } }
-          .addOnFailureListener { notice = scanFailedMsg }
+    if (scanJob?.isActive == true) return
+    scanJob = scope.launch {
+      when (val r = QrScanner.scan(context) { notice = preparingMsg }) {
+        is QrScanner.Result.Code -> ConnectLink.parse(r.raw)?.let(::apply) ?: run { notice = invalidMsg }
+        QrScanner.Result.Cancelled -> if (notice == preparingMsg) notice = null
+        QrScanner.Result.Unavailable -> notice = scanFailedMsg
       }
-      // The scanner UI is a Play services module fetched on first use; ask for it explicitly so
-      // the first tap shows progress instead of an error, then open it once it is installed.
-      val installer = com.google.android.gms.common.moduleinstall.ModuleInstall.getClient(context)
-      installer.areModulesAvailable(scanner).addOnSuccessListener { r ->
-        if (r.areModulesAvailable()) start()
-        else {
-          notice = preparingMsg
-          installer.installModules(
-            com.google.android.gms.common.moduleinstall.ModuleInstallRequest.newBuilder().addApi(scanner)
-              .setListener { u ->
-                if (u.installState == com.google.android.gms.common.moduleinstall.ModuleInstallStatusUpdate.InstallState.STATE_COMPLETED) { notice = null; start() }
-                if (u.installState == com.google.android.gms.common.moduleinstall.ModuleInstallStatusUpdate.InstallState.STATE_FAILED) notice = scanFailedMsg
-              }.build(),
-          ).addOnFailureListener { notice = scanFailedMsg }
-        }
-      }.addOnFailureListener { notice = scanFailedMsg }
-    }.onFailure { notice = scanFailedMsg }
+    }
   }
 
   if (pasting) PasteDialog(onDismiss = { pasting = false }) { text ->
@@ -179,7 +166,11 @@ fun ConnectScreen(
               Button(onClick = { haptics.tick(); scan() }, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Filled.QrCodeScanner, null, Modifier.size(18.dp)); Spacer(Modifier.size(6.dp)); Text(stringResource(R.string.connect_scan))
               }
-              OutlinedButton(onClick = { haptics.tick(); pasting = true }, modifier = Modifier.weight(1f)) {
+              OutlinedButton(onClick = {
+                haptics.tick()
+                if (scanJob?.isActive == true) { scanJob?.cancel(); if (notice == preparingMsg) notice = null }
+                pasting = true
+              }, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Filled.ContentPaste, null, Modifier.size(18.dp)); Spacer(Modifier.size(6.dp)); Text(stringResource(R.string.connect_paste))
               }
             }

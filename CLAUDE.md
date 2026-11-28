@@ -11,6 +11,6 @@ MVVM, single module, Jetpack Compose. `data/` (auth, REST, WS JSON-RPC, SSH tunn
 
 ## Testing
 - Unit: `./gradlew testGithubDebugUnitTest testPlayDebugUnitTest` (Robolectric, sdk=34 pinned).
-- UI: `tools/fake-hermes/fake_hermes.py` (dashboard :9119, SSH :8022; test creds in its docstring) + `adb reverse`. Emulator used so far: `bebecup-phone-api36`.
+- UI: `tools/fake-hermes/fake_hermes.py` (dashboard :9119, SSH :8022; test creds in its docstring) + `adb reverse`. Emulator used so far: `bebecup-phone-api36` (google_apis, no Play Store: the QR scanner module cannot download there). For Play services flows such as the QR scanner use `caduceus-play-api36` (google_apis_playstore).
 - Never type the real hermes-a1 dashboard password into the app from automation; the user signs in on their own device.
 - Protocol reference is Hermes v0.23.4 source on hermes-a1 (`docker exec hermes … /opt/hermes/hermes_cli/web_routers`, `tui_gateway/`).
