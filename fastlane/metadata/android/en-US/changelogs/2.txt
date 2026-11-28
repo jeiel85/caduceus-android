@@ -1,1 +1,8 @@
-New app icon, used for the launcher, themed icon, splash screen and in-app mark.
+First test build.
+
+- Connect to a self-hosted Hermes dashboard (v0.23+); fill everything in by scanning a QR, using the camera or pasting a code.
+- Reach loopback-only dashboards through a built-in SSH tunnel.
+- Stream conversations and answer approval requests on the spot.
+- Run, pause and resume cron jobs.
+- Manage tab: usage and cost, server health, Telegram pairing approvals, skills, MCP servers and logs.
+- New app icon (launcher, themed icon, splash screen, in-app mark).
