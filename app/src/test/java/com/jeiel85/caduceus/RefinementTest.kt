@@ -111,6 +111,30 @@ class RefinementTest {
     other.shutdown()
   }
 
+  @Test fun websocketUpgradeCarriesProxyHeaders() = runBlocking {
+    val ws = MockWebServer().apply {
+      dispatcher = object : Dispatcher() {
+        override fun dispatch(request: RecordedRequest): MockResponse =
+          if (request.getHeader("CF-Access-Client-Id") != "abc") MockResponse().setResponseCode(403).setBody("<html>proxy</html>")
+          else MockResponse().withWebSocketUpgrade(object : okhttp3.WebSocketListener() {
+            override fun onOpen(webSocket: okhttp3.WebSocket, response: okhttp3.Response) {
+              webSocket.send("""{"jsonrpc":"2.0","method":"event","params":{"type":"gateway.ready","session_id":"","payload":{}}}""")
+            }
+            override fun onClosing(webSocket: okhttp3.WebSocket, code: Int, reason: String) { webSocket.close(code, null) }
+          })
+      }
+      start()
+    }
+    val withHeaders = com.jeiel85.caduceus.data.net.HermesSocket(OkHttpClient())
+    withHeaders.connect(ws.url("/"), "token" to "t", mapOf("CF-Access-Client-Id" to "abc"))
+    assertEquals(com.jeiel85.caduceus.data.net.HermesSocket.State.READY, withHeaders.state.value)
+    withHeaders.close()
+    val without = com.jeiel85.caduceus.data.net.HermesSocket(OkHttpClient())
+    val refused = runCatching { without.connect(ws.url("/"), "token" to "t") }.exceptionOrNull()
+    assertEquals(403, (refused as com.jeiel85.caduceus.data.net.UpgradeRefused).httpCode)
+    ws.shutdown()
+  }
+
   @Test fun wrongTokenAsksToSignInAgain() = runBlocking {
     val st = store()
     val c = Connection(OkHttpClient(), st)

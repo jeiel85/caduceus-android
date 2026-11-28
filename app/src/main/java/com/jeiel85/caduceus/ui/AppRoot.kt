@@ -74,7 +74,28 @@ import com.jeiel85.caduceus.ui.settings.SettingsScreen
 
 private enum class Tab(val label: Int) { HOME(R.string.nav_home), CHATS(R.string.nav_chats), CRON(R.string.nav_cron), MANAGE(R.string.nav_manage) }
 
-private sealed interface Route {
+/**
+ * Navigation state that must outlive an activity recreation (rotation, dark-mode switch): the
+ * current route, and one view-model store per open chat so the live session is kept, not closed.
+ */
+internal class NavViewModel : androidx.lifecycle.ViewModel() {
+  val route = mutableStateOf<Route>(Route.Main)
+  private val stores = HashMap<Long, androidx.lifecycle.ViewModelStore>()
+
+  fun storeOwner(nonce: Long) = object : androidx.lifecycle.ViewModelStoreOwner {
+    override val viewModelStore = stores.getOrPut(nonce) { androidx.lifecycle.ViewModelStore() }
+  }
+
+  /** The chat route was really left: clearing runs ChatViewModel.onCleared (session.close). */
+  fun release(nonce: Long) { stores.remove(nonce)?.clear() }
+
+  override fun onCleared() {
+    stores.values.forEach { it.clear() }
+    stores.clear()
+  }
+}
+
+internal sealed interface Route {
   data object Main : Route
   data class Chat(val storedId: String?, val profile: String?, val title: String = "", val nonce: Long = System.nanoTime()) : Route
   data class Connect(val editId: String?, val prefill: com.jeiel85.caduceus.data.ConnectLink? = null) : Route
@@ -84,9 +105,10 @@ private sealed interface Route {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppRoot(main: MainViewModel = viewModel(), dash: DashboardViewModel = viewModel(), admin: AdminViewModel = viewModel()) {
+  val nav: NavViewModel = viewModel()
   val servers by main.servers.collectAsStateWithLifecycle()
   val link by main.link.collectAsStateWithLifecycle()
-  var route by remember { mutableStateOf<Route>(Route.Main) }
+  var route by nav.route
   var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
   val incoming = LocalContext.current.container.incomingLink
   val link0 by incoming.collectAsStateWithLifecycle()
@@ -114,9 +136,13 @@ fun AppRoot(main: MainViewModel = viewModel(), dash: DashboardViewModel = viewMo
       is Route.Chat -> {
         BackHandler { route = Route.Main; dash.refreshSessions() }
         val c = LocalContext.current.container
-        // Scoped to this route: leaving the chat clears the view model, which closes the live session.
-        val owner = remember(r.nonce) { object : androidx.lifecycle.ViewModelStoreOwner { override val viewModelStore = androidx.lifecycle.ViewModelStore() } }
-        androidx.compose.runtime.DisposableEffect(owner) { onDispose { owner.viewModelStore.clear() } }
+        // Scoped to this chat: leaving it clears the view model (closing the live session), but an
+        // activity recreation does not, because the store lives in NavViewModel.
+        val owner = remember(r.nonce) { nav.storeOwner(r.nonce) }
+        val activity = androidx.activity.compose.LocalActivity.current
+        androidx.compose.runtime.DisposableEffect(r.nonce) {
+          onDispose { if (activity?.isChangingConfigurations != true) nav.release(r.nonce) }
+        }
         val vm: ChatViewModel = viewModel(
           viewModelStoreOwner = owner,
           key = "chat-${r.storedId}-${r.nonce}",

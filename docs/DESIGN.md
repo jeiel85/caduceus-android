@@ -234,7 +234,7 @@ com.jeiel85.caduceus
 
 - **세션 토큰 방식(v0.2):** 대시보드가 `session-token` 공급자(`HERMES_DASHBOARD_SESSION_TOKEN`)를 쓰면 1~4 없이 그 토큰을 `Authorization: Bearer`로, WS는 `/api/ws?token=`으로 보냅니다. 공급자 목록이 `session-token`뿐인데 비밀번호 방식을 고르면 토큰 방식을 쓰라고 안내합니다.
 - **연결 전 확인(v0.2):** 로그인 전에 공개 경로 `GET /api/status`로 버전을 읽어 v0.23 미만이면 멈춥니다. 응답이 JSON이 아니거나, `WWW-Authenticate`가 Bearer가 아니거나, 다른 호스트로 리디렉션되면 Hermes가 아닌 프록시가 답한 것으로 보고(401~407이면 `proxy_auth`, 그 밖은 `not_hermes`) 원인을 따로 알립니다. `/api/status`는 공개라 연결 성공 전에 `GET /api/profiles`로 자격 증명을 한 번 확인합니다.
-- **프록시 헤더:** 연결마다 저장한 헤더를 그 대시보드 호스트·포트로 가는 HTTP·WS 요청에만 붙입니다(네트워크 인터셉터라 리디렉션 홉마다 검사해 다른 호스트·포트로 새지 않음). `Authorization`·`Cookie`·`Host`·`Origin`·`Referer`·`X-Hermes-Session-Token`·`Sec-WebSocket-*` 등은 받지 않습니다(Hermes Desktop의 Extra gateway headers와 같은 규칙).
+- **프록시 헤더:** 연결마다 저장한 헤더를 그 대시보드 호스트·포트로 가는 HTTP·WS 요청에만 붙입니다(REST는 네트워크 인터셉터라 리디렉션 홉마다 검사해 다른 호스트·포트로 새지 않음. OkHttp는 WebSocket에 네트워크 인터셉터를 돌리지 않으므로 업그레이드 요청에는 직접 붙이고 리디렉션을 끔). `Authorization`·`Cookie`·`Host`·`Origin`·`Referer`·`X-Hermes-Session-Token`·`Sec-WebSocket-*` 등은 받지 않습니다(Hermes Desktop의 Extra gateway headers와 같은 규칙).
 
 ### 5.2 실시간 대화 (`/api/ws`)
 - `POST /api/auth/ws-ticket` → 30초 1회용 티켓. `ws(s)://<origin>/api/ws?ticket=<티켓>`으로 연결합니다.

@@ -45,6 +45,8 @@ class Connection(private val baseHttp: OkHttpClient, private val store: ServerSt
   private var auth = HermesAuth(baseHttp)
   /** Set in token mode: the deployment token also authorizes the `/api/ws` upgrade (`?token=`). */
   private var sessionToken: String? = null
+  /** The active server's proxy headers, also needed on the WebSocket upgrade (see [HermesSocket.connect]). */
+  private var proxyHeaders: Map<String, String> = emptyMap()
   private var tunnel: SshTunnel? = null
   private var socket: HermesSocket? = null
 
@@ -73,7 +75,8 @@ class Connection(private val baseHttp: OkHttpClient, private val store: ServerSt
         val origin = openOrigin(server)
         this@Connection.origin = origin
         // A network interceptor runs for every hop, so a redirect to another host or port never gets the headers.
-        http = baseHttp.newBuilder().addNetworkInterceptor(ProxyHeaders.interceptor(origin, store.extraHeaders(server.id))).build()
+        proxyHeaders = store.extraHeaders(server.id)
+        http = baseHttp.newBuilder().addNetworkInterceptor(ProxyHeaders.interceptor(origin, proxyHeaders)).build()
         auth = HermesAuth(http)
         _state.value = LinkState.Connecting("auth")
         auth.probe(origin)?.let { v ->
@@ -125,7 +128,7 @@ class Connection(private val baseHttp: OkHttpClient, private val store: ServerSt
       // failure is thrown so the chat retries, instead of an upgrade without a ticket being refused.
       val credential = sessionToken?.let { "token" to it }
         ?: try { "ticket" to api.wsTicket() } catch (e: ApiException) { if (e.code in 400..499) null else throw e }
-      HermesSocket(http).also { it.connect(origin, credential); socket = it }
+      HermesSocket(http).also { it.connect(origin, credential, proxyHeaders); socket = it }
     }
   }
 
