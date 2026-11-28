@@ -10,5 +10,10 @@ First public build (MVP).
 - Chats: search, profile filter, resume existing sessions (Telegram, cron, terminal).
 - Conversation: streaming replies with Markdown and code blocks, tool-call chips, stop, approval requests (once / session / always / deny), auto-reconnect.
 - Automations: see failures, run now, pause and resume.
-- Multiple servers, dark/light theme, English and Korean.
+- Manage tab (parity review of the web dashboard): usage and cost by model with a daily chart, system stats with gateway restart, messaging platforms and pairing approvals (badge on Home and the tab), per-profile skills, MCP servers, logs.
+- Quick connect: QR scan, phone-camera deep link (`caduceus://connect`), or pasted code; generators in `tools/caduceus-link.py` and on the website.
+- Chats: rename, delete, swipe to delete. Automations: details sheet with prompt and recent runs.
+- Interactions: haptics, press feedback, quick-start prompts, streaming caret, expandable tool calls, skeleton loading, animated charts and gauges.
+- Multiple servers, dark/light theme, English and Korean with an in-app language switch.
+- Clear, translated connection errors (wrong password, unreachable, SSH host key changed).
 - Secrets encrypted with the Android Keystore and excluded from backups. No analytics.

@@ -17,10 +17,23 @@ import com.jeiel85.caduceus.ui.MainViewModel
 import com.jeiel85.caduceus.ui.theme.CaduceusTheme
 
 class MainActivity : ComponentActivity() {
+  override fun onNewIntent(intent: android.content.Intent) {
+    super.onNewIntent(intent)
+    handleLink(intent)
+  }
+
+  private fun handleLink(intent: android.content.Intent?) {
+    val data = intent?.data ?: return
+    com.jeiel85.caduceus.data.ConnectLink.parse(data.toString())?.let { container.incomingLink.value = it }
+  }
+
+  override fun attachBaseContext(newBase: android.content.Context) = super.attachBaseContext(AppLocale.wrap(newBase))
+
   override fun onCreate(savedInstanceState: Bundle?) {
     installSplashScreen()
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
+    handleLink(intent)
     setContent {
       val main: MainViewModel = viewModel()
       val theme by main.theme.collectAsStateWithLifecycle()

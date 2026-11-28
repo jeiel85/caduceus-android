@@ -20,6 +20,8 @@ class AppContainer(context: Context) {
   val store = ServerStore(context.getSharedPreferences("caduceus", Context.MODE_PRIVATE), KeystoreSecretBox())
   val connection = Connection(http, store)
   val settings = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+  /** A connect link opened from outside (QR via the camera app, a tapped link); consumed by AppRoot. */
+  val incomingLink = kotlinx.coroutines.flow.MutableStateFlow<com.jeiel85.caduceus.data.ConnectLink?>(null)
 }
 
 class CaduceusApp : Application() {

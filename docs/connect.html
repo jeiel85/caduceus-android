@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caduceus 연결 QR</title>
+<meta name="description" content="Caduceus 앱 연결용 QR 코드를 브라우저 안에서 만듭니다. 입력한 값은 어디에도 전송되지 않습니다.">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<style>
+:root{--bg:#0B1020;--panel:#141C36;--ink:#E6E8F2;--mute:#B4BAD0;--gold:#E8B64C;--line:#2C3452;--teal:#7FD1C7}
+@media (prefers-color-scheme: light){:root{--bg:#FAF7F0;--panel:#FFFFFF;--ink:#1C1B17;--mute:#55503F;--gold:#7D5A0B;--line:#E3DCCD;--teal:#00696A}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans KR",sans-serif}
+main{max-width:880px;margin:0 auto;padding:28px 20px 60px}
+a{color:var(--gold)}
+h1{font-size:30px;margin:8px 0 4px}
+.sub{color:var(--mute);margin:0 0 22px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:20px}
+label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
+input{width:100%;padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--ink);font:inherit}
+.row{display:flex;gap:10px}.row>div{flex:1}
+.check{display:flex;gap:8px;align-items:center;margin-top:14px;color:var(--mute);font-size:14px}.check input{width:auto}
+#qr{background:#fff;border-radius:18px;padding:16px;display:flex;justify-content:center;min-height:260px;align-items:center}
+#qr img,#qr canvas{max-width:100%;height:auto}
+code{word-break:break-all;font-size:12px;color:var(--teal)}
+.btn{display:inline-block;margin-top:12px;padding:10px 16px;border-radius:999px;border:1px solid var(--line);color:var(--ink);background:transparent;font:inherit;cursor:pointer}
+.warn{color:#FF8A80;font-size:14px}
+.tabs{display:flex;gap:8px;margin-top:6px}.tabs button{flex:1}.tabs .on{background:var(--gold);color:#2A1C00;border-color:transparent}
+@media (max-width:760px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<p><a href="./">← Caduceus</a></p>
+<h1>연결 QR 만들기</h1>
+<p class="sub">입력한 값은 이 브라우저 안에서만 QR로 바뀌고 어디에도 전송되지 않습니다. 휴대폰의 Caduceus에서 <b>QR 스캔</b>을 누르거나 카메라로 찍으세요.</p>
+<div class="grid">
+  <form class="card" id="f" autocomplete="off">
+    <div class="tabs"><button type="button" class="btn on" data-mode="url">대시보드 주소</button><button type="button" class="btn" data-mode="ssh">SSH 터널</button></div>
+    <label for="n">표시 이름</label><input id="n" value="Hermes">
+    <div id="m-url"><label for="u">대시보드 주소</label><input id="u" placeholder="https://myhost.tailnet.ts.net:9443"></div>
+    <div id="m-ssh" hidden>
+      <div class="row"><div><label for="sh">SSH 호스트</label><input id="sh" placeholder="myhost"></div><div style="flex:.4"><label for="so">포트</label><input id="so" value="22"></div></div>
+      <label for="su">SSH 사용자</label><input id="su" placeholder="ubuntu">
+      <div class="row"><div><label for="rh">대시보드 호스트(서버 기준)</label><input id="rh" value="127.0.0.1"></div><div style="flex:.5"><label for="rp">포트</label><input id="rp" value="9119"></div></div>
+    </div>
+    <label for="l">대시보드 아이디</label><input id="l">
+    <div class="check"><input type="checkbox" id="pc"><label for="pc" style="margin:0">비밀번호도 넣기</label></div>
+    <div id="pw" hidden><label for="p">대시보드 비밀번호</label><input id="p" type="password"><p class="warn">QR에 비밀번호가 들어갑니다. 화면을 다른 사람에게 보여 주거나 캡처를 공유하지 마세요.</p></div>
+  </form>
+  <div class="card">
+    <div id="qr">주소를 입력하면 QR이 나타납니다</div>
+    <p style="margin:12px 0 4px;color:var(--mute);font-size:14px">연결 코드 (앱 → 코드 붙여넣기)</p>
+    <code id="code"></code><br>
+    <button class="btn" id="copy" type="button">코드 복사</button>
+  </div>
+</div>
+<p style="color:var(--mute);font-size:14px;margin-top:24px">터미널을 쓰신다면 서버에서 <code>python3 caduceus-link.py --url https://…</code>로도 만들 수 있습니다. <a href="https://github.com/jeiel85/caduceus-android/blob/main/tools/caduceus-link.py">스크립트 보기</a></p>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let mode = "url";
+function b64url(s){return btoa(unescape(encodeURIComponent(s))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");}
+function fromB64(s){try{return JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g,"+").replace(/_/g,"/")))))}catch(e){return null}}
+function payload(){
+  const o={v:1,n:$("n").value.trim()||"Hermes",u:"",l:$("l").value.trim()};
+  if(mode==="url"){o.u=$("u").value.trim(); if(!o.u) return null;}
+  else{ if(!$("sh").value.trim()) return null; o.s={h:$("sh").value.trim(),o:+$("so").value||22,l:$("su").value.trim(),r:$("rh").value.trim()||"127.0.0.1",q:+$("rp").value||9119}; }
+  if($("pc").checked && $("p").value) o.p=$("p").value;
+  return o;
+}
+let qr=null;
+function render(code){
+  const link="caduceus://connect?d="+code;
+  $("code").textContent=link;
+  $("qr").innerHTML=""; qr=new QRCode($("qr"),{text:link,width:240,height:240,correctLevel:QRCode.CorrectLevel.M});
+}
+function update(){
+  const o=payload();
+  if(!o){$("qr").textContent="주소를 입력하면 QR이 나타납니다";$("code").textContent="";return;}
+  render(b64url(JSON.stringify(o)));
+}
+document.querySelectorAll("input").forEach(i=>i.addEventListener("input",update));
+$("pc").addEventListener("change",()=>{$("pw").hidden=!$("pc").checked;update();});
+document.querySelectorAll("[data-mode]").forEach(b=>b.addEventListener("click",()=>{
+  mode=b.dataset.mode; document.querySelectorAll("[data-mode]").forEach(x=>x.classList.toggle("on",x===b));
+  $("m-url").hidden=mode!=="url"; $("m-ssh").hidden=mode!=="ssh"; update();
+}));
+$("copy").addEventListener("click",()=>{navigator.clipboard&&navigator.clipboard.writeText($("code").textContent);});
+// #d=<code> from caduceus-link.py: render it directly (the fragment never reaches the server).
+const m=location.hash.match(/d=([A-Za-z0-9_-]+)/);
+if(m){const o=fromB64(m[1]); if(o){$("n").value=o.n||""; $("l").value=o.l||""; if(o.s){document.querySelector('[data-mode="ssh"]').click();$("sh").value=o.s.h;$("so").value=o.s.o;$("su").value=o.s.l;$("rh").value=o.s.r;$("rp").value=o.s.q;} else $("u").value=o.u||""; render(m[1]);}}
+</script>
+</body>
+</html>

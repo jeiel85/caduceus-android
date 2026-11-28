@@ -27,10 +27,13 @@ Chat with your agents, approve risky commands, and keep an eye on automations �
 - **Streams conversations** with any profile (agent): Markdown, code blocks, tool-call chips, stop button, and resuming existing sessions (including ones started from Telegram or cron).
 - **Approvals on your phone.** When the agent asks before running a dangerous command, allow once / for the session / always, or deny.
 - **Automations at a glance.** See which cron jobs are failing, run one now, pause or resume.
+- **Manage tab.** Usage and cost by model, CPU/memory/disk and gateway restart, Telegram pairing approvals (with a badge), skills and MCP servers on/off, logs.
+- **One-scan setup.** `tools/caduceus-link.py` or the [setup page](https://jeiel85.github.io/caduceus-android/connect.html) makes a QR; scan it in the app or with the phone camera, or paste the code.
 - **Server health.** Gateway state, every messaging platform, Hermes version.
 - **Safe connections.** Tailscale / HTTPS by default, plus a built-in **SSH tunnel** (password or private key, host-key pinning) for dashboards that only listen on the server's loopback.
 - **Private by design.** Passwords, tokens and SSH keys are encrypted with the Android Keystore and excluded from backups. No analytics, no ads, no tracking.
-- Multiple servers, dark/light themes, English and Korean.
+- Haptics, swipe to delete, tap-to-expand tool calls, animated charts and quick-start prompts.
+- Multiple servers, dark/light themes, English and Korean (switchable in the app).
 
 ## Requirements
 
@@ -48,7 +51,7 @@ tailscale serve --bg --https=9443 http://127.0.0.1:9119
 
 | Channel | How | Updates |
 |---|---|---|
-| GitHub | Download the APK from [Releases](https://github.com/jeiel85/caduceus-android/releases/latest) | Settings → Check for updates |
+| GitHub | Download the APK from [Releases](https://github.com/jeiel85/caduceus-android/releases/latest) | Manage → App settings → Check for updates |
 | Google Play | Closed testing (alpha) — ask to join | Play Store |
 
 The two builds are signed with different keys, so one cannot be installed over the other. To switch channel, uninstall first.

@@ -8,6 +8,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -45,9 +46,23 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.jeiel85.caduceus.AppLocale
 import com.jeiel85.caduceus.R
 import com.jeiel85.caduceus.container
 import com.jeiel85.caduceus.data.LinkState
+import com.jeiel85.caduceus.ui.admin.AdminFrame
+import com.jeiel85.caduceus.ui.admin.AdminPage
+import com.jeiel85.caduceus.ui.admin.AdminViewModel
+import com.jeiel85.caduceus.ui.admin.LogsContent
+import com.jeiel85.caduceus.ui.admin.ManageScreen
+import com.jeiel85.caduceus.ui.admin.McpContent
+import com.jeiel85.caduceus.ui.admin.MessagingContent
+import com.jeiel85.caduceus.ui.admin.SkillsContent
+import com.jeiel85.caduceus.ui.admin.SystemContent
+import com.jeiel85.caduceus.ui.admin.UsageContent
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import com.jeiel85.caduceus.ui.chat.ChatScreen
 import com.jeiel85.caduceus.ui.chat.ChatViewModel
 import com.jeiel85.caduceus.ui.components.BrandMark
@@ -57,24 +72,28 @@ import com.jeiel85.caduceus.ui.home.HomeScreen
 import com.jeiel85.caduceus.ui.home.SessionsScreen
 import com.jeiel85.caduceus.ui.settings.SettingsScreen
 
-private enum class Tab(val label: Int) { HOME(R.string.nav_home), CHATS(R.string.nav_chats), CRON(R.string.nav_cron), SETTINGS(R.string.nav_settings) }
+private enum class Tab(val label: Int) { HOME(R.string.nav_home), CHATS(R.string.nav_chats), CRON(R.string.nav_cron), MANAGE(R.string.nav_manage) }
 
 private sealed interface Route {
   data object Main : Route
   data class Chat(val storedId: String?, val profile: String?, val title: String = "", val nonce: Long = System.nanoTime()) : Route
-  data class Connect(val editId: String?) : Route
+  data class Connect(val editId: String?, val prefill: com.jeiel85.caduceus.data.ConnectLink? = null) : Route
+  data class Admin(val page: AdminPage) : Route
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppRoot(main: MainViewModel = viewModel(), dash: DashboardViewModel = viewModel()) {
+fun AppRoot(main: MainViewModel = viewModel(), dash: DashboardViewModel = viewModel(), admin: AdminViewModel = viewModel()) {
   val servers by main.servers.collectAsStateWithLifecycle()
   val link by main.link.collectAsStateWithLifecycle()
   var route by remember { mutableStateOf<Route>(Route.Main) }
   var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
+  val incoming = LocalContext.current.container.incomingLink
+  val link0 by incoming.collectAsStateWithLifecycle()
+  LaunchedEffect(link0) { link0?.let { route = Route.Connect(null, it); incoming.value = null } }
 
   if (servers.isEmpty() && route !is Route.Connect) {
-    ConnectScreen(existing = null, hasSavedPassword = false, link = link, onSubmit = main::saveAndConnect, onBack = null)
+    ConnectScreen(existing = null, hasSavedPassword = false, link = link, onSubmit = main::saveAndConnect, onBack = null, prefill = null)
     return
   }
 
@@ -88,7 +107,7 @@ fun AppRoot(main: MainViewModel = viewModel(), dash: DashboardViewModel = viewMo
         ConnectScreen(
           existing = existing, hasSavedPassword = existing?.let { main.hasSavedPassword(it.id) } ?: false,
           link = if (submitted) link else LinkState.Idle,
-          onSubmit = { submitted = true; main.saveAndConnect(it) }, onBack = { route = Route.Main },
+          onSubmit = { submitted = true; main.saveAndConnect(it) }, onBack = { route = Route.Main }, prefill = r.prefill,
         )
       }
       is Route.Chat -> {
@@ -98,21 +117,28 @@ fun AppRoot(main: MainViewModel = viewModel(), dash: DashboardViewModel = viewMo
         val st by vm.state.collectAsStateWithLifecycle()
         ChatScreen(st, onBack = { route = Route.Main; dash.refreshSessions() }, onSend = vm::send, onStop = vm::stop, onApproval = vm::answerApproval)
       }
-      Route.Main -> MainScaffold(main, dash, link, tab, onTab = { tab = it }, go = { route = it })
+      is Route.Admin -> {
+        BackHandler { route = Route.Main }
+        AdminRoute(r.page, main, dash, admin, onBack = { route = Route.Main }, go = { route = it })
+      }
+      Route.Main -> MainScaffold(main, dash, admin, link, tab, onTab = { tab = it }, go = { route = it })
     }
   }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MainScaffold(main: MainViewModel, dash: DashboardViewModel, link: LinkState, tab: Tab, onTab: (Tab) -> Unit, go: (Route) -> Unit) {
+private fun MainScaffold(main: MainViewModel, dash: DashboardViewModel, admin: AdminViewModel, link: LinkState, tab: Tab, onTab: (Tab) -> Unit, go: (Route) -> Unit) {
   val servers by main.servers.collectAsStateWithLifecycle()
-  val theme by main.theme.collectAsStateWithLifecycle()
+  val pairing by admin.pairing.collectAsStateWithLifecycle()
+  val pendingPairings = pairing.data?.pending?.size ?: 0
   val overview by dash.overview.collectAsStateWithLifecycle()
   val sessions by dash.sessions.collectAsStateWithLifecycle()
   val toast by dash.toast.collectAsStateWithLifecycle()
+  val renamed = stringResource(R.string.chats_renamed)
+  val deleted = stringResource(R.string.chats_deleted)
   val snack = remember { SnackbarHostState() }
-  LaunchedEffect(toast) { toast?.let { snack.showSnackbar(it); dash.consumeToast() } }
+  LaunchedEffect(toast) { toast?.let { dash.consumeToast(); snack.showSnackbar(it) } }
   val active = servers.firstOrNull { it.id == main.activeId }
 
   Scaffold(
@@ -127,7 +153,11 @@ private fun MainScaffold(main: MainViewModel, dash: DashboardViewModel, link: Li
         Tab.entries.forEach { t ->
           NavigationBarItem(
             selected = tab == t, onClick = { onTab(t) }, label = { Text(stringResource(t.label)) },
-            icon = { Icon(when (t) { Tab.HOME -> Icons.Filled.Home; Tab.CHATS -> Icons.AutoMirrored.Filled.Chat; Tab.CRON -> Icons.Filled.Schedule; Tab.SETTINGS -> Icons.Filled.Settings }, null) },
+            icon = {
+              val vector = when (t) { Tab.HOME -> Icons.Filled.Home; Tab.CHATS -> Icons.AutoMirrored.Filled.Chat; Tab.CRON -> Icons.Filled.Schedule; Tab.MANAGE -> Icons.Filled.Tune }
+              if (t == Tab.MANAGE && pendingPairings > 0) BadgedBox(badge = { Badge { Text("$pendingPairings") } }) { Icon(vector, null) }
+              else Icon(vector, null)
+            },
           )
         }
       }
@@ -140,32 +170,109 @@ private fun MainScaffold(main: MainViewModel, dash: DashboardViewModel, link: Li
     snackbarHost = { SnackbarHost(snack) },
   ) { pad ->
     Box(Modifier.padding(pad).fillMaxSize()) {
-      if (tab != Tab.SETTINGS && link !is LinkState.Online) {
+      if (tab != Tab.MANAGE && link !is LinkState.Online) {
         LinkBanner(link, onRetry = main::reconnect, onEdit = { go(Route.Connect(main.activeId)) })
         return@Box
       }
       when (tab) {
         Tab.HOME -> HomeScreen(
           serverName = active?.name ?: "", version = (link as? LinkState.Online)?.version, overview = overview,
-          onRefresh = { dash.refreshOverview() }, onNewChat = { go(Route.Chat(null, it.name)) }, onOpenCron = { onTab(Tab.CRON) },
+          onRefresh = { dash.refreshOverview(); admin.loadPairing() }, onNewChat = { go(Route.Chat(null, it.name)) }, onOpenCron = { onTab(Tab.CRON) },
+          pendingPairings = pendingPairings, onOpenPairing = { go(Route.Admin(AdminPage.MESSAGING)) },
         )
         Tab.CHATS -> SessionsScreen(
           sessions, overview.profiles, onQuery = dash::setQuery, onProfile = dash::setProfileFilter,
           onRefresh = { dash.refreshSessions() }, onOpen = { go(Route.Chat(it.id, sessions.profile, it.title)) },
+          onRename = { s, t -> dash.renameSession(s, t, renamed) }, onDelete = { dash.deleteSession(it, deleted) },
         )
         Tab.CRON -> {
           val started = stringResource(R.string.cron_triggered, "%s")
-          CronScreen(overview.cron, overview.loading, onRefresh = { dash.refreshOverview() }) { job, action ->
-            dash.cronAction(job, action, if (action == "trigger") started.format(job.name) else null)
-          }
+          CronScreen(
+            overview.cron, overview.loading, onRefresh = { dash.refreshOverview() },
+            onAction = { job, action -> dash.cronAction(job, action, if (action == "trigger") started.format(job.name) else null) },
+            loadRuns = { dash.cronRuns(it) }, onOpenRun = { run, job -> go(Route.Chat(run.sessionId, job.profile, job.name)) },
+          )
         }
-        Tab.SETTINGS -> SettingsScreen(
-          servers, main.activeId, theme, onTheme = main::setTheme,
-          onSelect = { main.connect(it) }, onEdit = { go(Route.Connect(it.id)) }, onDelete = { main.remove(it.id) },
-          onAdd = { go(Route.Connect(null)) },
-        )
+        Tab.MANAGE -> ManageScreen(pendingPairings) { go(Route.Admin(it)) }
       }
     }
+  }
+}
+
+/** A connect failure in the user's language; unknown causes show the raw message. */
+@Composable
+fun failureText(f: LinkState.Failed): String = when (f.code) {
+  "auth_bad_credentials" -> stringResource(R.string.auth_bad_credentials)
+  "auth_rate_limited" -> stringResource(R.string.auth_rate_limited)
+  "auth_expired" -> stringResource(R.string.auth_expired)
+  "auth_unsupported" -> stringResource(R.string.auth_unsupported)
+  "host_key" -> stringResource(R.string.err_host_key)
+  "unreachable" -> stringResource(R.string.err_unreachable)
+  else -> f.message
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AdminRoute(page: AdminPage, main: MainViewModel, dash: DashboardViewModel, admin: AdminViewModel, onBack: () -> Unit, go: (Route) -> Unit) {
+  val snack = remember { SnackbarHostState() }
+  val toast by admin.toast.collectAsStateWithLifecycle()
+  LaunchedEffect(toast) { toast?.let { admin.consumeToast(); snack.showSnackbar(it) } }
+  Box(Modifier.fillMaxSize()) {
+    when (page) {
+      AdminPage.USAGE -> {
+        val s by admin.usage.collectAsStateWithLifecycle(); val days by admin.usageDays.collectAsStateWithLifecycle()
+        LaunchedEffect(Unit) { if (s.data == null) admin.loadUsage() }
+        AdminFrame(stringResource(R.string.manage_usage), s.loading, s.error, onBack, { admin.loadUsage() }) { UsageContent(s.data, days, admin::loadUsage) }
+      }
+      AdminPage.SYSTEM -> {
+        val s by admin.system.collectAsStateWithLifecycle()
+        LaunchedEffect(Unit) { admin.loadSystem() }
+        val done = stringResource(R.string.sys_restart_done)
+        AdminFrame(stringResource(R.string.manage_system), s.loading, s.error, onBack, { admin.loadSystem() }) { SystemContent(s.data) { admin.restartGateway(done) } }
+      }
+      AdminPage.MESSAGING -> {
+        val p by admin.platforms.collectAsStateWithLifecycle(); val pr by admin.pairing.collectAsStateWithLifecycle()
+        LaunchedEffect(Unit) { admin.loadPlatforms() }
+        val approved = stringResource(R.string.msg_approved_done, "%s"); val revoked = stringResource(R.string.msg_revoked)
+        AdminFrame(stringResource(R.string.manage_messaging), p.loading || pr.loading, p.error ?: pr.error, onBack, { admin.loadPlatforms() }) {
+          MessagingContent(p.data, pr.data, onApprove = { admin.approve(it, approved.format(it.userName.ifEmpty { it.userId })) }, onRevoke = { admin.revoke(it, revoked) })
+        }
+      }
+      AdminPage.SKILLS -> {
+        val s by admin.skills.collectAsStateWithLifecycle(); val profile by admin.skillsProfile.collectAsStateWithLifecycle()
+        val overview by dash.overview.collectAsStateWithLifecycle()
+        LaunchedEffect(Unit) { admin.loadSkills() }
+        AdminFrame(stringResource(R.string.manage_skills), s.loading, s.error, onBack, { admin.loadSkills() }) {
+          SkillsContent(s.data, overview.profiles, profile, onProfile = { admin.loadSkills(it) }, onToggle = admin::setSkill)
+        }
+      }
+      AdminPage.MCP -> {
+        val s by admin.mcp.collectAsStateWithLifecycle()
+        LaunchedEffect(Unit) { admin.loadMcp() }
+        val saved = stringResource(R.string.mcp_saved)
+        AdminFrame(stringResource(R.string.manage_mcp), s.loading, s.error, onBack, { admin.loadMcp() }) { McpContent(s.data) { m, on -> admin.setMcp(m, on, saved) } }
+      }
+      AdminPage.LOGS -> {
+        val s by admin.logs.collectAsStateWithLifecycle(); val file by admin.logFile.collectAsStateWithLifecycle(); val level by admin.logLevel.collectAsStateWithLifecycle()
+        LaunchedEffect(Unit) { admin.loadLogs() }
+        AdminFrame(stringResource(R.string.manage_logs), s.loading, s.error, onBack, { admin.loadLogs() }) {
+          LogsContent(s.data, file, level, onFile = { admin.loadLogs(file = it) }, onLevel = { admin.loadLogs(level = it) })
+        }
+      }
+      AdminPage.SETTINGS -> {
+        val servers by main.servers.collectAsStateWithLifecycle(); val theme by main.theme.collectAsStateWithLifecycle()
+        val activity = androidx.activity.compose.LocalActivity.current!!
+        AdminFrame(stringResource(R.string.manage_settings), false, null, onBack, null) {
+          SettingsScreen(
+            servers, main.activeId, theme, onTheme = main::setTheme,
+            language = AppLocale.get(activity), onLanguage = { AppLocale.set(activity, it); activity.recreate() },
+            onSelect = { main.connect(it) }, onEdit = { go(Route.Connect(it.id)) }, onDelete = { main.remove(it.id) },
+            onAdd = { go(Route.Connect(null)) },
+          )
+        }
+      }
+    }
+    SnackbarHost(snack, Modifier.align(Alignment.BottomCenter))
   }
 }
 
@@ -177,9 +284,12 @@ private fun LinkBanner(link: LinkState, onRetry: () -> Unit, onEdit: () -> Unit)
       is LinkState.Connecting -> Text(stringResource(R.string.connecting), style = MaterialTheme.typography.titleMedium)
       is LinkState.Failed -> {
         Text(stringResource(R.string.offline), style = MaterialTheme.typography.titleMedium)
-        Text(link.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+        Text(failureText(link), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
         if (link.needsSignIn) Button(onClick = onEdit) { Text(stringResource(R.string.action_sign_in)) }
-        else Button(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
+        else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+          Button(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
+          androidx.compose.material3.OutlinedButton(onClick = onEdit) { Text(stringResource(R.string.connect_edit_title)) }
+        }
       }
       else -> Button(onClick = onRetry) { Text(stringResource(R.string.action_connect)) }
     }

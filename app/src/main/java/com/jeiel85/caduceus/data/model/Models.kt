@@ -95,3 +95,52 @@ data class ApprovalRequest(
   val description: String,
   val choices: List<String>,
 )
+
+data class UsageTotals(
+  val days: Int,
+  val inputTokens: Long,
+  val outputTokens: Long,
+  val cacheReadTokens: Long,
+  val estimatedCost: Double,
+  val sessions: Int,
+  val apiCalls: Int,
+)
+
+data class UsageDay(val day: String, val tokens: Long, val cost: Double, val sessions: Int)
+data class UsageModel(val model: String, val tokens: Long, val cost: Double, val sessions: Int)
+data class Usage(val totals: UsageTotals, val daily: List<UsageDay>, val models: List<UsageModel>)
+
+data class SystemStats(
+  val hermesVersion: String,
+  val os: String,
+  val arch: String,
+  val cpuCount: Int,
+  val cpuPercent: Double,
+  val memUsed: Long,
+  val memTotal: Long,
+  val diskUsed: Long,
+  val diskTotal: Long,
+  val uptimeSeconds: Long,
+  val loadAvg: Double?,
+)
+
+data class UpdateInfo(val currentVersion: String, val updateAvailable: Boolean, val message: String)
+
+data class Platform(
+  val id: String,
+  val name: String,
+  val enabled: Boolean,
+  val configured: Boolean,
+  val state: String,
+  val errorMessage: String?,
+)
+
+data class PairingRequest(val platform: String, val requestId: String, val userId: String, val userName: String, val ageMinutes: Int)
+data class PairedUser(val platform: String, val userId: String, val userName: String)
+data class Pairing(val pending: List<PairingRequest>, val approved: List<PairedUser>)
+
+data class Skill(val name: String, val description: String, val category: String, val enabled: Boolean, val locked: Boolean, val usage: Int)
+
+data class McpServer(val name: String, val enabled: Boolean, val transport: String, val detail: String)
+
+data class CronRun(val sessionId: String, val startedAt: Double, val endReason: String, val messageCount: Int)

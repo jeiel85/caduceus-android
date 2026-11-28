@@ -149,4 +149,18 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
   }
 
   fun consumeToast() { _toast.value = null }
+
+  fun renameSession(s: SessionSummary, title: String, done: String) = viewModelScope.launch {
+    runCatching { withApi { it.renameSession(s.id, title) } }
+      .onSuccess { _toast.value = done; _sessions.update { st -> st.copy(items = st.items.map { if (it.id == s.id) it.copy(title = title) else it }) } }
+      .onFailure { e -> _toast.value = e.message }
+  }
+
+  fun deleteSession(s: SessionSummary, done: String) = viewModelScope.launch {
+    runCatching { withApi { it.deleteSession(s.id) } }
+      .onSuccess { _toast.value = done; _sessions.update { st -> st.copy(items = st.items.filterNot { it.id == s.id }) } }
+      .onFailure { e -> _toast.value = e.message }
+  }
+
+  suspend fun cronRuns(job: CronJob) = withApi { it.cronRuns(job.id) }
 }

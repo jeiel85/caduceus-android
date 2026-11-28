@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.jeiel85.caduceus.AppLocale
 import com.jeiel85.caduceus.BuildConfig
 import com.jeiel85.caduceus.R
 import com.jeiel85.caduceus.data.model.ServerConfig
@@ -56,6 +57,8 @@ fun SettingsScreen(
   activeId: String?,
   theme: ThemeMode,
   onTheme: (ThemeMode) -> Unit,
+  language: String,
+  onLanguage: (String) -> Unit,
   onSelect: (ServerConfig) -> Unit,
   onEdit: (ServerConfig) -> Unit,
   onDelete: (ServerConfig) -> Unit,
@@ -93,6 +96,16 @@ fun SettingsScreen(
         ThemeMode.entries.forEachIndexed { i, m ->
           SegmentedButton(theme == m, { onTheme(m) }, SegmentedButtonDefaults.itemShape(i, ThemeMode.entries.size)) {
             Text(stringResource(when (m) { ThemeMode.SYSTEM -> R.string.theme_system; ThemeMode.DARK -> R.string.theme_dark; ThemeMode.LIGHT -> R.string.theme_light }))
+          }
+        }
+      }
+    }
+    item { SectionTitle(stringResource(R.string.settings_language)) }
+    item {
+      SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        AppLocale.supported.forEachIndexed { i, tag ->
+          SegmentedButton(language == tag, { if (language != tag) onLanguage(tag) }, SegmentedButtonDefaults.itemShape(i, AppLocale.supported.size)) {
+            Text(stringResource(when (tag) { "ko" -> R.string.lang_ko; "en" -> R.string.lang_en; else -> R.string.lang_system }))
           }
         }
       }

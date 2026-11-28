@@ -53,7 +53,7 @@ fun UpdateSection() {
     }
   }) { Text(stringResource(R.string.settings_update)) }
   result?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-  latestUrl?.let { url -> TextButton(onClick = { uri.openUri(url) }) { Text("GitHub Releases ↗") } }
+  latestUrl?.let { url -> TextButton(onClick = { uri.openUri(url) }) { Text(stringResource(R.string.update_open)) } }
 }
 
 internal fun isNewer(candidate: String, current: String): Boolean {

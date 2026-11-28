@@ -130,6 +130,8 @@ dependencies {
   implementation(libs.androidx.compose.material.icons.extended)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.okhttp)
+  // QR scan without a camera permission: Google Play services shows its own scanner UI.
+  implementation(libs.play.services.code.scanner)
   // SSH tunnel to a dashboard that only listens on the server's loopback (docs/DESIGN.md §5.3).
   implementation(libs.jsch)
   // Ed25519 / modern KEX for JSch on Android, whose JCE lacks them.

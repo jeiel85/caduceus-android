@@ -1,6 +1,6 @@
 package com.jeiel85.caduceus.data.net
 
-import com.jeiel85.caduceus.data.model.CronJob
+import com.jeiel85.caduceus.data.model.*
 import com.jeiel85.caduceus.data.model.PlatformState
 import com.jeiel85.caduceus.data.model.Profile
 import com.jeiel85.caduceus.data.model.ServerStatus
@@ -87,6 +87,120 @@ class HermesApi(private val http: OkHttpClient, private val origin: HttpUrl, pri
 
   /** Single-use 30 s ticket for the `/api/ws` upgrade (`POST /api/auth/ws-ticket`). */
   fun wsTicket(): String = JSONObject(post("/api/auth/ws-ticket", JSONObject())).getString("ticket")
+
+
+  // ── management (dashboard parity, docs/DESIGN.md §3.6) ────────────────────────────
+
+  fun usage(days: Int): Usage {
+    val o = JSONObject(get("/api/analytics/usage?days=$days"))
+    val t = o.optJSONObject("totals") ?: JSONObject()
+    val actual = t.optDouble("total_actual_cost", 0.0)
+    return Usage(
+      totals = UsageTotals(
+        days = o.optInt("period_days", days), inputTokens = t.optLong("total_input"), outputTokens = t.optLong("total_output"),
+        cacheReadTokens = t.optLong("total_cache_read"),
+        estimatedCost = if (actual > 0) actual else t.optDouble("total_estimated_cost", 0.0),
+        sessions = t.optInt("total_sessions"), apiCalls = t.optInt("total_api_calls"),
+      ),
+      daily = o.optJSONArray("daily").objects().map {
+        UsageDay(it.optString("day"), it.optLong("input_tokens") + it.optLong("output_tokens"), it.optDouble("estimated_cost", 0.0), it.optInt("sessions"))
+      },
+      models = o.optJSONArray("by_model").objects().map {
+        UsageModel(it.optString("model"), it.optLong("input_tokens") + it.optLong("output_tokens"), it.optDouble("estimated_cost", 0.0), it.optInt("sessions"))
+      }.sortedByDescending { it.cost },
+    )
+  }
+
+  fun systemStats(): SystemStats {
+    val o = JSONObject(get("/api/system/stats"))
+    val mem = o.optJSONObject("memory") ?: JSONObject()
+    val disk = o.optJSONObject("disk") ?: JSONObject()
+    return SystemStats(
+      hermesVersion = o.optString("hermes_version"), os = (o.optString("os") + " " + o.optString("os_release")).trim(),
+      arch = o.optString("arch"), cpuCount = o.optInt("cpu_count"), cpuPercent = o.optDouble("cpu_percent", 0.0),
+      memUsed = mem.optLong("used"), memTotal = mem.optLong("total"), diskUsed = disk.optLong("used"), diskTotal = disk.optLong("total"),
+      uptimeSeconds = o.optLong("uptime_seconds"),
+      loadAvg = o.optJSONArray("load_avg")?.optDouble(0)?.takeUnless { it.isNaN() },
+    )
+  }
+
+  fun updateCheck(): UpdateInfo {
+    val o = JSONObject(get("/api/hermes/update/check"))
+    return UpdateInfo(o.optString("current_version"), o.optBoolean("update_available"), o.optString("message"))
+  }
+
+  fun restartGateway() { post("/api/gateway/restart", JSONObject()) }
+
+  fun platforms(): List<Platform> = JSONObject(get("/api/messaging/platforms")).optJSONArray("platforms").objects().map {
+    Platform(
+      it.optString("id"), it.optString("name").ifEmpty { it.optString("id") }, it.optBoolean("enabled"), it.optBoolean("configured"),
+      it.optString("state"), it.optStringOrNull("error_message"),
+    )
+  }
+
+  fun pairing(): Pairing {
+    val o = JSONObject(get("/api/pairing"))
+    return Pairing(
+      pending = o.optJSONArray("pending").objects().map {
+        PairingRequest(it.optString("platform"), it.optString("request_id"), it.optString("user_id"), it.optString("user_name"), it.optInt("age_minutes"))
+      },
+      approved = o.optJSONArray("approved").objects().map { PairedUser(it.optString("platform"), it.optString("user_id"), it.optString("user_name")) },
+    )
+  }
+
+  fun approvePairing(r: PairingRequest) {
+    post("/api/pairing/approve", JSONObject().put("platform", r.platform).put("request_id", r.requestId))
+  }
+
+  fun revokePairing(u: PairedUser) {
+    post("/api/pairing/revoke", JSONObject().put("platform", u.platform).put("user_id", u.userId))
+  }
+
+  fun skills(profile: String?): List<Skill> {
+    val body = get("/api/skills" + (profile?.let { "?profile=" + enc(it) } ?: ""))
+    val arr = if (body.trimStart().startsWith("[")) JSONArray(body) else JSONObject(body).optJSONArray("skills")
+    return arr.objects().map {
+      Skill(it.optString("name"), it.optString("description"), it.optString("category"), it.optBoolean("enabled", true), it.optBoolean("locked"), it.optInt("usage"))
+    }
+  }
+
+  fun setSkillEnabled(name: String, enabled: Boolean, profile: String?) {
+    put("/api/skills/toggle", JSONObject().put("name", name).put("enabled", enabled).apply { profile?.let { put("profile", it) } })
+  }
+
+  fun mcpServers(): List<McpServer> = JSONObject(get("/api/mcp/servers")).optJSONArray("servers").objects().map {
+    McpServer(
+      it.optString("name"), it.optBoolean("enabled", true),
+      it.optString("transport").ifEmpty { if (it.has("url")) "http" else "stdio" },
+      it.optString("url").ifEmpty { it.optString("command") },
+    )
+  }
+
+  fun setMcpEnabled(name: String, enabled: Boolean) {
+    put("/api/mcp/servers/" + enc(name) + "/enabled", JSONObject().put("enabled", enabled))
+  }
+
+  fun logs(file: String, lines: Int, level: String?): List<String> {
+    val q = "/api/logs?file=" + enc(file) + "&lines=$lines" + (level?.let { "&level=" + enc(it) } ?: "")
+    return JSONObject(get(q)).optJSONArray("lines")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
+  }
+
+  fun renameSession(id: String, title: String) { patch("/api/sessions/" + enc(id), JSONObject().put("title", title)) }
+
+  fun deleteSession(id: String) { call(Request.Builder().url(url("/api/sessions/" + enc(id))).delete()) }
+
+  fun cronRuns(jobId: String, limit: Int = 10): List<CronRun> =
+    JSONObject(get("/api/cron/jobs/" + enc(jobId) + "/runs?limit=$limit")).optJSONArray("runs").objects().map {
+      CronRun(it.optString("id"), it.optDouble("started_at", 0.0), it.optString("end_reason"), it.optInt("message_count"))
+    }
+
+  private fun enc(s: String): String = java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+
+  private fun put(path: String, body: JSONObject): String =
+    call(Request.Builder().url(url(path)).put(body.toString().toRequestBody(json)))
+
+  private fun patch(path: String, body: JSONObject): String =
+    call(Request.Builder().url(url(path)).patch(body.toString().toRequestBody(json)))
 
   private fun get(path: String): String = call(Request.Builder().url(url(path)).get())
 

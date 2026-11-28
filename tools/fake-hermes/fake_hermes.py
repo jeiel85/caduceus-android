@@ -56,6 +56,39 @@ CRON = [
 ]
 
 
+# Korean canned content for screenshots: FAKE_LANG=ko python fake_hermes.py
+import os
+if os.environ.get("FAKE_LANG") == "ko":
+    PROFILES[1]["description"] = "도구 릴리스 감시와 웹 조사"
+    PROFILES[2]["description"] = "공지·게시글 초안 작성"
+    SESSIONS[:] = [
+        {"id": "20261127_081204_a1", "title": "오늘의 IT 뉴스", "preview": "중요한 소식 3개를 출처와 함께", "started_at": now - 3600, "message_count": 34, "source": "telegram"},
+        {"id": "20261127_070000_b2", "title": "아침 브리핑", "preview": "날씨, 일정, CI 상태", "started_at": now - 4 * 3600, "message_count": 2, "source": "cron"},
+        {"id": "20261126_221500_c3", "title": "markleaf CI 불안정 해결", "preview": "계측 테스트가 왜 시간 초과될까?", "started_at": now - 26 * 3600, "message_count": 18, "source": "tui"},
+    ]
+    HISTORY.clear()
+    HISTORY["20261126_221500_c3"] = [
+        {"role": "user", "text": "계측 테스트가 왜 시간 초과될까?", "row_id": 1},
+        {"role": "assistant", "text": "그 러너에서 에뮬레이터가 **KVM** 없이 부팅됩니다. 이렇게 켜세요:\n\n```yaml\n- name: Enable KVM\n  run: sudo udevadm trigger --name-match=kvm\n```", "row_id": 2},
+    ]
+    for j, n in zip(CRON, ["아침 브리핑", "GitHub CI 감시", "주간 이슈 정리"]):
+        j["name"] = n
+    CRON[1]["schedule_display"] = "30분마다"
+    ANSWER_KO = """**hermes-a1** 상태를 확인했습니다.
+
+1. 게이트웨이가 `running` 상태이고 프로필은 3개입니다.
+2. 텔레그램 봇이 모두 연결돼 있습니다.
+3. 자동화 하나가 실패 중입니다: *GitHub CI 감시*
+
+```bash
+hermes -p dev cron list
+```
+
+자세한 내용은 [Hermes 문서](https://hermes-agent.nousresearch.com/)를 참고하세요."""
+else:
+    ANSWER_KO = None
+
+
 def b64url(b: bytes) -> str:
     return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
 
@@ -177,6 +210,10 @@ hermes -p dev cron list
 See [the Hermes docs](https://hermes-agent.nousresearch.com/) for more."""
 
 
+def answer_text():
+    return ANSWER_KO or ANSWER
+
+
 async def gateway_ws(req):
     if req.query.get("ticket") not in tickets:
         return web.Response(status=403)
@@ -197,25 +234,26 @@ async def gateway_ws(req):
         await event("session.title", sid, {"title": text[:40]})
         await event("thinking.delta", sid, {"text": "(¬_¬) cogitating..."})
         await asyncio.sleep(0.8)
-        if "rm " in text or "delete" in text.lower():
+        if "rm " in text or "delete" in text.lower() or "삭제" in text or "지워" in text or "자동화" in text:
             rid = "srq-" + secrets.token_hex(6)
             fut = asyncio.get_running_loop().create_future()
             answers[rid] = fut
             await send({"jsonrpc": "2.0", "id": rid, "method": "approval", "params": {
-                "session_id": sid, "command": "rm -rf ~/projects/tmp-build", "description": "Delete a build directory",
+                "session_id": sid, "command": "hermes -p dev cron run a1b2c3d4e5f6" if "자동화" in text else "rm -rf ~/projects/tmp-build", "description": ("실패한 크론 작업 다시 실행" if "자동화" in text else "빌드 디렉터리 삭제") if ANSWER_KO else "Delete a build directory",
                 "choices": ["once", "session", "always", "deny"], "request_id": rid}})
             choice = (await fut).get("choice", "deny")
-            reply = "Deleted the directory." if choice != "deny" else "Okay, I left it alone."
+            reply = (("GitHub CI 감시를 다시 실행했습니다. 이번에는 성공했습니다." if "자동화" in text else "디렉터리를 지웠습니다.") if choice != "deny" else "알겠습니다. 그대로 두었습니다.") if ANSWER_KO else ("Deleted the directory." if choice != "deny" else "Okay, I left it alone.")
             await event("message.delta", sid, {"text": reply, "turn_id": turn})
             await event("message.complete", sid, {"text": reply, "status": "complete"})
             return
         await event("tool.start", sid, {"tool_id": "t1", "name": "terminal", "preview": "hermes status"})
         await asyncio.sleep(0.6)
         await event("tool.complete", sid, {"tool_id": "t1", "name": "terminal", "summary": "ok"})
-        for i in range(0, len(ANSWER), 12):
-            await event("message.delta", sid, {"text": ANSWER[i:i + 12], "turn_id": turn})
+        text_out = answer_text()
+        for i in range(0, len(text_out), 12):
+            await event("message.delta", sid, {"text": text_out[i:i + 12], "turn_id": turn})
             await asyncio.sleep(0.03)
-        await event("message.complete", sid, {"text": ANSWER, "status": "complete"})
+        await event("message.complete", sid, {"text": text_out, "status": "complete"})
 
     await event("gateway.ready", "", {"skin": {"name": "default"}})
     async for msg in ws:
@@ -243,6 +281,137 @@ async def gateway_ws(req):
         else:
             await send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": "unknown method"}})
     return ws
+
+
+# ── management routes (Manage tab) ──────────────────────────────────────────────
+PAIRING = {"pending": [{"platform": "telegram", "request_id": "req-7f3a", "user_id": "551203", "user_name": "minji", "age_minutes": 4}],
+           "approved": [{"platform": "telegram", "user_id": "100200", "user_name": "jeiel"}]}
+SKILLS = [
+    {"name": "web-research", "description": "Search the web and summarize sources", "category": "research", "locked": False, "enabled": True, "usage": 42},
+    {"name": "github-ci", "description": "Inspect failing GitHub Actions runs", "category": "devops", "locked": False, "enabled": True, "usage": 17},
+    {"name": "threads-publish", "description": "Draft and publish Threads posts", "category": "writing", "locked": False, "enabled": False, "usage": 3},
+    {"name": "hermes-agent", "description": "Use and configure Hermes itself", "category": "core", "locked": True, "enabled": True, "usage": 7},
+]
+MCP = [{"name": "searxng", "enabled": True, "url": "http://searxng:8080/mcp"}, {"name": "filesystem", "enabled": False, "command": "npx @modelcontextprotocol/server-filesystem /opt/workspace"}]
+
+
+async def usage(req):
+    days = int(req.query.get("days", "7"))
+    daily = [{"day": "2026-11-%02d" % (28 - i), "input_tokens": 900 + i * 37 % 500, "output_tokens": 4000 + (i * 977) % 9000,
+              "estimated_cost": round(0.05 + ((i * 13) % 20) / 100, 2), "sessions": 3 + i % 5} for i in range(days)][::-1]
+    return web.json_response({"daily": daily, "by_model": [
+        {"model": "claude-sonnet-5-5", "input_tokens": 8000, "output_tokens": 52000, "estimated_cost": 0.82, "sessions": 21},
+        {"model": "claude-haiku-5-5", "input_tokens": 3000, "output_tokens": 15000, "estimated_cost": 0.19, "sessions": 26}],
+        "totals": {"total_input": 11000, "total_output": 67000, "total_cache_read": 2289303, "total_estimated_cost": 1.01,
+                   "total_actual_cost": 0, "total_sessions": 47, "total_api_calls": 104}, "period_days": days})
+
+
+async def system_stats(_):
+    return web.json_response({"os": "Linux", "os_release": "7.0.0-oracle", "arch": "aarch64", "hermes_version": "0.23.4", "cpu_count": 2,
+        "memory": {"total": 12504403968, "used": 2333655040}, "disk": {"total": 47321268224, "used": 26132000768},
+        "cpu_percent": 12.5, "load_avg": [0.31], "uptime_seconds": 299662})
+
+
+async def update_check(_):
+    return web.json_response({"current_version": "0.23.4", "update_available": False, "message": "Hermes updates are managed outside this container."})
+
+
+async def gateway_restart(_):
+    return web.json_response({"ok": True, "pid": 1234, "name": "gateway-restart"})
+
+
+async def platforms(_):
+    return web.json_response({"platforms": [
+        {"id": "telegram", "name": "Telegram", "enabled": True, "configured": True, "state": "connected", "error_message": None},
+        {"id": "discord", "name": "Discord", "enabled": True, "configured": True, "state": "error", "error_message": "401 Unauthorized: token was reset"},
+        {"id": "slack", "name": "Slack", "enabled": False, "configured": False, "state": "disabled", "error_message": None}]})
+
+
+async def pairing(_):
+    return web.json_response(PAIRING)
+
+
+async def pairing_approve(req):
+    body = await req.json()
+    r = next((x for x in PAIRING["pending"] if x["request_id"] == body.get("request_id")), None)
+    if not r:
+        return web.json_response({"detail": "not found"}, status=404)
+    PAIRING["pending"].remove(r)
+    PAIRING["approved"].append({"platform": r["platform"], "user_id": r["user_id"], "user_name": r["user_name"]})
+    return web.json_response({"ok": True})
+
+
+async def pairing_revoke(req):
+    body = await req.json()
+    PAIRING["approved"][:] = [u for u in PAIRING["approved"] if u["user_id"] != body.get("user_id")]
+    return web.json_response({"ok": True})
+
+
+async def skills(_):
+    return web.json_response(SKILLS)
+
+
+async def skill_toggle(req):
+    body = await req.json()
+    for sk in SKILLS:
+        if sk["name"] == body["name"]:
+            sk["enabled"] = body["enabled"]
+    return web.json_response({"ok": True})
+
+
+async def mcp_servers(_):
+    return web.json_response({"servers": MCP})
+
+
+async def mcp_enabled(req):
+    body = await req.json()
+    for m in MCP:
+        if m["name"] == req.match_info["name"]:
+            m["enabled"] = body["enabled"]
+    return web.json_response({"ok": True})
+
+
+async def logs(req):
+    lvl = req.query.get("level")
+    lines = [
+        "2026-11-28 01:30:00,101 INFO gateway.run: telegram connected",
+        "2026-11-28 01:30:12,442 INFO agent.loop: session 20261128_0130 started (claude-haiku-5-5)",
+        "2026-11-28 01:31:02,019 WARNING tools.web: search backend slow (2.4s)",
+        "2026-11-28 01:32:40,877 ERROR gateway.discord: 401 Unauthorized: token was reset",
+        "2026-11-28 01:33:05,300 INFO cron.scheduler: next run 'Morning briefing' at 07:30",
+    ]
+    if lvl:
+        lines = [l for l in lines if f" {lvl} " in l]
+    return web.json_response({"file": req.query.get("file", "agent"), "lines": lines})
+
+
+async def session_patch(req):
+    body = await req.json()
+    for s_ in SESSIONS:
+        if s_["id"] == req.match_info["id"]:
+            s_["title"] = body.get("title", s_["title"])
+    return web.json_response({"ok": True})
+
+
+async def session_delete(req):
+    SESSIONS[:] = [s_ for s_ in SESSIONS if s_["id"] != req.match_info["id"]]
+    return web.json_response({"ok": True})
+
+
+async def cron_runs(_):
+    return web.json_response({"runs": [
+        {"id": "20261128_073000_r1", "started_at": now - 2 * 3600, "end_reason": "completed", "message_count": 2},
+        {"id": "20261127_073000_r0", "started_at": now - 26 * 3600, "end_reason": "completed", "message_count": 2}]})
+
+
+MANAGE_ROUTES = [
+    ("GET", "/api/analytics/usage", usage), ("GET", "/api/system/stats", system_stats), ("GET", "/api/hermes/update/check", update_check),
+    ("POST", "/api/gateway/restart", gateway_restart), ("GET", "/api/messaging/platforms", platforms), ("GET", "/api/pairing", pairing),
+    ("POST", "/api/pairing/approve", pairing_approve), ("POST", "/api/pairing/revoke", pairing_revoke), ("GET", "/api/skills", skills),
+    ("PUT", "/api/skills/toggle", skill_toggle), ("GET", "/api/mcp/servers", mcp_servers), ("PUT", "/api/mcp/servers/{name}/enabled", mcp_enabled),
+    ("GET", "/api/logs", logs), ("PATCH", "/api/sessions/{id}", session_patch), ("DELETE", "/api/sessions/{id}", session_delete),
+    ("GET", "/api/cron/jobs/{id}/runs", cron_runs),
+]
 
 
 async def start_ssh(port: int):
@@ -276,6 +445,8 @@ def app():
         web.get("/api/sessions", sessions), web.get("/api/sessions/search", sessions), web.get("/api/cron/jobs", cron_jobs),
         web.post("/api/cron/jobs/{id}/{action}", cron_action), web.post("/api/auth/ws-ticket", ws_ticket), web.get("/api/ws", gateway_ws),
     ])
+    for method, path, h in MANAGE_ROUTES:
+        a.router.add_route(method, path, h)
     return a
 
 

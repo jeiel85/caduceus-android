@@ -30,6 +30,34 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.jeiel85.caduceus.data.model.CronRun
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import com.jeiel85.caduceus.ui.components.SkeletonList
+import com.jeiel85.caduceus.ui.components.SwipeRow
+import com.jeiel85.caduceus.ui.components.breathingAlpha
+import com.jeiel85.caduceus.ui.components.pressScale
+import com.jeiel85.caduceus.ui.components.rememberHaptics
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -60,6 +88,8 @@ import com.jeiel85.caduceus.ui.components.Health
 import com.jeiel85.caduceus.ui.components.Pill
 import com.jeiel85.caduceus.ui.components.SectionTitle
 import com.jeiel85.caduceus.ui.components.relativeTime
+import com.jeiel85.caduceus.ui.components.sourceLabel
+import com.jeiel85.caduceus.ui.components.statusLabel
 import com.jeiel85.caduceus.ui.theme.Brand
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -71,30 +101,48 @@ fun HomeScreen(
   onRefresh: () -> Unit,
   onNewChat: (Profile) -> Unit,
   onOpenCron: () -> Unit,
+  pendingPairings: Int = 0,
+  onOpenPairing: () -> Unit = {},
 ) {
   PullToRefreshBox(isRefreshing = overview.loading, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxSize()) {
       item {
-        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Brand.heroGradient).padding(20.dp)) {
+        val glow = breathingAlpha()
+        Box(
+          Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Brand.heroGradient)
+            .background(Brush.radialGradient(listOf(Brand.Gold.copy(alpha = glow * 0.35f), Color.Transparent), radius = 520f))
+            .padding(20.dp),
+        ) {
           Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
               BrandMark(size = 44.dp)
               Spacer(Modifier.size(12.dp))
               Column(Modifier.weight(1f)) {
                 Text(serverName, style = MaterialTheme.typography.titleLarge, color = Brand.GoldSoft)
-                Text(version?.let { "Hermes Agent v$it" } ?: stringResource(R.string.connecting), style = MaterialTheme.typography.bodySmall, color = Brand.Sky)
+                Text(version?.let { stringResource(R.string.hermes_version, it) } ?: stringResource(R.string.connecting), style = MaterialTheme.typography.bodySmall, color = Brand.Sky)
               }
             }
             overview.status?.let { st ->
               Pill(
-                if (st.gatewayRunning) stringResource(R.string.home_gateway_running) else stringResource(R.string.home_gateway_stopped, st.gatewayState),
+                if (st.gatewayRunning) stringResource(R.string.home_gateway_running) else stringResource(R.string.home_gateway_stopped, statusLabel(st.gatewayState)),
                 if (st.gatewayRunning) Health.OK else Health.BAD,
               )
             }
           }
         }
       }
-      overview.error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
+      overview.error?.let { item { Text(stringResource(R.string.error_load, it), color = MaterialTheme.colorScheme.error) } }
+      if (pendingPairings > 0) item {
+        Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = RoundedCornerShape(20.dp),
+          modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable(onClick = onOpenPairing)) {
+          Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.PersonAdd, null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
+            Spacer(Modifier.size(10.dp))
+            Text(stringResource(R.string.home_pairing_waiting, pendingPairings), color = MaterialTheme.colorScheme.onTertiaryContainer,
+              style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+          }
+        }
+      }
       overview.status?.platforms?.takeIf { it.isNotEmpty() }?.let { platforms ->
         item {
           SectionTitle(stringResource(R.string.home_platforms))
@@ -110,7 +158,8 @@ fun HomeScreen(
           val active = overview.cron.count { it.enabled && !it.paused }
           val paused = overview.cron.count { it.paused || !it.enabled }
           val failing = overview.cron.count { it.lastStatus == "error" || it.lastStatus == "failed" || !it.lastError.isNullOrEmpty() }
-          GlassCard(Modifier.clickable(onClick = onOpenCron)) {
+          val src = remember { MutableInteractionSource() }
+          GlassCard(Modifier.pressScale(src).clip(RoundedCornerShape(24.dp)).clickable(src, LocalIndication.current, onClick = onOpenCron)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
               Icon(Icons.Filled.Schedule, null, tint = MaterialTheme.colorScheme.secondary)
               Spacer(Modifier.size(10.dp))
@@ -124,15 +173,17 @@ fun HomeScreen(
         }
       }
       if (overview.profiles.isNotEmpty()) item { SectionTitle(stringResource(R.string.home_profiles)) }
-      items(overview.profiles, key = { "p-" + it.name }) { p -> ProfileCard(p, onNewChat) }
-      if (overview.loading && overview.status == null) item { Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+      items(overview.profiles, key = { "p-" + it.name }) { p -> Box(Modifier.animateItem()) { ProfileCard(p, onNewChat) } }
+      if (overview.loading && overview.status == null) item { SkeletonList(rows = 3, height = 110.dp) }
     }
   }
 }
 
 @Composable
 private fun ProfileCard(p: Profile, onNewChat: (Profile) -> Unit) {
-  GlassCard {
+  val haptics = rememberHaptics()
+  val src = remember { MutableInteractionSource() }
+  GlassCard(Modifier.pressScale(src, 0.98f)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Box(Modifier.size(42.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
         Icon(if (p.isDefault) Icons.Filled.Bolt else Icons.Filled.SmartToy, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
@@ -147,7 +198,7 @@ private fun ProfileCard(p: Profile, onNewChat: (Profile) -> Unit) {
         if (p.description.isNotEmpty()) Text(p.description, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
       }
     }
-    FilledTonalButton(onClick = { onNewChat(p) }, modifier = Modifier.fillMaxWidth()) {
+    FilledTonalButton(onClick = { haptics.confirm(); onNewChat(p) }, modifier = Modifier.fillMaxWidth(), interactionSource = src) {
       Icon(Icons.Filled.Add, null, Modifier.size(18.dp)); Spacer(Modifier.size(6.dp)); Text(stringResource(R.string.home_new_chat))
     }
   }
@@ -162,7 +213,27 @@ fun SessionsScreen(
   onProfile: (String?) -> Unit,
   onRefresh: () -> Unit,
   onOpen: (SessionSummary) -> Unit,
+  onRename: (SessionSummary, String) -> Unit,
+  onDelete: (SessionSummary) -> Unit,
 ) {
+  var renaming by remember { mutableStateOf<SessionSummary?>(null) }
+  var deleting by remember { mutableStateOf<SessionSummary?>(null) }
+  renaming?.let { s ->
+    var title by remember(s.id) { mutableStateOf(s.title) }
+    AlertDialog(
+      onDismissRequest = { renaming = null },
+      title = { Text(stringResource(R.string.chats_rename)) },
+      text = { OutlinedTextField(title, { title = it }, singleLine = true, modifier = Modifier.fillMaxWidth()) },
+      confirmButton = { TextButton(onClick = { onRename(s, title.trim()); renaming = null }, enabled = title.isNotBlank()) { Text(stringResource(R.string.action_ok)) } },
+      dismissButton = { TextButton(onClick = { renaming = null }) { Text(stringResource(R.string.action_cancel)) } },
+    )
+  }
+  deleting?.let { s ->
+    com.jeiel85.caduceus.ui.admin.ConfirmDialog(
+      stringResource(R.string.chats_delete_confirm, s.title.ifEmpty { s.preview.ifEmpty { s.id } }), stringResource(R.string.action_delete),
+      { deleting = null },
+    ) { onDelete(s); deleting = null }
+  }
   PullToRefreshBox(isRefreshing = state.loading, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
       item {
@@ -182,14 +253,23 @@ fun SessionsScreen(
       if (!state.loading && state.items.isEmpty()) item {
         Text(stringResource(R.string.chats_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(24.dp))
       }
-      items(state.items, key = { it.id }) { s -> SessionRow(s, onOpen) }
+      if (state.loading && state.items.isEmpty()) item { SkeletonList(rows = 5) }
+      items(state.items, key = { it.id }) { s ->
+        Box(Modifier.animateItem()) { SwipeRow(onSwiped = { deleting = s }) { SessionRow(s, onOpen, onRename = { renaming = it }, onDelete = { deleting = it }) } }
+      }
     }
   }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SessionRow(s: SessionSummary, onOpen: (SessionSummary) -> Unit) {
-  Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable { onOpen(s) }) {
+private fun SessionRow(s: SessionSummary, onOpen: (SessionSummary) -> Unit, onRename: (SessionSummary) -> Unit, onDelete: (SessionSummary) -> Unit) {
+  var menu by remember { mutableStateOf(false) }
+  val src = remember { MutableInteractionSource() }
+  val haptics = rememberHaptics()
+  Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(20.dp),
+    modifier = Modifier.fillMaxWidth().pressScale(src, 0.97f).clip(RoundedCornerShape(20.dp))
+      .combinedClickable(src, LocalIndication.current, onLongClick = { haptics.confirm(); menu = true }) { haptics.tick(); onOpen(s) }) {
     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
       Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
         Icon(sourceIcon(s.source), null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(20.dp))
@@ -198,9 +278,16 @@ private fun SessionRow(s: SessionSummary, onOpen: (SessionSummary) -> Unit) {
       Column(Modifier.weight(1f)) {
         Text(s.title.ifEmpty { s.preview.ifEmpty { s.id } }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (s.preview.isNotEmpty() && s.title.isNotEmpty()) Text(s.preview, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text("${s.source} · ${stringResource(R.string.chats_messages, s.messageCount)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+        Text("${sourceLabel(s.source)} · ${stringResource(R.string.chats_messages, s.messageCount)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
       }
       Text(relativeTime(s.startedAtEpochSec), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Box {
+        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.chats_more)) }
+        DropdownMenu(menu, { menu = false }) {
+          DropdownMenuItem(text = { Text(stringResource(R.string.chats_rename)) }, onClick = { menu = false; onRename(s) })
+          DropdownMenuItem(text = { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; onDelete(s) })
+        }
+      }
     }
   }
 }
@@ -213,17 +300,54 @@ private fun sourceIcon(source: String): ImageVector = when (source) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CronScreen(jobs: List<CronJob>, loading: Boolean, onRefresh: () -> Unit, onAction: (CronJob, String) -> Unit) {
+fun CronScreen(
+  jobs: List<CronJob>, loading: Boolean, onRefresh: () -> Unit, onAction: (CronJob, String) -> Unit,
+  loadRuns: suspend (CronJob) -> List<CronRun>, onOpenRun: (CronRun, CronJob) -> Unit,
+) {
+  var detail by remember { mutableStateOf<CronJob?>(null) }
+  detail?.let { j ->
+    var runs by remember(j.id) { mutableStateOf<List<CronRun>?>(null) }
+    LaunchedEffect(j.id) { runs = runCatching { loadRuns(j) }.getOrDefault(emptyList()) }
+    ModalBottomSheet(onDismissRequest = { detail = null }) {
+      LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { Text(j.name.ifEmpty { j.id }, style = MaterialTheme.typography.titleLarge) }
+        item { Text("${j.scheduleDisplay} · ${j.profile}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        item { SectionTitle(stringResource(R.string.cron_prompt)) }
+        item {
+          Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(16.dp)) {
+            Text(j.prompt, Modifier.padding(14.dp).fillMaxWidth(), style = MaterialTheme.typography.bodySmall, maxLines = 14, overflow = TextOverflow.Ellipsis)
+          }
+        }
+        item { SectionTitle(stringResource(R.string.cron_runs)) }
+        val r = runs
+        if (r == null) item { CircularProgressIndicator(Modifier.padding(8.dp)) }
+        else if (r.isEmpty()) item { Text(stringResource(R.string.cron_runs_empty), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        else items(r, key = { "run-" + it.sessionId }) { run ->
+          Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { detail = null; onOpenRun(run, j) }) {
+            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+              Text(relativeTime(run.startedAt), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+              Text(stringResource(R.string.chats_messages, run.messageCount), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+          }
+        }
+      }
+    }
+  }
   PullToRefreshBox(isRefreshing = loading, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize()) {
       if (jobs.isEmpty() && !loading) item { Text(stringResource(R.string.cron_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(24.dp)) }
-      items(jobs, key = { it.id }) { j -> CronCard(j, onAction) }
+      if (loading && jobs.isEmpty()) item { SkeletonList(rows = 3, height = 150.dp) }
+      items(jobs, key = { it.id }) { j -> Box(Modifier.animateItem()) { CronCard(j, onAction) { detail = j } } }
     }
   }
 }
 
 @Composable
-private fun CronCard(j: CronJob, onAction: (CronJob, String) -> Unit) {
+private fun CronCard(j: CronJob, onAction: (CronJob, String) -> Unit, onDetails: () -> Unit) {
+  val haptics = rememberHaptics()
+  var fired by remember(j.id) { mutableStateOf(false) }
+  LaunchedEffect(fired) { if (fired) { kotlinx.coroutines.delay(1800); fired = false } }
   val failing = j.lastStatus == "error" || j.lastStatus == "failed" || !j.lastError.isNullOrEmpty()
   val paused = j.paused || !j.enabled
   GlassCard {
@@ -235,16 +359,21 @@ private fun CronCard(j: CronJob, onAction: (CronJob, String) -> Unit) {
         Text(j.name.ifEmpty { j.id }, style = MaterialTheme.typography.titleMedium)
         Text("${j.scheduleDisplay} · ${j.profile}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
-      if (paused) Pill(stringResource(R.string.cron_paused), Health.IDLE) else j.lastStatus?.let { Pill(it, if (failing) Health.BAD else Health.OK) }
+      IconButton(onClick = onDetails) { Icon(Icons.Filled.Info, stringResource(R.string.cron_details), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+      if (paused) Pill(stringResource(R.string.cron_paused), Health.IDLE) else j.lastStatus?.let { Pill(statusLabel(it), if (failing) Health.BAD else Health.OK) }
     }
     j.nextRunAt?.takeIf { !paused }?.let { Text(stringResource(R.string.cron_next, it.take(16).replace('T', ' ')), style = MaterialTheme.typography.bodySmall) }
     j.lastRunAt?.let { Text(stringResource(R.string.cron_last, it.take(16).replace('T', ' ')), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     j.lastError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 3, overflow = TextOverflow.Ellipsis) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      FilledTonalButton(onClick = { onAction(j, "trigger") }, modifier = Modifier.weight(1f)) {
-        Icon(Icons.Filled.PlayArrow, null, Modifier.size(18.dp)); Spacer(Modifier.size(4.dp)); Text(stringResource(R.string.cron_run_now))
+      FilledTonalButton(onClick = { haptics.confirm(); fired = true; onAction(j, "trigger") }, enabled = !fired, modifier = Modifier.weight(1f)) {
+        AnimatedContent(fired, label = "run") { done ->
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (done) Icons.Filled.Check else Icons.Filled.PlayArrow, null, Modifier.size(18.dp)); Spacer(Modifier.size(4.dp)); Text(stringResource(R.string.cron_run_now))
+          }
+        }
       }
-      OutlinedButton(onClick = { onAction(j, if (paused) "resume" else "pause") }, modifier = Modifier.weight(1f)) {
+      OutlinedButton(onClick = { haptics.tick(); onAction(j, if (paused) "resume" else "pause") }, modifier = Modifier.weight(1f)) {
         Text(stringResource(if (paused) R.string.cron_resume else R.string.cron_pause))
       }
     }

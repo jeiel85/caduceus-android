@@ -71,6 +71,22 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.graphicsLayer
+import com.jeiel85.caduceus.ui.components.Haptics
+import com.jeiel85.caduceus.ui.components.StreamingCaret
+import com.jeiel85.caduceus.ui.components.pressScale
+import com.jeiel85.caduceus.ui.components.rememberHaptics
+import kotlinx.coroutines.launch
 import com.jeiel85.caduceus.R
 import com.jeiel85.caduceus.data.model.ApprovalRequest
 import com.jeiel85.caduceus.data.model.ChatMessage
@@ -90,6 +106,9 @@ fun ChatScreen(
 ) {
   var draft by rememberSaveable { mutableStateOf("") }
   val list = rememberLazyListState()
+  val haptics = rememberHaptics()
+  val scope = rememberCoroutineScope()
+  val atBottom by remember { derivedStateOf { val info = list.layoutInfo; val last = info.visibleItemsInfo.lastOrNull(); last == null || last.index >= info.totalItemsCount - 1 } }
   val lastText = state.messages.lastOrNull()?.text?.length ?: 0
   LaunchedEffect(state.messages.size, lastText, state.approval, state.busy) {
     if (state.messages.isNotEmpty()) list.animateScrollToItem(state.messages.size)
@@ -119,22 +138,30 @@ fun ChatScreen(
       Box(Modifier.weight(1f).fillMaxWidth()) {
         when {
           state.connecting -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-          state.messages.isEmpty() -> EmptyChat(Modifier.align(Alignment.Center))
+          state.messages.isEmpty() -> EmptyChat(Modifier.align(Alignment.Center)) { haptics.confirm(); onSend(it) }
           else -> LazyColumn(
             state = list,
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier.fillMaxSize(),
           ) {
-            items(state.messages, key = { it.key }) { MessageRow(it) }
+            items(state.messages, key = { it.key }) { Box(Modifier.animateItem()) { MessageRow(it, haptics) } }
             item(key = "tail") {
               Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (state.busy && (state.thinking || state.messages.lastOrNull()?.let { it.role == Role.USER || it.text.isEmpty() } == true)) {
                   ThinkingDots(state.status ?: stringResource(R.string.chat_thinking))
                 }
-                state.approval?.let { ApprovalCard(it, onApproval) }
+                state.approval?.let { ApprovalCard(it) { c -> haptics.confirm(); onApproval(c) } }
               }
             }
+          }
+        }
+        androidx.compose.animation.AnimatedVisibility(
+          !atBottom && state.messages.isNotEmpty(), modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+          enter = androidx.compose.animation.scaleIn() + fadeIn(), exit = androidx.compose.animation.scaleOut() + fadeOut(),
+        ) {
+          SmallFloatingActionButton(onClick = { haptics.tick(); scope.launch { list.animateScrollToItem(state.messages.size) } }) {
+            Icon(Icons.Filled.KeyboardArrowDown, stringResource(R.string.chat_scroll_bottom))
           }
         }
       }
@@ -143,30 +170,43 @@ fun ChatScreen(
       }
       Composer(
         draft = draft, onDraft = { draft = it }, busy = state.busy, enabled = !state.connecting,
-        onSend = { onSend(draft); draft = "" }, onStop = onStop,
+        onSend = { haptics.confirm(); onSend(draft); draft = "" }, onStop = { haptics.confirm(); onStop() },
       )
     }
   }
 }
 
 @Composable
-private fun EmptyChat(modifier: Modifier) {
-  Column(modifier.padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    BrandMark(size = 72.dp)
-    Text(stringResource(R.string.chat_empty_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun EmptyChat(modifier: Modifier, onSuggest: (String) -> Unit) {
+  val t = rememberInfiniteTransition(label = "float")
+  val dy by t.animateFloat(-6f, 6f, infiniteRepeatable(tween(1800), RepeatMode.Reverse), label = "dy")
+  Column(modifier.padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    BrandMark(size = 76.dp, modifier = Modifier.graphicsLayer { translationY = dy })
+    Text(stringResource(R.string.chat_empty_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    Text(stringResource(R.string.suggest_title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    listOf(R.string.suggest_status, R.string.suggest_failures, R.string.suggest_news).forEach { id ->
+      val text = stringResource(id)
+      val src = remember { MutableInteractionSource() }
+      Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth().pressScale(src).clip(RoundedCornerShape(18.dp)).clickable(src, LocalIndication.current) { onSuggest(text) },
+      ) { Text(text, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium) }
+    }
   }
 }
 
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
-private fun MessageRow(m: ChatMessage) {
+private fun MessageRow(m: ChatMessage, haptics: Haptics) {
   val clipboard = LocalClipboardManager.current
+  var expanded by remember { mutableStateOf<String?>(null) }
   if (m.role == Role.USER) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
       Surface(
         color = MaterialTheme.colorScheme.primaryContainer,
         shape = RoundedCornerShape(22.dp, 22.dp, 6.dp, 22.dp),
-        modifier = Modifier.widthIn(max = 320.dp),
+        modifier = Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(22.dp, 22.dp, 6.dp, 22.dp))
+          .combinedClickable(onClick = {}, onLongClick = { haptics.confirm(); clipboard.setText(AnnotatedString(m.text)) }),
       ) {
         Text(m.text, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodyLarge)
       }
@@ -177,7 +217,7 @@ private fun MessageRow(m: ChatMessage) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
           m.tools.forEach { t ->
             AssistChip(
-              onClick = {},
+              onClick = { haptics.tick(); expanded = if (expanded == t.id) null else t.id },
               label = { Text(t.name, maxLines = 1, style = MaterialTheme.typography.labelMedium) },
               leadingIcon = {
                 if (t.done) Icon(Icons.Filled.CheckCircle, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.secondary)
@@ -188,15 +228,21 @@ private fun MessageRow(m: ChatMessage) {
             )
           }
         }
+        m.tools.firstOrNull { it.id == expanded }?.let { t ->
+          Surface(color = MaterialTheme.colorScheme.surfaceContainerLowest, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Text(t.summary.ifEmpty { t.name }, style = Mono, modifier = Modifier.padding(12.dp))
+          }
+        }
       }
       if (m.text.isNotEmpty()) {
         Row(verticalAlignment = Alignment.Top) {
           Box(Modifier.size(26.dp).clip(CircleShape).background(Brand.heroGradient), contentAlignment = Alignment.Center) { BrandMark(size = 18.dp) }
           Spacer(Modifier.size(10.dp))
           Column(Modifier.weight(1f)) {
-            MarkdownText(m.text)
+            if (m.text.isNotEmpty()) MarkdownText(m.text)
+            if (m.streaming) StreamingCaret()
             if (!m.streaming) {
-              IconButton(onClick = { clipboard.setText(AnnotatedString(m.text)) }, modifier = Modifier.size(32.dp).alpha(0.6f)) {
+              IconButton(onClick = { haptics.tick(); clipboard.setText(AnnotatedString(m.text)) }, modifier = Modifier.size(32.dp).alpha(0.6f)) {
                 Icon(Icons.Filled.ContentCopy, stringResource(R.string.chat_copy), Modifier.size(16.dp))
               }
             }

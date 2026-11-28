@@ -27,7 +27,7 @@ sealed interface LinkState {
   data object Idle : LinkState
   data class Connecting(val step: String) : LinkState
   data class Online(val server: ServerConfig, val version: String) : LinkState
-  data class Failed(val server: ServerConfig, val message: String, val needsSignIn: Boolean = false) : LinkState
+  data class Failed(val server: ServerConfig, val message: String, val needsSignIn: Boolean = false, val code: String? = null) : LinkState
 }
 
 /** One live link to the active server: optional SSH tunnel → origin → bearer tokens → REST/WS. */
@@ -85,6 +85,7 @@ class Connection(private val http: OkHttpClient, private val store: ServerStore)
         _state.value = LinkState.Failed(
           server, e.message ?: e.javaClass.simpleName,
           needsSignIn = e is AuthException && e.kind in setOf(AuthException.Kind.EXPIRED, AuthException.Kind.BAD_CREDENTIALS),
+          code = failureCode(e),
         )
         teardown()
       }
@@ -162,6 +163,15 @@ class Connection(private val http: OkHttpClient, private val store: ServerStore)
   }
 
   companion object {
+    /** Stable code for a connect failure so the UI can explain it in the user's language. */
+    fun failureCode(e: Throwable): String? = when {
+      e is AuthException -> "auth_" + e.kind.name.lowercase()
+      e is com.jeiel85.caduceus.data.ssh.HostKeyChangedException || e.cause is com.jeiel85.caduceus.data.ssh.HostKeyChangedException -> "host_key"
+      e is java.net.UnknownHostException || e is java.net.ConnectException || e is java.net.SocketTimeoutException ||
+        e is java.net.NoRouteToHostException || (e is com.jcraft.jsch.JSchException && (e.message?.contains("timeout", true) == true || e.cause is java.io.IOException)) -> "unreachable"
+      else -> null
+    }
+
     /** Accepts `host:port`, `http(s)://host[:port][/…]`; returns the origin with a trailing slash. */
     fun normalizeOrigin(raw: String): HttpUrl? {
       val s = raw.trim().ifEmpty { return null }

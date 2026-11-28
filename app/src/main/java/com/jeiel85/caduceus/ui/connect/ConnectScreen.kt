@@ -58,6 +58,13 @@ import com.jeiel85.caduceus.ui.ServerDraft
 import com.jeiel85.caduceus.ui.components.BrandMark
 import com.jeiel85.caduceus.ui.components.GlassCard
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import com.jeiel85.caduceus.data.ConnectLink
+import com.jeiel85.caduceus.ui.components.rememberHaptics
 
 @Composable
 fun ConnectScreen(
@@ -66,6 +73,7 @@ fun ConnectScreen(
   link: LinkState,
   onSubmit: (ServerDraft) -> Unit,
   onBack: (() -> Unit)?,
+  prefill: ConnectLink? = null,
 ) {
   var name by remember { mutableStateOf(existing?.name ?: "Hermes") }
   var address by remember { mutableStateOf(existing?.baseUrl ?: "") }
@@ -82,6 +90,60 @@ fun ConnectScreen(
   var remoteHost by remember { mutableStateOf(existing?.ssh?.remoteHost ?: "127.0.0.1") }
   var remotePort by remember { mutableStateOf((existing?.ssh?.remotePort ?: 9119).toString()) }
   var hostKey by remember { mutableStateOf(existing?.ssh?.hostKeyFingerprint) }
+  var notice by remember { mutableStateOf<String?>(null) }
+  var pasting by remember { mutableStateOf(false) }
+  val context = LocalContext.current
+  val haptics = rememberHaptics()
+  val loadedMsg = stringResource(R.string.link_loaded)
+  val invalidMsg = stringResource(R.string.link_invalid)
+  val scanFailedMsg = stringResource(R.string.scan_failed)
+
+  fun apply(l: ConnectLink) {
+    name = l.name; address = l.url; user = l.username
+    l.password?.let { password = it }
+    useSsh = l.ssh != null
+    l.ssh?.let { s -> sshHost = s.host; sshPort = s.port.toString(); sshUser = s.user; remoteHost = s.remoteHost; remotePort = s.remotePort.toString(); hostKey = null }
+    notice = loadedMsg
+    haptics.confirm()
+  }
+  LaunchedEffect(prefill) { prefill?.let(::apply) }
+
+  val preparingMsg = stringResource(R.string.scan_preparing)
+  fun scan() {
+    runCatching {
+      val scanner = com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(
+        context,
+        com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions.Builder()
+          .setBarcodeFormats(com.google.mlkit.vision.barcode.common.Barcode.FORMAT_QR_CODE).build(),
+      )
+      fun start() {
+        scanner.startScan()
+          .addOnSuccessListener { code -> ConnectLink.parse(code.rawValue.orEmpty())?.let(::apply) ?: run { notice = invalidMsg } }
+          .addOnFailureListener { notice = scanFailedMsg }
+      }
+      // The scanner UI is a Play services module fetched on first use; ask for it explicitly so
+      // the first tap shows progress instead of an error, then open it once it is installed.
+      val installer = com.google.android.gms.common.moduleinstall.ModuleInstall.getClient(context)
+      installer.areModulesAvailable(scanner).addOnSuccessListener { r ->
+        if (r.areModulesAvailable()) start()
+        else {
+          notice = preparingMsg
+          installer.installModules(
+            com.google.android.gms.common.moduleinstall.ModuleInstallRequest.newBuilder().addApi(scanner)
+              .setListener { u ->
+                if (u.installState == com.google.android.gms.common.moduleinstall.ModuleInstallStatusUpdate.InstallState.STATE_COMPLETED) { notice = null; start() }
+                if (u.installState == com.google.android.gms.common.moduleinstall.ModuleInstallStatusUpdate.InstallState.STATE_FAILED) notice = scanFailedMsg
+              }.build(),
+          ).addOnFailureListener { notice = scanFailedMsg }
+        }
+      }.addOnFailureListener { notice = scanFailedMsg }
+    }.onFailure { notice = scanFailedMsg }
+  }
+
+  if (pasting) PasteDialog(onDismiss = { pasting = false }) { text ->
+    pasting = false
+    ConnectLink.parse(text)?.let(::apply) ?: run { notice = invalidMsg }
+  }
 
   val busy = link is LinkState.Connecting
   val failure = (link as? LinkState.Failed)?.takeIf { it.server.id == existing?.id || existing == null }
@@ -107,6 +169,24 @@ fun ConnectScreen(
         }
       }
       Text(stringResource(R.string.connect_subtitle), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+      if (existing == null) {
+        Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.large) {
+          Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(stringResource(R.string.quick_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            Text(stringResource(R.string.quick_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              Button(onClick = { haptics.tick(); scan() }, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Filled.QrCodeScanner, null, Modifier.size(18.dp)); Spacer(Modifier.size(6.dp)); Text(stringResource(R.string.connect_scan))
+              }
+              OutlinedButton(onClick = { haptics.tick(); pasting = true }, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Filled.ContentPaste, null, Modifier.size(18.dp)); Spacer(Modifier.size(6.dp)); Text(stringResource(R.string.connect_paste))
+              }
+            }
+          }
+        }
+      }
+      notice?.let { Hint(Icons.Filled.Info, it, MaterialTheme.colorScheme.secondary) }
 
       GlassCard {
         Field(name, { name = it }, stringResource(R.string.field_name))
@@ -161,7 +241,7 @@ fun ConnectScreen(
         }
       }
 
-      failure?.let { Hint(Icons.Filled.Warning, it.message, MaterialTheme.colorScheme.error) }
+      failure?.let { Hint(Icons.Filled.Warning, com.jeiel85.caduceus.ui.failureText(it), MaterialTheme.colorScheme.error) }
 
       Button(
         onClick = {
@@ -202,6 +282,22 @@ fun ConnectScreen(
         modifier = Modifier.navigationBarsPadding().padding(bottom = 16.dp))
     }
   }
+}
+
+@Composable
+private fun PasteDialog(onDismiss: () -> Unit, onDone: (String) -> Unit) {
+  val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+  var text by remember { mutableStateOf(clipboard.getText()?.text?.takeIf { ConnectLink.parse(it) != null }.orEmpty()) }
+  androidx.compose.material3.AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(stringResource(R.string.paste_title)) },
+    text = {
+      OutlinedTextField(text, { text = it }, placeholder = { Text(stringResource(R.string.paste_hint)) },
+        modifier = Modifier.fillMaxWidth().height(140.dp), textStyle = com.jeiel85.caduceus.ui.theme.Mono)
+    },
+    confirmButton = { TextButton(onClick = { onDone(text) }, enabled = text.isNotBlank()) { Text(stringResource(R.string.action_ok)) } },
+    dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+  )
 }
 
 @Composable
