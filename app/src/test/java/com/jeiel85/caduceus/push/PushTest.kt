@@ -70,8 +70,11 @@ class PushTest {
     state.startRegistration("tok-1", "io.heckel.ntfy")
     broadcast(UnifiedPush.ACTION_NEW_ENDPOINT, "someone-else") { putExtra(UnifiedPush.EXTRA_ENDPOINT, "https://evil.example/x") }
     assertNull(PushState(app).endpoint)
-    broadcast(UnifiedPush.ACTION_NEW_ENDPOINT, "tok-1") { putExtra(UnifiedPush.EXTRA_ENDPOINT, "https://ntfy.sh/upAbc?up=1") }
+    broadcast(UnifiedPush.ACTION_NEW_ENDPOINT, "tok-1") { putExtra(UnifiedPush.EXTRA_ENDPOINT, "https://ntfy.sh/upAbc?up=1"); putExtra(UnifiedPush.EXTRA_ID, "e1") }
     assertEquals("https://ntfy.sh/upAbc?up=1", PushState(app).endpoint)
+    val ack = shadowOf(app).broadcastIntents.last { it.action == "org.unifiedpush.android.distributor.MESSAGE_ACK" }
+    assertEquals("an endpoint with an id is acknowledged (spec)", "e1", ack.getStringExtra(UnifiedPush.EXTRA_ID))
+    assertEquals("io.heckel.ntfy", ack.`package`)
 
     shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
     val nm = app.getSystemService(NotificationManager::class.java)
