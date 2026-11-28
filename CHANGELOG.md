@@ -3,6 +3,7 @@
 ## Unreleased
 
 - One-line server setup: `curl -fsSL https://github.com/jeiel85/caduceus-android/releases/latest/download/caduceus-link.py | python3 -` finds the `tailscale serve` address and dashboard username and prints the connection QR in the terminal (built-in QR encoder, no `qrencode` needed). The script is attached to every release.
+- Fix: "Scan QR" no longer gives up when Google Play services' first download of the scanner fails. Play services retries in the background, so the app keeps waiting (up to 3 minutes) and opens the scanner once it is ready; Back from the scanner no longer leaves a message behind.
 
 ## v0.1.1 - 2026-11-28
 
