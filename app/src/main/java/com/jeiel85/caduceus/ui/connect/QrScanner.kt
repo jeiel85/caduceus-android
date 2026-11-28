@@ -49,7 +49,8 @@ internal object QrScanner {
   private const val PLAY_STORE = "com.android.vending"
 
   suspend fun scan(context: Context, onPreparing: () -> Unit): Result {
-    blocker(context)?.let { Log.w(TAG, "scanner cannot be fetched: $it"); return Result.Unavailable(it) }
+    // The scanner runs inside Play services, so without them nothing can work.
+    playServicesProblem(context)?.let { Log.w(TAG, "scanner needs Play services: $it"); return Result.Unavailable(it) }
     val scanner = GmsBarcodeScanning.getClient(
       context,
       GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build(),
@@ -58,11 +59,16 @@ internal object QrScanner {
     try {
       suspend fun available() = installer.areModulesAvailable(scanner).awaitOutcome()?.areModulesAvailable() == true
       if (!available()) {
+        // Only a download goes through the Play Store; an already installed module opens without it.
+        if (!playStoreEnabled(context)) {
+          Log.w(TAG, "scanner module missing and no Play Store to fetch it")
+          return Result.Unavailable(REASON_NO_PLAY_STORE)
+        }
         onPreparing()
         // Progress is read by polling: the install listener reports a retried download as failed
         // and is not called at all when the module is already installed. A failed request is not
-        // taken as final either, since Play services retries on its own; [blocker] covers the
-        // cases where it never can.
+        // taken as final either, since Play services retries on its own; the checks above cover
+        // the cases where it never can.
         installer.installModules(ModuleInstallRequest.newBuilder().addApi(scanner).build())
           .addOnFailureListener { Log.w(TAG, "scanner module install request failed", it) }
         if (!pollUntil(MODULE_WAIT_MS, POLL_MS) { available() }) {
@@ -87,16 +93,17 @@ internal object QrScanner {
     }
   }
 
-  /** Why the module can never arrive on this device, or null if it can. */
-  private fun blocker(context: Context): String? {
+  /** The reason code when Play services are missing, disabled or too old, else null. */
+  private fun playServicesProblem(context: Context): String? {
     val gms = GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context)
-    if (gms != ConnectionResult.SUCCESS) return "$REASON_PLAY_SERVICES$gms"
-    val store = try {
-      context.packageManager.getApplicationInfo(PLAY_STORE, 0).enabled
-    } catch (_: PackageManager.NameNotFoundException) {
-      false
-    }
-    return if (store) null else REASON_NO_PLAY_STORE
+    return if (gms == ConnectionResult.SUCCESS) null else "$REASON_PLAY_SERVICES$gms"
+  }
+
+  /** Module downloads go through the Play Store (seen in logcat: Play services binds to it). */
+  private fun playStoreEnabled(context: Context): Boolean = try {
+    context.packageManager.getApplicationInfo(PLAY_STORE, 0).enabled
+  } catch (_: PackageManager.NameNotFoundException) {
+    false
   }
 }
 

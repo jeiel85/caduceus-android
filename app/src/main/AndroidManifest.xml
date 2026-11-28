@@ -5,8 +5,8 @@
   <!-- Approval / question alerts while the app is in the background (docs/DECISIONS.md D-010). -->
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-  <!-- The QR scanner module is fetched through the Play Store; without it the app says so at once
-       instead of waiting (ui/connect/QrScanner.kt). -->
+  <!-- The QR scanner module is fetched through the Play Store; when it is missing and there is no
+       Play Store, the app says so at once instead of waiting (ui/connect/QrScanner.kt). -->
   <queries>
     <package android:name="com.android.vending" />
   </queries>
