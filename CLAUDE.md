@@ -7,7 +7,7 @@ MVVM, single module, Jetpack Compose. `data/` (auth, REST, WS JSON-RPC, SSH tunn
 
 ## Channels
 - Flavors `play` / `github`, same `applicationId` `com.jeiel85.caduceus`, different keys (`.keystore/`, git-ignored, backed up to `G:\내 드라이브\모바일 앱 개발\Caduceus\릴리즈 키스토어\`).
-- Play track: **closed testing alpha** only (production not set up). Upload with the global `play-publish` skill.
+- Play: app "Caduceus: Agent Console" (Play app id 4975860865711481916, EL Studio, default language ko-KR). Track: **closed testing alpha** only (production not set up). v0.1.0 (versionCode 1) was uploaded through the console as a **draft** on 2026-11-28 because the API still returned 403 right after granting the service account; use the global `play-publish` skill from the next version. Store listing, data safety, content rating and testers are not filled in yet, so the draft cannot be sent for review.
 
 ## Testing
 - Unit: `./gradlew testGithubDebugUnitTest testPlayDebugUnitTest` (Robolectric, sdk=34 pinned).

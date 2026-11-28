@@ -1,7 +1,7 @@
 First test build.
 
-- Connect to a self-hosted Hermes dashboard (v0.23+) with username and password.
+- Connect to a self-hosted Hermes dashboard (v0.23+); fill everything in by scanning a QR, using the camera or pasting a code.
 - Reach loopback-only dashboards through a built-in SSH tunnel.
-- See gateway, messaging and automation health plus your agents at a glance.
 - Stream conversations and answer approval requests on the spot.
 - Run, pause and resume cron jobs.
+- Manage tab: usage and cost, server health, Telegram pairing approvals, skills, MCP servers and logs.
