@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/assets/icon.svg" width="96" alt=""></p>
+<p align="center"><img src="docs/assets/icon.png" width="96" alt=""></p>
 
 <h1 align="center">Caduceus</h1>
 <p align="center"><b>A pocket console for your self-hosted <a href="https://github.com/NousResearch/hermes-agent">Hermes Agent</a>.</b><br>

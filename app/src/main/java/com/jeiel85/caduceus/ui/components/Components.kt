@@ -1,6 +1,6 @@
 package com.jeiel85.caduceus.ui.components
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,41 +19,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.jeiel85.caduceus.R
 import com.jeiel85.caduceus.ui.theme.Brand
 
-/** The winged staff, drawn in code so it scales crisply and needs no image assets. */
+/** The app's mark (cut out of the launcher artwork in design/icon-codex/), on a transparent background. */
 @Composable
 fun BrandMark(size: Dp = 48.dp, modifier: Modifier = Modifier) {
-  Canvas(modifier.size(size)) {
-    val w = this.size.width
-    val u = w / 108f
-    fun p(x: Float, y: Float) = Offset(x * u, y * u)
-    val wingL = Path().apply {
-      moveTo(54 * u, 33 * u); cubicTo(46 * u, 27 * u, 36 * u, 26 * u, 27 * u, 29 * u)
-      cubicTo(33 * u, 31 * u, 37 * u, 33 * u, 40 * u, 36 * u); cubicTo(35 * u, 36 * u, 31 * u, 37 * u, 28 * u, 39 * u)
-      cubicTo(35 * u, 40 * u, 40 * u, 41 * u, 45 * u, 40 * u); cubicTo(47 * u, 39 * u, 51 * u, 37 * u, 54 * u, 36 * u); close()
-    }
-    val wingR = Path().apply {
-      moveTo(54 * u, 33 * u); cubicTo(62 * u, 27 * u, 72 * u, 26 * u, 81 * u, 29 * u)
-      cubicTo(75 * u, 31 * u, 71 * u, 33 * u, 68 * u, 36 * u); cubicTo(73 * u, 36 * u, 77 * u, 37 * u, 80 * u, 39 * u)
-      cubicTo(73 * u, 40 * u, 68 * u, 41 * u, 63 * u, 40 * u); cubicTo(61 * u, 39 * u, 57 * u, 37 * u, 54 * u, 36 * u); close()
-    }
-    drawPath(wingL, Brand.Gold); drawPath(wingR, Brand.Gold)
-    drawRect(Brand.GoldSoft, topLeft = p(52.4f, 30f), size = androidx.compose.ui.geometry.Size(3.2f * u, 52f * u))
-    drawCircle(Brand.GoldSoft, radius = 4f * u, center = p(54f, 24f))
-    val s1 = Path().apply { moveTo(48 * u, 42 * u); cubicTo(62 * u, 46 * u, 62 * u, 54 * u, 54 * u, 57 * u); cubicTo(46 * u, 60 * u, 46 * u, 67 * u, 54 * u, 70 * u); cubicTo(60 * u, 72 * u, 60 * u, 77 * u, 55 * u, 80 * u) }
-    val s2 = Path().apply { moveTo(60 * u, 42 * u); cubicTo(46 * u, 46 * u, 46 * u, 54 * u, 54 * u, 57 * u); cubicTo(62 * u, 60 * u, 62 * u, 67 * u, 54 * u, 70 * u); cubicTo(48 * u, 72 * u, 48 * u, 77 * u, 53 * u, 80 * u) }
-    drawPath(s1, Brand.Serpent, style = Stroke(3.2f * u, cap = StrokeCap.Round))
-    drawPath(s2, Brand.Sky, style = Stroke(3.2f * u, cap = StrokeCap.Round))
-  }
+  Image(painterResource(R.drawable.brand_mark), contentDescription = null, modifier = modifier.size(size))
 }
 
 enum class Health { OK, WARN, BAD, IDLE }

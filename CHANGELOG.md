@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.1.1 - 2026-11-28
+
+- New app icon (drawn with Codex image generation): geometric gold wings and diamond-tipped staff with teal and sky-blue serpents. Used for the launcher, themed (monochrome) icon, splash screen, in-app mark, store listing and website.
+
 ## v0.1.0 - 2026-11-28
 
 First public build (MVP).

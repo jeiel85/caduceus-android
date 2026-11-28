@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Artwork: design/icon-codex/icon-1024.png (generated with Codex). The full-bleed image is the
+     background layer; its motif sits inside the central 50%, well within the adaptive-icon safe zone. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-  <background android:drawable="@drawable/ic_launcher_background" />
-  <foreground android:drawable="@drawable/ic_launcher_foreground" />
-  <monochrome android:drawable="@drawable/ic_launcher_foreground" />
+  <background android:drawable="@mipmap/ic_launcher_full" />
+  <foreground android:drawable="@android:color/transparent" />
+  <monochrome android:drawable="@drawable/ic_launcher_mono" />
 </adaptive-icon>
