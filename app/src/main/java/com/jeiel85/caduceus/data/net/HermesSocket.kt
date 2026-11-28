@@ -72,11 +72,14 @@ class HermesSocket(private val http: OkHttpClient) {
    * Opens the socket and waits for `gateway.ready`. [credential] is `ticket` (from
    * `POST /api/auth/ws-ticket`) or `token` (a deployment session token) with its value.
    */
-  suspend fun connect(origin: HttpUrl, credential: Pair<String, String>?) {
+  suspend fun connect(origin: HttpUrl, credential: Pair<String, String>?, proxyHeaders: Map<String, String> = emptyMap()) {
     _state.value = State.CONNECTING
     val wsUrl = origin.newBuilder().encodedPath("/api/ws").apply { credential?.let { addQueryParameter(it.first, it.second) } }
       .build().toString().replaceFirst("http", "ws")
-    ws = http.newWebSocket(Request.Builder().url(wsUrl).build(), Listener())
+    // OkHttp runs no network interceptors for WebSocket calls, so the proxy headers go on the
+    // upgrade request itself; redirects are off so they cannot follow one to another origin.
+    val request = Request.Builder().url(wsUrl).apply { proxyHeaders.forEach { (k, v) -> header(k, v) } }.build()
+    ws = http.newBuilder().followRedirects(false).followSslRedirects(false).build().newWebSocket(request, Listener())
     withTimeout(20_000) { ready.await() }
     _state.value = State.READY
     runCatching { call("client.capabilities", JSONObject().put("server_requests", true)) }
