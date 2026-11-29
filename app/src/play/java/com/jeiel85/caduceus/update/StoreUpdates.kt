@@ -50,6 +50,17 @@ object StoreUpdatePolicy {
       StoreResult.UpToDate
     }
 
+  /**
+   * Whether a posted "new version" notice may be cleared: only on a definite answer that nothing newer
+   * is offered ([result] null = no new check because the last definite one is fresh). A failed check
+   * clears nothing — the notice's version stays recorded as notified and would not be posted again.
+   */
+  fun clearsNotice(result: StoreResult?, available: Int?): Boolean = when (result) {
+    StoreResult.UpToDate, StoreResult.NotFromPlay -> true
+    null -> available == null
+    is StoreResult.Available, StoreResult.Failed -> false
+  }
+
   /** One notification per version: the background check runs twice a day. */
   fun shouldNotify(availableVersionCode: Int, notifiedVersionCode: Int): Boolean = availableVersionCode != notifiedVersionCode
 }
@@ -86,9 +97,9 @@ object StoreUpdates {
     return result
   }
 
-  suspend fun checkIfStale(context: Context) {
-    if (StoreUpdatePolicy.isStale(lastCheckedAt, System.currentTimeMillis())) check(context)
-  }
+  /** The new answer, or null when the last definite one is fresh enough and Play was not asked. */
+  suspend fun checkIfStale(context: Context): StoreResult? =
+    if (StoreUpdatePolicy.isStale(lastCheckedAt, System.currentTimeMillis())) check(context) else null
 
   private suspend fun query(context: Context): StoreResult = try {
     val info = manager(context).requestInfo()

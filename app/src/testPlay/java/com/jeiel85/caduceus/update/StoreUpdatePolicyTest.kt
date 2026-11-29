@@ -15,6 +15,15 @@ class StoreUpdatePolicyTest {
     assertEquals("Play is already installing it", StoreResult.UpToDate, StoreUpdatePolicy.interpret(UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS, 9, 8))
   }
 
+  @Test fun onlyADefiniteAnswerClearsTheNotice() {
+    assertFalse("a failed check after a restart keeps the notice", StoreUpdatePolicy.clearsNotice(StoreResult.Failed, null))
+    assertFalse(StoreUpdatePolicy.clearsNotice(StoreResult.Available(9), 9))
+    assertTrue(StoreUpdatePolicy.clearsNotice(StoreResult.UpToDate, null))
+    assertTrue(StoreUpdatePolicy.clearsNotice(StoreResult.NotFromPlay, null))
+    assertTrue("fresh definite answer: nothing newer", StoreUpdatePolicy.clearsNotice(null, null))
+    assertFalse(StoreUpdatePolicy.clearsNotice(null, 9))
+  }
+
   @Test fun recheckAndNotifyOncePerVersion() {
     val h = StoreUpdatePolicy.RECHECK_MILLIS
     assertTrue(StoreUpdatePolicy.isStale(0, 1_000))

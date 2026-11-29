@@ -59,6 +59,21 @@ class AlertHistoryTest {
     assertTrue(AlertHistory(prefs) { now }.entries.value.isEmpty())
   }
 
+  @Test fun expiredAlertsLeaveTheDiskWithoutANewAlert() {
+    val prefs = app.getSharedPreferences("alert_history_test3", Context.MODE_PRIVATE).also { it.edit().clear().commit() }
+    var now = 40 * day
+    val h = AlertHistory(prefs) { now }
+    h.record(entry("old", now)); h.record(entry("new", now + 20 * day))
+    now += 31 * day
+    AlertHistory(prefs) { now } // the app opened again after 30 days, nothing new arrived
+    assertTrue("expired text is gone from storage", !prefs.getString("entries", "")!!.contains("\"old\""))
+    assertTrue(prefs.getString("entries", "")!!.contains("\"new\""))
+    now += 20 * day // "new" is now 31 days old
+    h.markAllRead() // a long-lived process opening the center
+    assertTrue(h.entries.value.isEmpty())
+    assertTrue(!prefs.getString("entries", "")!!.contains("\"new\""))
+  }
+
   @Test fun alertsAreKeptEvenWhenAndroidShowsNothing() {
     val prefs = app.getSharedPreferences("alert_history_test2", Context.MODE_PRIVATE).also { it.edit().clear().commit() }
     val h = AlertHistory(prefs)

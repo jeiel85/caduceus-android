@@ -86,11 +86,20 @@ object AlertHistoryLog {
  * behind [StateFlow]s keeps an open notification center live.
  */
 class AlertHistory(private val prefs: SharedPreferences, private val now: () -> Long = System::currentTimeMillis) {
-  private val _entries = MutableStateFlow(AlertHistoryLog.prune(AlertHistoryLog.parse(prefs.getString(KEY_ENTRIES, null)), now()))
+  private val _entries = MutableStateFlow(AlertHistoryLog.parse(prefs.getString(KEY_ENTRIES, null)))
   val entries: StateFlow<List<AlertEntry>> = _entries.asStateFlow()
 
   private val _lastSeenMs = MutableStateFlow(prefs.getLong(KEY_LAST_SEEN, 0L))
   val lastSeenMs: StateFlow<Long> = _lastSeenMs.asStateFlow()
+
+  // Expired alerts leave the disk too, not only the list on screen (the 30 days the center and the privacy policy state).
+  init { pruneExpired() }
+
+  /** Drops what aged out, on disk as well. Also run when the center is opened, for a process that lives long. */
+  @Synchronized fun pruneExpired() {
+    val kept = AlertHistoryLog.prune(_entries.value, now())
+    if (kept != _entries.value) save(kept)
+  }
 
   @Synchronized fun record(entry: AlertEntry) = save(AlertHistoryLog.add(_entries.value, entry, now()))
 
@@ -100,6 +109,7 @@ class AlertHistory(private val prefs: SharedPreferences, private val now: () -> 
 
   /** Everything recorded so far counts as seen (the center was opened or left). */
   @Synchronized fun markAllRead() {
+    pruneExpired()
     val seen = maxOf(now(), _entries.value.maxOfOrNull { it.atMs } ?: 0L)
     _lastSeenMs.value = seen
     prefs.edit().putLong(KEY_LAST_SEEN, seen).apply()

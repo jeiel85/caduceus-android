@@ -48,10 +48,10 @@ object UpdateHooks {
   }
 }
 
-/** A check that found nothing newer also clears a notice left from before (updated through Play since). */
+/** A definite "nothing newer" also clears a notice left from before (updated through Play since); a failed check does not. */
 private suspend fun refresh(context: Context) {
-  StoreUpdates.checkIfStale(context)
-  if (StoreUpdates.available.value == null) UpdateNotifier.cancel(context)
+  val result = StoreUpdates.checkIfStale(context)
+  if (StoreUpdatePolicy.clearsNotice(result, StoreUpdates.available.value)) UpdateNotifier.cancel(context)
 }
 
 /** Settings > About (Play build): ask Google Play now, open the Play listing, and the background notice switch. */
