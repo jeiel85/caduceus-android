@@ -2,6 +2,8 @@ package com.jeiel85.caduceus.notify
 
 import android.app.NotificationManager
 import android.content.Context
+import com.jeiel85.caduceus.data.model.CronJob
+import com.jeiel85.caduceus.data.model.ServerConfig
 import com.jeiel85.caduceus.push.PushMessage
 import com.jeiel85.caduceus.ui.notify.ActivityNotifier
 import com.jeiel85.caduceus.ui.notify.AlertEntry
@@ -72,6 +74,30 @@ class AlertHistoryTest {
     h.markAllRead() // a long-lived process opening the center
     assertTrue(h.entries.value.isEmpty())
     assertTrue(!prefs.getString("entries", "")!!.contains("\"new\""))
+  }
+
+  @Test fun cronAlertCarriesTheRunsResult() {
+    val prefs = app.getSharedPreferences("alert_history_test4", Context.MODE_PRIVATE).also { it.edit().clear().commit() }
+    val h = AlertHistory(prefs)
+    shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+    val server = ServerConfig(id = "s", name = "hermes-a1", baseUrl = "http://x/", username = "")
+    val job = CronJob("j1", "GitHub CI 감시", "every 30m", enabled = true, paused = false, profile = "dev",
+      lastStatus = "ok", lastRunAt = "2026-11-29T23:32:00+09:00", nextRunAt = null, lastError = null, prompt = "")
+    ActivityNotifier(app, h).cronFinished(server, job, "cron_j1", "## CI\n\n- markleaf: **passing**")
+    val body = h.entries.value.single().body
+    assertTrue(body, body.startsWith(app.getString(com.jeiel85.caduceus.watch.CronWatch.statusText("ok"))))
+    assertTrue("result under the status, as plain text: $body", body.endsWith("CI\n\n- markleaf: passing"))
+    val n = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.single()
+    assertTrue("collapsed text starts with the result", n.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString().startsWith("CI"))
+
+    ActivityNotifier(app, h).cronFinished(server, job.copy(id = "j3"), "cron_j3", "## GitHub CI 감시\n\n- all green")
+    val third = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications
+      .first { it.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString() != n.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString() }
+    assertEquals("a heading repeating the title is skipped", "- all green", third.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString())
+    assertEquals("the center keeps status, then the result", app.getString(com.jeiel85.caduceus.watch.CronWatch.statusText("ok")) + "\n- all green", h.entries.value.first().body)
+
+    ActivityNotifier(app, h).cronFinished(server, job.copy(id = "j2"), null, null)
+    assertEquals("no result: the status alone", app.getString(com.jeiel85.caduceus.watch.CronWatch.statusText("ok")), h.entries.value.first().body)
   }
 
   @Test fun alertsAreKeptEvenWhenAndroidShowsNothing() {

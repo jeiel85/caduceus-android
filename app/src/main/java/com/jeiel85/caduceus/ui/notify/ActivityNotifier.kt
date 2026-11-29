@@ -74,12 +74,17 @@ class ActivityNotifier(private val context: Context, private val history: AlertH
 
   fun clearReply(sessionId: String) = nm.cancel(TAG_REPLY, replyId(sessionId))
 
-  fun cronFinished(server: ServerConfig, job: CronJob, runSessionId: String?) {
+  /** [result] is the run's final answer (markdown), shown under the status when known. */
+  fun cronFinished(server: ServerConfig, job: CronJob, runSessionId: String?, result: String? = null) {
     val open = runSessionId?.let { OpenChat(server.id, it, job.profile, job.name) }
     val id = (server.id + "/" + CronWatch.key(job)).hashCode()
     val status = context.getString(CronWatch.statusText(job.lastStatus))
-    val text = if (job.lastStatus == "error" && !job.lastError.isNullOrBlank()) "$status · ${job.lastError}" else status
+    val head = if (job.lastStatus == "error" && !job.lastError.isNullOrBlank()) "$status · ${job.lastError}" else status
     val title = job.name.ifEmpty { job.id }
+    // A result that opens with the job's own name as a heading starts after it: the title already says it.
+    val reply = result?.let(::plainText)?.lineSequence()?.dropWhile { it.isBlank() || it.trim() == title }
+      ?.joinToString("\n")?.trim()?.ifEmpty { null }
+    val text = if (reply == null) head else "$head\n$reply"
     val source = listOf(server.name, job.profile).filter { it.isNotEmpty() && it != "default" }.joinToString(" · ")
     history.record(
       AlertEntry(
@@ -87,7 +92,8 @@ class ActivityNotifier(private val context: Context, private val history: AlertH
         open?.serverId, open?.sessionId, open?.profile, title,
       ),
     )
-    val b = builder(open, id, title, text)
+    // Collapsed, the result's start says more than "finished"; expanded shows the status too.
+    val b = builder(open, id, title, reply?.lineSequence()?.first() ?: head)
       .setSubText(source.ifEmpty { null })
       .setStyle(NotificationCompat.BigTextStyle().bigText(text.take(MAX_TEXT)))
     post(TAG_CRON, id, b)

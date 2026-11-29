@@ -13,7 +13,8 @@ Test credentials (dev only): dashboard `demo` / `demo-pass`, SSH `tunnel` / `tun
 
 Options (environment): FAKE_LANG=ko (Korean content), FAKE_SESSION_TOKEN=<token> (token sign-in
 instead of a password), FAKE_PROXY_HEADER="Name: value" (an access proxy that wants that header),
-FAKE_EXTRA_SESSIONS=<n> (more chats, to page the list). A prompt containing "ask" / "질문" gets a
+FAKE_EXTRA_SESSIONS=<n> (more chats, to page the list), FAKE_PORT=<n> (dashboard port when Windows reserves 9119;
+keep the app on 9119 with `adb reverse tcp:9119 tcp:<n>`). A prompt containing "ask" / "질문" gets a
 `clarify` request; "rm " / "delete" / "삭제" an `approval`. Running a cron job from the app
 marks it finished right away, so the background cron check (every 15 min, or forced with
 `adb shell cmd jobscheduler run -f com.jeiel85.caduceus <job id>`) has a run to notify.
@@ -110,6 +111,7 @@ def b64url(b: bytes) -> str:
 # (bearer REST + /api/ws?token=). FAKE_PROXY_HEADER="Name: value": act like an access proxy that
 # answers 403 HTML to any request without that header.
 SESSION_TOKEN = os.environ.get("FAKE_SESSION_TOKEN")
+PORT = int(os.environ.get("FAKE_PORT", "9119"))
 PROXY_HEADER = tuple(x.strip() for x in os.environ["FAKE_PROXY_HEADER"].split(":", 1)) if os.environ.get("FAKE_PROXY_HEADER") else None
 
 
@@ -468,6 +470,18 @@ async def session_delete(req):
     return web.json_response({"ok": True})
 
 
+async def session_messages(req):
+    # A cron run's transcript: the prompt, a tool step, then the final answer (newest last).
+    ko = bool(ANSWER_KO)
+    answer = ("## 아침 브리핑\n\n- 날씨: 맑음, 최고 **12도**\n- 일정: 10시 팀 회의\n- CI: markleaf `main` 통과" if ko
+              else "## Morning briefing\n\n- Weather: sunny, high **12°C**\n- Calendar: team meeting at 10\n- CI: markleaf `main` passing")
+    return web.json_response({"session_id": req.match_info["id"], "messages": [
+        {"id": 1, "role": "user", "content": "..."},
+        {"id": 2, "role": "assistant", "content": "", "tool_calls": [{"id": "t1"}]},
+        {"id": 3, "role": "tool", "content": "{}"},
+        {"id": 4, "role": "assistant", "content": answer}]})
+
+
 async def cron_runs(_):
     return web.json_response({"runs": [
         {"id": "20261128_073000_r1", "started_at": now - 2 * 3600, "end_reason": "completed", "message_count": 2},
@@ -480,7 +494,7 @@ MANAGE_ROUTES = [
     ("POST", "/api/pairing/approve", pairing_approve), ("POST", "/api/pairing/revoke", pairing_revoke), ("GET", "/api/skills", skills),
     ("PUT", "/api/skills/toggle", skill_toggle), ("GET", "/api/mcp/servers", mcp_servers), ("PUT", "/api/mcp/servers/{name}/enabled", mcp_enabled),
     ("GET", "/api/logs", logs), ("PATCH", "/api/sessions/{id}", session_patch), ("DELETE", "/api/sessions/{id}", session_delete),
-    ("GET", "/api/cron/jobs/{id}/runs", cron_runs),
+    ("GET", "/api/cron/jobs/{id}/runs", cron_runs), ("GET", "/api/sessions/{id}/messages", session_messages),
 ]
 
 
@@ -498,11 +512,11 @@ async def start_ssh(port: int):
             return username == SSH_USER and password == SSH_PASSWORD
 
         def connection_requested(self, dest_host, dest_port, orig_host, orig_port):
-            return (dest_host, dest_port) == ("127.0.0.1", 9119)
+            return (dest_host, dest_port) == ("127.0.0.1", PORT)
 
     key = asyncssh.generate_private_key("ssh-ed25519")
     await asyncssh.create_server(Server, "127.0.0.1", port, server_host_keys=[key])
-    print(f"ssh on 127.0.0.1:{port} (forwards only to 127.0.0.1:9119)")
+    print(f"ssh on 127.0.0.1:{port} (forwards only to 127.0.0.1:{PORT})")
 
 
 def app():
@@ -523,8 +537,8 @@ def app():
 async def main():
     runner = web.AppRunner(app())
     await runner.setup()
-    await web.TCPSite(runner, "127.0.0.1", 9119).start()
-    print("fake hermes dashboard on http://127.0.0.1:9119")
+    await web.TCPSite(runner, "127.0.0.1", PORT).start()
+    print(f"fake hermes dashboard on http://127.0.0.1:{PORT}")
     try:
         await start_ssh(8022)
     except ImportError:

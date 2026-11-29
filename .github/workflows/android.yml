@@ -28,6 +28,15 @@ jobs:
           python3 tools/test_caduceus_link.py
           python3 tools/test_update_manifest.py
           python3 tools/test_check_r8_keep.py
+      # Robolectric downloads its ~150 MB Android jar from Maven Central while the tests run, and
+      # Maven Central answers runners with 429 Too Many Requests (PR #15, #17). Keep it between runs;
+      # the key follows the Robolectric version (gradle/libs.versions.toml) and sdk (robolectric.properties).
+      - name: Cache Robolectric Android jar
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: robolectric-android-all-${{ hashFiles('gradle/libs.versions.toml', 'app/src/test/resources/robolectric.properties') }}
+          restore-keys: robolectric-android-all-
       - name: Unit tests (both channels)
         run: ./gradlew testPlayDebugUnitTest testGithubDebugUnitTest
       - name: Release lint (hard gate)

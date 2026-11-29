@@ -210,6 +210,15 @@ class HermesApi(private val http: OkHttpClient, private val origin: HttpUrl, pri
       CronRun(it.optString("id"), it.optDouble("started_at", 0.0), it.optString("end_reason"), it.optInt("message_count"))
     }
 
+  /**
+   * What a session ended with: its latest assistant message that has text (tool-call steps have
+   * none). Used for a finished cron run's result. [profile] owns the session.
+   */
+  fun lastReply(sessionId: String, profile: String?): String? {
+    val q = "?order=latest&limit=$LAST_REPLY_WINDOW" + if (profile.isNullOrBlank()) "" else "&profile=" + enc(profile)
+    return parseLastReply(get("/api/sessions/" + enc(sessionId) + "/messages" + q))
+  }
+
   private fun enc(s: String): String = java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 
   private fun put(path: String, body: JSONObject): String =
@@ -266,6 +275,24 @@ internal fun parseSessions(body: String, searched: Boolean): SessionPage {
   val total = if (searched || root == null || !root.has("total")) null else root.optInt("total")
   return SessionPage(items, total)
 }
+
+/** The newest assistant row with text in a `/api/sessions/{id}/messages` page, or null. */
+internal fun parseLastReply(body: String): String? =
+  JSONObject(body).optJSONArray("messages").objects()
+    .filter { it.optString("role") == "assistant" }
+    .sortedBy { it.optLong("id") }
+    .map { messageText(it.opt("content")).trim() }
+    .lastOrNull { it.isNotEmpty() }
+
+/** Stored content is a string, or structured parts whose text parts are kept. */
+private fun messageText(content: Any?): String = when (content) {
+  is String -> content
+  is JSONArray -> content.objects().mapNotNull { p -> p.optStringOrNull("text") }.joinToString("\n")
+  else -> ""
+}
+
+/** Rows read for [HermesApi.lastReply]: enough to step over the tool calls a run ends with. */
+private const val LAST_REPLY_WINDOW = 20
 
 internal fun JSONArray?.objects(): List<JSONObject> =
   if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }

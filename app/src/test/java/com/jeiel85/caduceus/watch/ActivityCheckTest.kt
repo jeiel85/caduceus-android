@@ -62,6 +62,11 @@ class ActivityCheckTest {
                  "last_run_at":"$lastRun","last_status":"$lastStatus","last_error":${if (lastStatus == "error") "\"boom\"" else "null"}}]""",
           )
           "/api/cron/jobs/w1/runs" -> json("""{"runs":[{"id":"cron_w1_20261129","started_at":1.0,"end_reason":"completed","message_count":2}]}""")
+          "/api/sessions/cron_w1_20261129/messages" -> {
+            messagesProfile = request.requestUrl!!.queryParameter("profile")
+            json("""{"messages":[{"id":7,"role":"assistant","content":[{"type":"text","text":"원고 3개를 올렸습니다."}]},
+              {"id":5,"role":"user","content":"go"},{"id":8,"role":"assistant","content":"","tool_calls":[{"id":"t"}]}]}""")
+          }
           else -> json("{}", 404)
         }
       }
@@ -87,10 +92,13 @@ class ActivityCheckTest {
     return st to srv
   }
 
-  private data class Notified(val server: String, val job: CronJob, val run: String?)
+  private data class Notified(val server: String, val job: CronJob, val run: String?, val result: String? = null)
+
+  /** The profile the run's transcript was read from. */
+  private var messagesProfile: String? = null
 
   private fun check(st: ServerStore, baselines: android.content.SharedPreferences, out: MutableList<Notified>) =
-    ActivityCheck(OkHttpClient(), st, live = null, prefs = baselines) { s, j, r -> out += Notified(s.id, j, r) }
+    ActivityCheck(OkHttpClient(), st, live = null, prefs = baselines) { s, j, r, res -> out += Notified(s.id, j, r, res) }
 
   @Test fun firstPassOnlyRecordsThenANewRunIsNotified() = runBlocking {
     val (st, _) = storeWithServer()
@@ -109,6 +117,8 @@ class ActivityCheckTest {
     assertEquals("IT 뉴스 Threads 원고", out[0].job.name)
     assertEquals("writer", out[0].job.profile)
     assertEquals("cron_w1_20261129", out[0].run)
+    assertEquals("the run's final answer, not a tool step", "원고 3개를 올렸습니다.", out[0].result)
+    assertEquals("read in the job's profile", "writer", messagesProfile)
 
     check(st, baselines, out).run()
     assertEquals("the same run is told once", 1, out.size)
