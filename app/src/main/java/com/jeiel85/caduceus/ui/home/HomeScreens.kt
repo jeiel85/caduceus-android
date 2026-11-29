@@ -256,8 +256,8 @@ fun SessionsScreen(
         Text(stringResource(R.string.chats_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(24.dp))
       }
       if (state.loading && state.items.isEmpty()) item { SkeletonList(rows = 5) }
-      items(state.items, key = { it.id }) { s ->
-        Box(Modifier.animateItem()) { SwipeRow(onSwiped = { deleting = s }) { SessionRow(s, onOpen, onRename = { renaming = it }, onDelete = { deleting = it }) } }
+      items(state.items, key = { it.key }) { s ->
+        Box(Modifier.animateItem()) { SwipeRow(onSwiped = { deleting = s }) { SessionRow(s, showProfile = state.profile == null, onOpen, onRename = { renaming = it }, onDelete = { deleting = it }) } }
       }
       // Reaching this row asks for the next page (the server caps a page at 100).
       val total = state.total
@@ -275,7 +275,7 @@ fun SessionsScreen(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SessionRow(s: SessionSummary, onOpen: (SessionSummary) -> Unit, onRename: (SessionSummary) -> Unit, onDelete: (SessionSummary) -> Unit) {
+private fun SessionRow(s: SessionSummary, showProfile: Boolean, onOpen: (SessionSummary) -> Unit, onRename: (SessionSummary) -> Unit, onDelete: (SessionSummary) -> Unit) {
   var menu by remember { mutableStateOf(false) }
   val src = remember { MutableInteractionSource() }
   val haptics = rememberHaptics()
@@ -296,7 +296,7 @@ private fun SessionRow(s: SessionSummary, onOpen: (SessionSummary) -> Unit, onRe
           Text(s.title.ifEmpty { s.preview.ifEmpty { s.id } }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (s.preview.isNotEmpty() && s.title.isNotEmpty()) Text(s.preview, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text("${sourceLabel(s.source)} · ${stringResource(R.string.chats_messages, s.messageCount)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+        Text((s.profile?.takeIf { showProfile }?.let { "$it · " } ?: "") + "${sourceLabel(s.source)} · ${stringResource(R.string.chats_messages, s.messageCount)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
       }
       Text(relativeTime(s.lastActiveEpochSec), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       Box {

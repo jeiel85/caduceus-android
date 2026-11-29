@@ -166,11 +166,11 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
           _sessions.update { st ->
             // A reload or filter change happened meanwhile: this page belongs to the old list.
             if (gen != generation) return@update st.copy(loadingMore = false)
-            val seen = st.items.mapTo(HashSet()) { it.id }
+            val seen = st.items.mapTo(HashSet()) { it.key }
             // Rows that shifted down show up twice; skip them but still advance the offset.
             // An empty page means the list shrank under us; stop asking.
             st.copy(
-              items = st.items + page.items.filter { it.id !in seen },
+              items = st.items + page.items.filter { it.key !in seen },
               nextOffset = st.nextOffset + page.items.size,
               total = if (page.items.isEmpty()) st.nextOffset else page.total, loadingMore = false,
             )
@@ -197,16 +197,16 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
   fun consumeToast() { _toast.value = null }
 
   fun renameSession(s: SessionSummary, title: String, done: String) = viewModelScope.launch {
-    runCatching { withApi { it.renameSession(s.id, title) } }
-      .onSuccess { _toast.value = done; _sessions.update { st -> st.copy(items = st.items.map { if (it.id == s.id) it.copy(title = title) else it }) } }
+    runCatching { withApi { it.renameSession(s.id, title, s.profile ?: _sessions.value.profile) } }
+      .onSuccess { _toast.value = done; _sessions.update { st -> st.copy(items = st.items.map { if (it.key == s.key) it.copy(title = title) else it }) } }
       .onFailure { e -> _toast.value = e.message }
   }
 
   fun deleteSession(s: SessionSummary, done: String) = viewModelScope.launch {
-    runCatching { withApi { it.deleteSession(s.id) } }
+    runCatching { withApi { it.deleteSession(s.id, s.profile ?: _sessions.value.profile) } }
       .onSuccess {
         _toast.value = done
-        _sessions.update { st -> st.copy(items = st.items.filterNot { it.id == s.id }, total = st.total?.minus(1), nextOffset = (st.nextOffset - 1).coerceAtLeast(0)) }
+        _sessions.update { st -> st.copy(items = st.items.filterNot { it.key == s.key }, total = st.total?.minus(1), nextOffset = (st.nextOffset - 1).coerceAtLeast(0)) }
       }
       .onFailure { e -> _toast.value = e.message }
   }

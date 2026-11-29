@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.4.1 - 2026-11-29
+
+- Fix: the chat list's "All" showed only the default profile's conversations. It now lists every profile's (each row shows its profile), and a search under "All" looks in every profile.
+- Renaming or deleting a conversation now acts in the profile that owns it. Before, it reached only the default profile's conversations, even under another profile's filter.
+
 ## v0.4.0 - 2026-11-29
 
 - Notification center: the bell at the top of the main screen lists finished replies, cron results and ntfy messages from the last 30 days, with a badge for new ones. They are kept even when Android notifications are off or swiped away. Swipe one left to delete it, or clear all; an alert that knows its conversation opens it. Kept only on this phone.

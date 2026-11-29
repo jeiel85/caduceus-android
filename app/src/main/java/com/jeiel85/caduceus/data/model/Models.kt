@@ -66,7 +66,12 @@ data class SessionSummary(
   /** Latest activity (the list is ordered by it); falls back to [startedAtEpochSec]. */
   val lastActiveEpochSec: Double = startedAtEpochSec,
   val pinned: Boolean = false,
-)
+  /** The profile that owns it (the server tags every row); rename, delete and open act there. */
+  val profile: String? = null,
+) {
+  /** Ids are only unique within one profile's store: the "All" list mixes profiles. */
+  val key: String get() = "${profile.orEmpty()}/$id"
+}
 
 /** One page of `/api/sessions`; [total] is null for search results, which are not paged. */
 data class SessionPage(val items: List<SessionSummary>, val total: Int?)

@@ -95,6 +95,12 @@ hermes -p dev cron list
 else:
     ANSWER_KO = None
 
+# A chat owned by another profile: like a real multi-profile server, `/api/sessions` without
+# `profile` lists only the default profile's, and `/api/profiles/sessions` lists every profile's.
+SESSIONS.insert(0, {"id": "20261129_101500_r1", "profile": "research",
+                    "title": "Threads 링크 내용 확인" if ANSWER_KO else "Check a Threads link",
+                    "preview": "https://www.threads.com/...", "started_at": now - 600, "message_count": 4, "source": "tui"})
+
 
 def b64url(b: bytes) -> str:
     return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
@@ -191,14 +197,31 @@ FILLER = [{"id": "20261101_%06d_f%d" % (i, i), "title": "Older chat %d" % (i + 1
            "last_active": now - (30 + i) * 3600, "message_count": 2, "source": "telegram"} for i in range(int(os.environ.get("FAKE_EXTRA_SESSIONS", "0")))]
 
 
+def owner(s_):
+    return s_.get("profile", "default")
+
+
+def tagged(rows):
+    return [{**s_, "profile": owner(s_)} for s_ in rows]
+
+
 async def sessions(req):
+    # No `profile` = the profile the server process runs as (default), as in hermes_cli/web_routers/sessions.py.
+    profile = req.query.get("profile") or "default"
     q = req.query.get("q", "").lower()
     if q:
-        return web.json_response({"results": [s for s in SESSIONS if q in (s["title"] + s["preview"]).lower()]})
+        return web.json_response({"results": tagged([s for s in SESSIONS if owner(s) == profile and q in (s["title"] + s["preview"]).lower()])})
     # Same paging contract as hermes_cli/web_routers/sessions.py (limit <= 100, offset, total).
-    rows = SESSIONS + FILLER
+    rows = tagged([s for s in SESSIONS if owner(s) == profile] + (FILLER if profile == "default" else []))
     limit, offset = min(int(req.query.get("limit", "20")), 100), int(req.query.get("offset", "0"))
     return web.json_response({"sessions": rows[offset:offset + limit], "total": len(rows), "limit": limit, "offset": offset})
+
+
+async def profiles_sessions(req):
+    # hermes_cli/web_routers/profiles.py: every profile's sessions, tagged with their owner, newest first.
+    rows = sorted(tagged(SESSIONS + FILLER), key=lambda s_: s_.get("last_active") or s_["started_at"], reverse=True)
+    limit, offset = min(int(req.query.get("limit", "20")), 500), int(req.query.get("offset", "0"))
+    return web.json_response({"sessions": rows[offset:offset + limit], "total": len(rows), "limit": limit, "offset": offset, "errors": []})
 
 
 async def cron_jobs(_):
@@ -430,15 +453,18 @@ async def logs(req):
 
 
 async def session_patch(req):
+    # The owning profile comes in the body; without it the server looks in its own (default) store.
     body = await req.json()
-    for s_ in SESSIONS:
-        if s_["id"] == req.match_info["id"]:
-            s_["title"] = body.get("title", s_["title"])
+    hit = next((s_ for s_ in SESSIONS if s_["id"] == req.match_info["id"] and owner(s_) == (body.get("profile") or "default")), None)
+    if not hit:
+        return web.json_response({"detail": "not_found"}, status=404)
+    hit["title"] = body.get("title", hit["title"])
     return web.json_response({"ok": True})
 
 
 async def session_delete(req):
-    SESSIONS[:] = [s_ for s_ in SESSIONS if s_["id"] != req.match_info["id"]]
+    profile = req.query.get("profile") or "default"
+    SESSIONS[:] = [s_ for s_ in SESSIONS if not (s_["id"] == req.match_info["id"] and owner(s_) == profile)]
     return web.json_response({"ok": True})
 
 
@@ -486,7 +512,7 @@ def app():
         web.get("/login", lambda r: web.Response(text="login form")),
         web.post("/auth/password-login", password_login), web.post("/auth/native/token", native_token),
         web.post("/auth/native/refresh", native_refresh), web.get("/api/status", status), web.get("/api/profiles", profiles),
-        web.get("/api/sessions", sessions), web.get("/api/sessions/search", sessions), web.get("/api/cron/jobs", cron_jobs),
+        web.get("/api/sessions", sessions), web.get("/api/sessions/search", sessions), web.get("/api/profiles/sessions", profiles_sessions), web.get("/api/cron/jobs", cron_jobs),
         web.post("/api/cron/jobs/{id}/{action}", cron_action), web.post("/api/auth/ws-ticket", ws_ticket), web.get("/api/ws", gateway_ws),
     ])
     for method, path, h in MANAGE_ROUTES:

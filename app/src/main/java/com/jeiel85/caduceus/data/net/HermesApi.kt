@@ -50,13 +50,29 @@ class HermesApi(private val http: OkHttpClient, private val origin: HttpUrl, pri
   /**
    * Recent sessions, [limit] (server max 100) from [offset]. A [query] uses `/api/sessions/search`,
    * which returns one unpaged list, so its [SessionPage.total] is null.
+   *
+   * No [profile] means every profile: `/api/sessions` without one lists only the profile the server
+   * process runs as (default), so "All" uses the cross-profile `/api/profiles/sessions`, and a search
+   * asks each profile (the search route has no all-profiles form).
    */
   fun sessions(profile: String?, limit: Int = 50, query: String? = null, offset: Int = 0): SessionPage {
-    val path = buildString {
-      append(if (query.isNullOrBlank()) "/api/sessions?order=recent&limit=$limit&offset=$offset" else "/api/sessions/search?limit=$limit&q=" + enc(query))
-      if (!profile.isNullOrBlank()) append("&profile=").append(enc(profile))
-    }
+    if (profile.isNullOrBlank()) return if (query.isNullOrBlank()) allProfileSessions(limit, offset) else searchAllProfiles(query, limit)
+    val path = (if (query.isNullOrBlank()) "/api/sessions?order=recent&limit=$limit&offset=$offset" else "/api/sessions/search?limit=$limit&q=" + enc(query)) +
+      "&profile=" + enc(profile)
     return parseSessions(get(path), searched = !query.isNullOrBlank())
+  }
+
+  private fun allProfileSessions(limit: Int, offset: Int): SessionPage = try {
+    parseSessions(get("/api/profiles/sessions?profile=all&order=recent&limit=$limit&offset=$offset"), searched = false)
+  } catch (e: ApiException) {
+    // A server without the cross-profile list: its own profile's sessions, as before.
+    if (e.code != 404) throw e
+    parseSessions(get("/api/sessions?order=recent&limit=$limit&offset=$offset"), searched = false)
+  }
+
+  private fun searchAllProfiles(query: String, limit: Int): SessionPage {
+    val hits = profiles().flatMap { p -> sessions(p.name, limit, query).items.map { if (it.profile == null) it.copy(profile = p.name) else it } }
+    return SessionPage(hits.distinctBy { it.key }.sortedByDescending { it.lastActiveEpochSec }.take(limit), null)
   }
 
   fun cronJobs(): List<CronJob> {
@@ -179,9 +195,15 @@ class HermesApi(private val http: OkHttpClient, private val origin: HttpUrl, pri
     return JSONObject(get(q)).optJSONArray("lines")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
   }
 
-  fun renameSession(id: String, title: String) { patch("/api/sessions/" + enc(id), JSONObject().put("title", title)) }
+  /** [profile] owns the session; without it the server acts on its own profile's store only. */
+  fun renameSession(id: String, title: String, profile: String?) {
+    patch("/api/sessions/" + enc(id), JSONObject().put("title", title).apply { if (!profile.isNullOrBlank()) put("profile", profile) })
+  }
 
-  fun deleteSession(id: String) { call(Request.Builder().url(url("/api/sessions/" + enc(id))).delete()) }
+  fun deleteSession(id: String, profile: String?) {
+    val q = if (profile.isNullOrBlank()) "" else "?profile=" + enc(profile)
+    call(Request.Builder().url(url("/api/sessions/" + enc(id) + q)).delete())
+  }
 
   fun cronRuns(jobId: String, limit: Int = 10): List<CronRun> =
     JSONObject(get("/api/cron/jobs/" + enc(jobId) + "/runs?limit=$limit")).optJSONArray("runs").objects().map {
@@ -238,6 +260,7 @@ internal fun parseSessions(body: String, searched: Boolean): SessionPage {
       source = it.optString("source"),
       lastActiveEpochSec = it.optDouble("last_active", 0.0).takeIf { a -> a > 0 } ?: started,
       pinned = it.optBoolean("pinned"),
+      profile = it.optStringOrNull("profile"),
     )
   }.filter { it.id.isNotEmpty() }
   val total = if (searched || root == null || !root.has("total")) null else root.optInt("total")
