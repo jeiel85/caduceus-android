@@ -1,0 +1,2 @@
+Fixed the chat list's "All" showing only the default profile's conversations. It now lists every profile's, with the profile shown on each.
+Searching under "All" looks in every profile, and renaming or deleting another profile's conversation now works.
