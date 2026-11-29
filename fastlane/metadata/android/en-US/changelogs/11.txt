@@ -1,0 +1,1 @@
+Cron alerts now show the run's result: the agent's final reply follows "Run finished" in the notification and in the notification center.

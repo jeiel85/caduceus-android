@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.2 - 2026-11-30
+
+- Cron alerts now carry the run's result: the agent's final reply follows the status in the notification (its first line when collapsed) and in the notification center. If the result cannot be read, the alert still goes out with the status alone.
+
 ## v0.4.1 - 2026-11-29
 
 - Fix: the chat list's "All" showed only the default profile's conversations. It now lists every profile's (each row shows its profile), and a search under "All" looks in every profile.
