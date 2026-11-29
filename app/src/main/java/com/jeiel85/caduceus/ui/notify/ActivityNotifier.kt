@@ -80,9 +80,11 @@ class ActivityNotifier(private val context: Context, private val history: AlertH
     val id = (server.id + "/" + CronWatch.key(job)).hashCode()
     val status = context.getString(CronWatch.statusText(job.lastStatus))
     val head = if (job.lastStatus == "error" && !job.lastError.isNullOrBlank()) "$status · ${job.lastError}" else status
-    val reply = result?.let(::plainText)?.ifEmpty { null }
-    val text = if (reply == null) head else "$head\n\n$reply"
     val title = job.name.ifEmpty { job.id }
+    // A result that opens with the job's own name as a heading starts after it: the title already says it.
+    val reply = result?.let(::plainText)?.lineSequence()?.dropWhile { it.isBlank() || it.trim() == title }
+      ?.joinToString("\n")?.trim()?.ifEmpty { null }
+    val text = if (reply == null) head else "$head\n$reply"
     val source = listOf(server.name, job.profile).filter { it.isNotEmpty() && it != "default" }.joinToString(" · ")
     history.record(
       AlertEntry(
@@ -91,7 +93,7 @@ class ActivityNotifier(private val context: Context, private val history: AlertH
       ),
     )
     // Collapsed, the result's start says more than "finished"; expanded shows the status too.
-    val b = builder(open, id, title, reply ?: head)
+    val b = builder(open, id, title, reply?.lineSequence()?.first() ?: head)
       .setSubText(source.ifEmpty { null })
       .setStyle(NotificationCompat.BigTextStyle().bigText(text.take(MAX_TEXT)))
     post(TAG_CRON, id, b)
