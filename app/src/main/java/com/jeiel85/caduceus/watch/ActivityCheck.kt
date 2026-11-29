@@ -24,7 +24,8 @@ class ActivityCheck(
   /** The app's own link; reused when it is online to the server being checked (no second sign-in). */
   private val live: Connection?,
   private val prefs: SharedPreferences,
-  private val notify: (server: ServerConfig, job: CronJob, runSessionId: String?) -> Unit,
+  /** [result] is the run's final answer when it could be read, else null (the alert still goes out). */
+  private val notify: (server: ServerConfig, job: CronJob, runSessionId: String?, result: String?) -> Unit,
 ) {
   suspend fun run(stopped: () -> Boolean = { false }) {
     val servers = store.servers.value
@@ -59,13 +60,24 @@ class ActivityCheck(
       val outcome = CronWatch.diff(CronWatch.decode(prefs.getString(key, null)), jobs)
       // Several runs at once (the phone was offline for hours): a handful is enough to notice.
       outcome.finished.take(MAX_PER_PASS).forEach { job ->
-        val run = runCatching { withContext(Dispatchers.IO) { api.cronRuns(job.id, 1) }.firstOrNull() }.getOrNull()
-        notify(server, job, run?.sessionId?.ifEmpty { null })
+        val runId = optional("runs") { api.cronRuns(job.id, 1).firstOrNull() }?.sessionId?.ifEmpty { null }
+        val result = runId?.let { id -> optional("result") { api.lastReply(id, job.profile) } }
+        notify(server, job, runId, result)
       }
       prefs.edit().putString(key, CronWatch.encode(outcome.baseline)).apply()
     } finally {
       own?.disconnect()
     }
+  }
+
+  /** Extra detail for an alert: on failure the alert goes out without it, so it is logged, not thrown. */
+  private suspend fun <T> optional(what: String, read: () -> T): T? = try {
+    withContext(Dispatchers.IO) { read() }
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    Log.w(TAG, "cron $what unavailable: ${e.javaClass.simpleName}")
+    null
   }
 
   companion object {

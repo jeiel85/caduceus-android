@@ -16,9 +16,9 @@ class ActivityWorker(context: Context, params: WorkerParameters) : CoroutineWork
   override suspend fun doWork(): Result {
     if (!WatchPrefs.cronAlerts(applicationContext)) return Result.success()
     val c = applicationContext.container
-    ActivityCheck(c.http, c.store, c.connection, WatchPrefs.baselines(applicationContext)) { server, job, runSessionId ->
+    ActivityCheck(c.http, c.store, c.connection, WatchPrefs.baselines(applicationContext)) { server, job, runSessionId, result ->
       // Already pushed through ntfy (D-013): the baseline still moves on, but no second alert.
-      if (c.recentAlerts.claim(job.id)) c.activityNotifier.cronFinished(server, job, runSessionId)
+      if (c.recentAlerts.claim(job.id)) c.activityNotifier.cronFinished(server, job, runSessionId, result)
     }.run { isStopped }
     return Result.success()
   }
