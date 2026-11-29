@@ -264,7 +264,7 @@ private fun MainScaffold(main: MainViewModel, dash: DashboardViewModel, admin: A
         )
         Tab.CHATS -> SessionsScreen(
           sessions, overview.profiles, onQuery = dash::setQuery, onProfile = dash::setProfileFilter,
-          onRefresh = { dash.refreshSessions() }, onOpen = { go(Route.Chat(it.id, sessions.profile, it.title)) },
+          onRefresh = { dash.refreshSessions() }, onOpen = { go(Route.Chat(it.id, it.profile ?: sessions.profile, it.title)) },
           onRename = { s, t -> dash.renameSession(s, t, renamed) }, onDelete = { dash.deleteSession(it, deleted) },
           onLoadMore = dash::loadMoreSessions,
         )
