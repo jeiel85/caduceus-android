@@ -34,15 +34,19 @@ data class OpenChat(val serverId: String, val sessionId: String, val profile: St
       val session = intent.getStringExtra(EXTRA_SESSION)?.ifEmpty { null } ?: return null
       return OpenChat(server, session, intent.getStringExtra(EXTRA_PROFILE), intent.getStringExtra(EXTRA_TITLE).orEmpty())
     }
+
+    /** Tapped alerts with no conversation to open (ntfy, a cron run without its session) open the notification center. */
+    const val EXTRA_OPEN_CENTER = "open_center"
   }
 }
 
 /**
  * "The agent finished": a reply that completed while the app was in the background, and cron runs
  * found by the background check (docs/DECISIONS.md D-013). Unlike approval alerts these stay valid
- * after the process ends, because tapping one only opens the stored conversation.
+ * after the process ends, because tapping one only opens the stored conversation. Each one is also
+ * kept in the notification center ([AlertHistory]), whether or not Android shows it.
  */
-class ActivityNotifier(private val context: Context) {
+class ActivityNotifier(private val context: Context, private val history: AlertHistory) {
   private val nm = NotificationManagerCompat.from(context)
 
   init {
@@ -56,6 +60,12 @@ class ActivityNotifier(private val context: Context) {
   fun replied(open: OpenChat?, chatTitle: String, text: String, failed: Boolean) {
     val title = if (failed) context.getString(R.string.notif_reply_failed) else context.getString(R.string.notif_reply_title)
     val body = plainText(text).ifEmpty { return }
+    history.record(
+      AlertEntry(
+        newId(), AlertEntry.KIND_REPLY, title, body, chatTitle, System.currentTimeMillis(), failed,
+        open?.serverId, open?.sessionId, open?.profile, open?.title ?: chatTitle,
+      ),
+    )
     val b = builder(open, replyId(open?.sessionId ?: chatTitle), title, body)
       .setSubText(chatTitle.ifEmpty { null })
       .setStyle(NotificationCompat.BigTextStyle().bigText(body.take(MAX_TEXT)))
@@ -69,27 +79,38 @@ class ActivityNotifier(private val context: Context) {
     val id = (server.id + "/" + CronWatch.key(job)).hashCode()
     val status = context.getString(CronWatch.statusText(job.lastStatus))
     val text = if (job.lastStatus == "error" && !job.lastError.isNullOrBlank()) "$status · ${job.lastError}" else status
-    val b = builder(open, id, job.name.ifEmpty { job.id }, text)
-      .setSubText(listOf(server.name, job.profile).filter { it.isNotEmpty() && it != "default" }.joinToString(" · ").ifEmpty { null })
+    val title = job.name.ifEmpty { job.id }
+    val source = listOf(server.name, job.profile).filter { it.isNotEmpty() && it != "default" }.joinToString(" · ")
+    history.record(
+      AlertEntry(
+        newId(), AlertEntry.KIND_CRON, title, text, source, System.currentTimeMillis(), job.lastStatus == "error",
+        open?.serverId, open?.sessionId, open?.profile, title,
+      ),
+    )
+    val b = builder(open, id, title, text)
+      .setSubText(source.ifEmpty { null })
       .setStyle(NotificationCompat.BigTextStyle().bigText(text.take(MAX_TEXT)))
     post(TAG_CRON, id, b)
   }
 
-  /** A message Hermes sent through ntfy (usually a cron delivery). Tapping opens the app. */
+  /** A message Hermes sent through ntfy (usually a cron delivery). Tapping opens the notification center. */
   fun pushed(msg: com.jeiel85.caduceus.push.PushMessage) {
     val id = (msg.jobId ?: (msg.title.orEmpty() + msg.body)).hashCode()
     val title = msg.title ?: context.getString(R.string.notif_push_title)
     val body = plainText(msg.body).ifEmpty { context.getString(R.string.watch_cron_done) }
+    history.record(AlertEntry(newId(), AlertEntry.KIND_PUSH, title, body, "", System.currentTimeMillis()))
     val b = builder(null, id, title, body).setStyle(NotificationCompat.BigTextStyle().bigText(body.take(MAX_TEXT)))
     post(TAG_PUSH, id, b)
   }
 
   private fun replyId(key: String) = key.hashCode()
 
+  private fun newId() = java.util.UUID.randomUUID().toString()
+
   private fun builder(open: OpenChat?, requestCode: Int, title: String, text: String): NotificationCompat.Builder {
     val intent = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
     val tap = PendingIntent.getActivity(
-      context, requestCode, open?.into(intent) ?: intent,
+      context, requestCode, open?.into(intent) ?: intent.putExtra(OpenChat.EXTRA_OPEN_CENTER, true),
       PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
     return NotificationCompat.Builder(context, CHANNEL)

@@ -119,6 +119,8 @@ fun SwipeRow(onSwiped: () -> Unit, content: @Composable () -> Unit) {
   androidx.compose.material3.SwipeToDismissBox(
     state = state, enableDismissFromStartToEnd = false,
     backgroundContent = {
+      // Only while swiping: at rest it would show as a thin red rim around cards with rounder corners.
+      if (state.dismissDirection == androidx.compose.material3.SwipeToDismissBoxValue.Settled) return@SwipeToDismissBox
       val progress = state.progress.coerceIn(0f, 1f)
       Box(
         Modifier.fillMaxSize().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f + 0.6f * progress)).padding(horizontal = 24.dp),

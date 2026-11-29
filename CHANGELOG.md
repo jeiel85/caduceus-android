@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.0 - 2026-11-29
+
+- Notification center: the bell at the top of the main screen lists finished replies, cron results and ntfy messages from the last 30 days, with a badge for new ones. They are kept even when Android notifications are off or swiped away. Swipe one left to delete it, or clear all; an alert that knows its conversation opens it. Kept only on this phone.
+- Tapping an ntfy alert (or a cron alert without its run) now opens the notification center, where the full text is.
+- Play build: asks Google Play for a new version (when the app comes to the front, at most every 6 hours, and every 12 hours in the background) and shows a banner, a Settings row and one notification per version that open the Play listing. Google Play still does the installing. Same as the Homebase and AI Usage apps.
+
 ## v0.3.1 - 2026-11-29
 
 - Fix: release builds crashed as soon as they opened (GitHub build since v0.2.1, Play build v0.3.0). R8 removed the constructor WorkManager uses to open its database; it is kept now, and CI fails a release whose R8 output drops such a constructor (`tools/check_r8_keep.py`).

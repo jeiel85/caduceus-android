@@ -284,4 +284,17 @@
   <string name="ntfy_copy">Copy Hermes settings</string>
   <string name="ntfy_off">Disconnect ntfy</string>
   <string name="ntfy_on_caption">Apply this to Hermes on your server and cron results arrive at once. Anyone who knows the topic name can send these notifications, so keep it private. On ntfy.sh the content passes through the ntfy.sh server.</string>
+  <!-- Notification center (ui/notify/NotificationCenterScreen.kt) -->
+  <string name="center_title">Notifications</string>
+  <string name="center_unread">Notifications, %1$d new</string>
+  <string name="center_clear">Clear all</string>
+  <string name="center_clear_confirm">Clear every alert in the notification center? Notifications already in Android’s shade stay.</string>
+  <string name="center_empty_title">No alerts yet</string>
+  <string name="center_empty_body">Finished replies, cron results and ntfy messages appear here, even when Android notifications are off.</string>
+  <string name="center_retention">Kept only on this phone, for 30 days (up to 200). Swipe one left to delete it.</string>
+  <string name="center_new">New</string>
+  <string name="center_open_chat">Open conversation</string>
+  <string name="center_kind_reply">Reply</string>
+  <string name="center_kind_cron">Cron</string>
+  <string name="center_kind_push">ntfy</string>
 </resources>

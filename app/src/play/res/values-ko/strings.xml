@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Play 빌드 전용: Google Play에 새 버전 묻기(update/, docs/DECISIONS.md D-014). -->
+<resources>
+  <string name="upd_checking">Google Play에서 새 버전을 확인하는 중…</string>
+  <string name="upd_store_available">Google Play에 새 버전이 있습니다</string>
+  <string name="upd_not_from_play">Google Play에서 설치한 앱이 아니라서 Play로 확인할 수 없습니다.</string>
+  <string name="upd_check_failed">Google Play에 연결하지 못했습니다. 잠시 후 다시 시도하세요.</string>
+  <string name="upd_action_update">업데이트</string>
+  <string name="upd_dismiss">나중에</string>
+  <string name="upd_background">새 버전이 나오면 알림</string>
+  <string name="upd_caption_notify">12시간마다 Google Play에 새 버전을 묻고, 버전마다 한 번 알립니다. 설치는 Google Play가 알아서 하거나 업데이트를 누르면 합니다.</string>
+  <string name="upd_caption_manual">앱을 열거나 업데이트 확인을 누를 때만 확인합니다. 설치는 여전히 Google Play가 합니다.</string>
+  <string name="upd_caption_no_notif">알림이 꺼져 있어 앱 안의 배너로만 보입니다.</string>
+  <string name="upd_channel">앱 업데이트</string>
+  <string name="upd_channel_desc">Google Play에 Caduceus 새 버전이 나오면 알립니다</string>
+  <string name="upd_notif_available">Caduceus 새 버전이 나왔습니다</string>
+  <string name="upd_notif_available_text">눌러서 Google Play를 엽니다.</string>
+</resources>

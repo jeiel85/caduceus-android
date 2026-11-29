@@ -1,0 +1,94 @@
+package com.jeiel85.caduceus.notify
+
+import android.app.NotificationManager
+import android.content.Context
+import com.jeiel85.caduceus.push.PushMessage
+import com.jeiel85.caduceus.ui.notify.ActivityNotifier
+import com.jeiel85.caduceus.ui.notify.AlertEntry
+import com.jeiel85.caduceus.ui.notify.AlertHistory
+import com.jeiel85.caduceus.ui.notify.AlertHistoryLog
+import com.jeiel85.caduceus.ui.notify.OpenChat
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+
+/** The notification center's list (v0.4). */
+@RunWith(RobolectricTestRunner::class)
+class AlertHistoryTest {
+  private val app get() = RuntimeEnvironment.getApplication()
+  private val day = 24L * 3600 * 1000
+
+  private fun entry(id: String, at: Long, body: String = "b") = AlertEntry(id, AlertEntry.KIND_CRON, "t-$id", body, "srv", at)
+
+  @Test fun newestFirstAgedOutDroppedAndCapped() {
+    val now = 100 * day
+    var list = listOf(entry("old", now - 31 * day), entry("a", now - day))
+    list = AlertHistoryLog.add(list, entry("b", now), now)
+    assertEquals(listOf("b", "a"), list.map { it.id })
+    assertEquals("a long text is cut", AlertHistoryLog.MAX_BODY, AlertHistoryLog.add(emptyList(), entry("x", now, "y".repeat(9_000)), now)[0].body.length)
+    val many = (1..250).fold(emptyList<AlertEntry>()) { acc, i -> AlertHistoryLog.add(acc, entry("e$i", now - i), now) }
+    assertEquals(AlertHistoryLog.MAX_ENTRIES, many.size)
+    assertEquals("the newest are kept", "e1", many.first().id)
+    assertEquals(1, AlertHistoryLog.unreadCount(list, now - day))
+  }
+
+  @Test fun storedListSurvivesAndBadRowsAreSkipped() {
+    val e = AlertEntry("r1", AlertEntry.KIND_REPLY, "Hermes replied", "Done.", "Chat", 5_000, failed = true, serverId = "s", sessionId = "sess", profile = "writer", chatTitle = "Chat")
+    val back = AlertHistoryLog.parse(AlertHistoryLog.serialize(listOf(e)))
+    assertEquals(listOf(e), back)
+    assertEquals(OpenChat("s", "sess", "writer", "Chat"), back[0].openChat())
+    assertNull("no session → nothing to open", entry("c", 1).openChat())
+    assertEquals(1, AlertHistoryLog.parse("""[{"id":"ok","title":"T","at":1},{"title":"no id","at":1},7,{"id":"x","title":"no time"}]""").size)
+    assertTrue(AlertHistoryLog.parse("not json").isEmpty())
+
+    var now = 10 * day
+    val prefs = app.getSharedPreferences("alert_history_test", Context.MODE_PRIVATE).also { it.edit().clear().commit() }
+    val h = AlertHistory(prefs) { now }
+    h.record(entry("a", now - 2)); h.record(entry("b", now - 1))
+    h.remove("a")
+    assertEquals(listOf("b"), AlertHistory(prefs) { now }.entries.value.map { it.id })
+    assertEquals(1, AlertHistoryLog.unreadCount(h.entries.value, h.lastSeenMs.value))
+    h.markAllRead()
+    assertEquals(0, AlertHistoryLog.unreadCount(h.entries.value, AlertHistory(prefs) { now }.lastSeenMs.value))
+    h.clear()
+    assertTrue(AlertHistory(prefs) { now }.entries.value.isEmpty())
+  }
+
+  @Test fun expiredAlertsLeaveTheDiskWithoutANewAlert() {
+    val prefs = app.getSharedPreferences("alert_history_test3", Context.MODE_PRIVATE).also { it.edit().clear().commit() }
+    var now = 40 * day
+    val h = AlertHistory(prefs) { now }
+    h.record(entry("old", now)); h.record(entry("new", now + 20 * day))
+    now += 31 * day
+    AlertHistory(prefs) { now } // the app opened again after 30 days, nothing new arrived
+    assertTrue("expired text is gone from storage", !prefs.getString("entries", "")!!.contains("\"old\""))
+    assertTrue(prefs.getString("entries", "")!!.contains("\"new\""))
+    now += 20 * day // "new" is now 31 days old
+    h.markAllRead() // a long-lived process opening the center
+    assertTrue(h.entries.value.isEmpty())
+    assertTrue(!prefs.getString("entries", "")!!.contains("\"new\""))
+  }
+
+  @Test fun alertsAreKeptEvenWhenAndroidShowsNothing() {
+    val prefs = app.getSharedPreferences("alert_history_test2", Context.MODE_PRIVATE).also { it.edit().clear().commit() }
+    val h = AlertHistory(prefs)
+    val notifier = ActivityNotifier(app, h)
+    val nm = app.getSystemService(NotificationManager::class.java)
+    shadowOf(app).denyPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+    notifier.pushed(PushMessage("Morning briefing", "**Sunny**", "e05e"))
+    assertTrue(shadowOf(nm).allNotifications.isEmpty())
+    assertEquals("Morning briefing", h.entries.value.single().title)
+    assertEquals("Sunny", h.entries.value.single().body)
+
+    shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+    notifier.pushed(PushMessage("Evening", "Rain.", "e06"))
+    val tap = shadowOf(shadowOf(nm).allNotifications.single().contentIntent).savedIntent
+    assertTrue("an ntfy alert has no chat: tapping it opens the center", tap.getBooleanExtra(OpenChat.EXTRA_OPEN_CENTER, false))
+    assertEquals(2, h.entries.value.size)
+  }
+}

@@ -1,0 +1,2 @@
+Added a notification center: the bell at the top keeps finished replies, cron results and ntfy messages for 30 days.
+The app now tells you, with a banner and a notification, when a new version is on Google Play.
