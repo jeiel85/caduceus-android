@@ -14,6 +14,8 @@ androidx.work.impl.WorkDatabase_Impl -> androidx.work.impl.WorkDatabase_Impl:
     1:10:androidx.sqlite.db.SupportSQLiteOpenHelper createOpenHelper(androidx.room.DatabaseConfiguration):65:65 -> c
 com.jeiel85.caduceus.watch.ActivityWorker -> com.jeiel85.caduceus.watch.ActivityWorker:
     7:10:void <init>(android.content.Context,androidx.work.WorkerParameters):15:15 -> <init>
+com.jeiel85.caduceus.update.UpdateWorker -> com.jeiel85.caduceus.update.UpdateWorker:
+    1:3:void <init>(android.content.Context,androidx.work.WorkerParameters):30:30 -> <init>
 """
 
 # v0.3.0's broken build: the class survives, its constructor does not.
@@ -24,6 +26,8 @@ androidx.work.impl.WorkDatabase_Impl -> androidx.work.impl.WorkDatabase_Impl:
     15:17:void androidx.work.impl.model.DependencyDao_Impl.<init>(androidx.room.RoomDatabase):26:26 -> f
 com.jeiel85.caduceus.watch.ActivityWorker -> com.jeiel85.caduceus.watch.ActivityWorker:
     7:10:void <init>(android.content.Context,androidx.work.WorkerParameters):15:15 -> <init>
+com.jeiel85.caduceus.update.UpdateWorker -> com.jeiel85.caduceus.update.UpdateWorker:
+    1:3:void <init>(android.content.Context,androidx.work.WorkerParameters):30:30 -> <init>
 """
 
 

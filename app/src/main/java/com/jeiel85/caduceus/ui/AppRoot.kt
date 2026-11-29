@@ -106,6 +106,7 @@ internal sealed interface Route {
   data class Chat(val storedId: String?, val profile: String?, val title: String = "", val nonce: Long = System.nanoTime()) : Route
   data class Connect(val editId: String?, val prefill: com.jeiel85.caduceus.data.ConnectLink? = null) : Route
   data class Admin(val page: AdminPage) : Route
+  data object Center : Route
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -130,6 +131,14 @@ fun AppRoot(main: MainViewModel = viewModel(), dash: DashboardViewModel = viewMo
     val current = route
     val openId = (current as? Route.Chat)?.let { it.storedId ?: nav.storedIds[it.nonce] }
     if (openId != o.sessionId) route = Route.Chat(o.sessionId, o.profile, o.title)
+  }
+  // A tapped alert with no conversation of its own (ntfy, a cron run without its session).
+  val openCenter = LocalContext.current.container.openCenter
+  val center0 by openCenter.collectAsStateWithLifecycle()
+  LaunchedEffect(center0) {
+    if (!center0) return@LaunchedEffect
+    openCenter.value = false
+    if (route !is Route.Connect) route = Route.Center
   }
 
   if (servers.isEmpty() && route !is Route.Connect) {
@@ -177,6 +186,15 @@ fun AppRoot(main: MainViewModel = viewModel(), dash: DashboardViewModel = viewMo
         BackHandler { route = Route.Main }
         AdminRoute(r.page, main, dash, admin, onBack = { route = Route.Main }, go = { route = it })
       }
+      Route.Center -> {
+        BackHandler { route = Route.Main }
+        val c = LocalContext.current.container
+        com.jeiel85.caduceus.ui.notify.NotificationCenterScreen(
+          onBack = { route = Route.Main },
+          canOpen = { o -> servers.any { it.id == o.serverId } },
+          onOpen = { c.openChat.value = it },
+        )
+      }
       Route.Main -> MainScaffold(main, dash, admin, link, tab, onTab = { tab = it }, go = { route = it })
     }
   }
@@ -205,6 +223,7 @@ private fun MainScaffold(main: MainViewModel, dash: DashboardViewModel, admin: A
     topBar = {
       CenterAlignedTopAppBar(
         title = { Text(stringResource(tab.label), style = MaterialTheme.typography.titleLarge) },
+        actions = { com.jeiel85.caduceus.ui.notify.NotificationCenterButton { go(Route.Center) } },
         colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background),
       )
     },

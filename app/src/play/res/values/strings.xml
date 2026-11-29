@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Play build only: asking Google Play for a new version (update/, docs/DECISIONS.md D-014). -->
+<resources>
+  <string name="upd_checking">Asking Google Play for a new version…</string>
+  <string name="upd_store_available">A new version is available on Google Play</string>
+  <string name="upd_not_from_play">This copy wasn’t installed from Google Play, so Play can’t check it.</string>
+  <string name="upd_check_failed">Couldn’t reach Google Play. Try again later.</string>
+  <string name="upd_action_update">Update</string>
+  <string name="upd_dismiss">Not now</string>
+  <string name="upd_background">Tell me when a new version is out</string>
+  <string name="upd_caption_notify">Asks Google Play every 12 hours and tells you once per version. Google Play installs it, by itself or when you tap Update.</string>
+  <string name="upd_caption_manual">Checks only when you open the app or tap Check for updates. Google Play still installs updates.</string>
+  <string name="upd_caption_no_notif">Notifications are off, so you’ll only see the banner in the app.</string>
+  <string name="upd_channel">App updates</string>
+  <string name="upd_channel_desc">When a new Caduceus version is out on Google Play</string>
+  <string name="upd_notif_available">A new Caduceus version is available</string>
+  <string name="upd_notif_available_text">Tap to open Google Play.</string>
+</resources>

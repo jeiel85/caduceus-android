@@ -41,7 +41,8 @@ import kotlinx.coroutines.launch
 
 /** GitHub build only: keeps the 12-hour background check scheduled (MainActivity.onCreate). */
 object UpdateHooks {
-  fun onAppStart(context: Context) = UpdateScheduler.sync(context.applicationContext)
+  @Suppress("UNUSED_PARAMETER") // the Play build reads a debug-only extra from it
+  fun onAppStart(context: Context, intent: android.content.Intent?) = UpdateScheduler.sync(context.applicationContext)
 }
 
 /** The action that moves [status] forward, or null when there is nothing to do. */

@@ -202,13 +202,15 @@ com.jeiel85.caduceus
 │   ├── notify/InputNotifier      백그라운드 승인·질문 알림, 알림 버튼 수신기
 │   ├── notify/ActivityNotifier   끝난 답변·크론 결과·ntfy 메시지 알림, 누르면 열 대화(OpenChat)
 │   ├── notify/NotificationAsk    알림 권한 요청·상태·시스템 설정 열기
+│   ├── notify/AlertHistory       알림 센터 목록(30일·200개, 이 휴대폰에만), 목록 규칙(AlertHistoryLog)
+│   ├── notify/NotificationCenterScreen 알림 센터 화면, 메인 화면의 종 아이콘(새 알림 수)
 │   ├── chat/ChatScreen, Markdown 대화 화면, 마크다운 파서·렌더러
 │   ├── settings/SettingsScreen   서버 관리, 테마, 정보
 │   ├── components/               브랜드 마크, 상태 점·알약, 카드
 │   └── theme/                    색·글꼴·모양
 ├── watch/                        CronWatch(실행 비교 규칙), ActivityCheck(저장된 서버 한 바퀴 확인), ActivityWorker(15분 WorkManager·설정)
 ├── push/                         UnifiedPush(라이브러리 없는 등록·확인 응답), PushState, PushReceiver(토큰 확인), PushMessage(Hermes 크론 전달문 해석), RecentAlerts(중복 알림 막기)
-└── update/                       채널별 구현. play: 빈 함수. github: UpdateModel(update.json·상태·정책), GithubUpdates(확인·다운로드·검증·설치), UpdateWorker(12시간 확인·알림·설치 결과), UpdateSection(설정·배너)
+└── update/                       채널별 구현. play: StoreUpdates(Play In-App Updates로 묻기·등록정보 열기, D-014), UpdateWorker(12시간 확인·알림), UpdateSection(설정·배너). github: UpdateModel(update.json·상태·정책), GithubUpdates(확인·다운로드·검증·설치), UpdateWorker(12시간 확인·알림·설치 결과), UpdateSection(설정·배너)
 ```
 
 - **흐름:** 화면 → ViewModel → `Connection`/`HermesApi`/`HermesSocket` → 서버. 반대 방향은 StateFlow 구독뿐입니다.

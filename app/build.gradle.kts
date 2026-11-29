@@ -50,8 +50,8 @@ android {
     applicationId = "com.jeiel85.caduceus"
     minSdk = 26
     targetSdk = 36
-    versionCode = 8
-    versionName = "0.3.1"
+    versionCode = 9
+    versionName = "0.4.0"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
@@ -138,8 +138,10 @@ dependencies {
   implementation(libs.androidx.compose.material.icons.extended)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.okhttp)
-  // GitHub build only: the 12-hour background update check (docs/DECISIONS.md D-012).
+  // Background work: the cron check (D-013) and each build's 12-hour update check (D-012, D-014).
   implementation(libs.androidx.work.runtime.ktx)
+  // Play build only: asks the Google Play app whether a newer version is out (D-014).
+  "playImplementation"(libs.play.app.update)
   // QR scan without a camera permission: Google Play services shows its own scanner UI.
   implementation(libs.play.services.code.scanner)
   // SSH tunnel to a dashboard that only listens on the server's loopback (docs/DESIGN.md §5.3).

@@ -17,6 +17,8 @@ REQUIRED = {
     "androidx.work.impl.WorkDatabase_Impl": "void <init>()",
     # WorkManager's default WorkerFactory instantiates workers reflectively.
     "com.jeiel85.caduceus.watch.ActivityWorker": "void <init>(android.content.Context,androidx.work.WorkerParameters)",
+    # Both builds have an update worker of this name (GitHub: D-012, Play: D-014).
+    "com.jeiel85.caduceus.update.UpdateWorker": "void <init>(android.content.Context,androidx.work.WorkerParameters)",
 }
 
 

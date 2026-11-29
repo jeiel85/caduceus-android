@@ -23,6 +23,7 @@
 - **결정:** product flavor `play`/`github`. 키는 채널마다 따로(Play 업로드 키, GitHub APK 키). GitHub 빌드만 업데이트 확인 코드를 갖고, 그것도 릴리스 페이지를 여는 것까지만 합니다(`REQUEST_INSTALL_PACKAGES` 없음). Play 빌드에는 업데이트 코드가 없습니다.
 - **이유:** 전역 배포 규칙. 앱 내 APK 설치는 권한 범위가 넓고 Play 정책상 GitHub 빌드에도 꼭 필요하지 않아 MVP에서는 넣지 않았습니다.
 - **변경(v0.2.1):** GitHub 빌드에 앱 내 자동 업데이트를 넣었습니다(D-012). Play 빌드에는 여전히 업데이트 코드·권한이 없습니다.
+- **변경(v0.4.0):** Play 빌드가 Google Play에 새 버전을 묻고 Play 등록정보로 안내합니다(D-014). 설치 코드·권한은 여전히 없습니다.
 
 ## D-005 비밀값 저장: Android Keystore AES-GCM (2026-11-28)
 - **대안:** EncryptedSharedPreferences(지원 중단), 비밀번호 저장 안 함.
@@ -71,3 +72,9 @@
 - **이유:** 서버에 아무것도 설치하지 않습니다. ntfy는 Hermes가 이미 가진 기능을 설정만 하면 되고, Homebase가 쓰는 라이브러리 없는 UnifiedPush 수신을 그대로 옮겼습니다. 15분 확인은 Hermes 설정 없이도 바로 동작합니다.
 - **비용:** 15분 확인은 Doze에서 더 늦어질 수 있고, 저장된 비밀번호·토큰으로 백그라운드 로그인을 합니다. WorkManager가 Play 빌드에도 들어가지만 포그라운드 서비스 항목과 권한은 매니페스트에서 뺐습니다(D-010 유지). ntfy.sh를 쓰면 크론 결과가 평문으로 ntfy.sh를 지납니다(텔레그램과 같은 수준).
 
+## D-014 Play 빌드 새 버전 안내: Play In-App Updates API로 묻고 등록정보 열기 (2026-11-29)
+- **문제:** Play 빌드에는 업데이트 코드가 없어(D-004), Play 자동 업데이트를 끈 테스터는 새 버전이 나온 줄 몰랐습니다. 사용자가 Homebase·AI 사용량 앱처럼 맞춰 달라고 했습니다.
+- **대안:** 그대로 두기, Play의 즉시·유연 업데이트 흐름(`startUpdateFlowForResult`)으로 앱 안에서 받기, GitHub `update.json`을 읽어 Play 빌드에도 알리기(Play에 아직 없는 버전을 알리게 됨).
+- **결정:** 두 앱과 같은 방식. `com.google.android.play:app-update` 2.1.0(Play 빌드만)으로 휴대폰의 Google Play 앱에 묻고, 더 높은 versionCode가 있으면 배너·설정 줄·버전마다 한 번의 알림(조용한 `app_update` 채널)으로 Play 등록정보를 엽니다. 앱이 앞에 올 때 6시간에 한 번, WorkManager로 12시간마다 확인하며 설정에서 알림을 끌 수 있습니다. 설치는 Play가 합니다.
+- **이유:** Play가 테스트 트랙까지 알고 있어 이 사용자에게 실제로 열린 버전만 알립니다. 앱이 직접 접속하는 곳이 없고, 업데이트 흐름 UI를 따로 만들지 않아도 됩니다.
+- **비용:** Play에서 설치한 사본에서만 답이 옵니다(사이드로드·디버그는 "Play로 확인할 수 없음"). 디버그 빌드는 `--ei caduceus.fakeStoreUpdate <versionCode>`로 흉내 냅니다. 두 빌드의 워커 이름이 같아(`update.UpdateWorker`) `tools/check_r8_keep.py` 한 목록으로 확인합니다.

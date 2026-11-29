@@ -26,7 +26,7 @@ Chat with your agents, approve risky commands, and keep an eye on automations �
 - **Connects straight to your server.** Uses the dashboard API that `hermes dashboard` already serves — nothing to install on the server.
 - **Streams conversations** with any profile (agent): Markdown, code blocks, tool-call chips, stop button, and resuming existing sessions (including ones started from Telegram or cron).
 - **Approvals and questions on your phone.** When the agent asks before running a dangerous command, allow once / for the session / always, or deny. When it asks you to choose (`clarify`), pick options or type an answer. If Caduceus is in the background, a notification tells you, and approvals can be answered from it.
-- **Know when the agent is done.** Replies that finish in the background and cron job results become notifications (checked about every 15 minutes, or instantly through ntfy with Hermes' built-in ntfy platform).
+- **Know when the agent is done.** Replies that finish in the background and cron job results become notifications (checked about every 15 minutes, or instantly through ntfy with Hermes' built-in ntfy platform). The notification center (bell at the top) keeps them for 30 days.
 - **Automations at a glance.** See which cron jobs are failing, run one now, pause or resume.
 - **Manage tab.** Usage and cost by model, CPU/memory/disk and gateway restart, Telegram pairing approvals (with a badge), skills and MCP servers on/off, logs.
 - **One-scan setup.** `tools/caduceus-link.py` or the [setup page](https://jeiel85.github.io/caduceus-android/connect.html) makes a QR; scan it in the app or with the phone camera, or paste the code.
@@ -36,7 +36,7 @@ Chat with your agents, approve risky commands, and keep an eye on automations �
 - **Private by design.** Passwords, tokens and SSH keys are encrypted with the Android Keystore and excluded from backups. No analytics, no ads, no tracking.
 - Haptics, swipe to delete, tap-to-expand tool calls, animated charts and quick-start prompts.
 - Multiple servers, dark/light themes, English and Korean (switchable in the app).
-- **Updates itself** (GitHub build): checks GitHub Releases, verifies the APK and installs it, automatically while you are not using the app on Android 12+. The Play build is updated by Google Play.
+- **Updates itself** (GitHub build): checks GitHub Releases, verifies the APK and installs it, automatically while you are not using the app on Android 12+. The Play build asks Google Play and points you to the listing when a new version is out; Google Play installs it.
 
 ## Requirements
 
@@ -62,7 +62,7 @@ It finds the `tailscale serve` address (or the dashboard port on the Tailscale I
 | Channel | How | Updates |
 |---|---|---|
 | GitHub | Download the APK from [Releases](https://github.com/jeiel85/caduceus-android/releases/latest) | Manage → App settings → Check for updates |
-| Google Play | Closed testing (alpha) — ask to join | Play Store |
+| Google Play | Closed testing (alpha) — ask to join | Play Store (the app tells you when one is out) |
 
 The two builds are signed with different keys, so one cannot be installed over the other. To switch channel, uninstall first.
 
@@ -77,7 +77,7 @@ MVVM on Jetpack Compose in a single module (see [docs/DESIGN.md §4](docs/DESIGN
 | `data/store` | `SecretBox` (Keystore AES-GCM), `ServerStore` (servers + sealed secrets) |
 | `data/Connection` | One live link: tunnel → origin → tokens → REST/WS |
 | `ui/*` | Screens and ViewModels (connect, home, chats, chat, automations, settings) |
-| `update/` | Per-channel: GitHub build checks Releases; Play build has no update code |
+| `update/` | Per-channel: GitHub build checks Releases and installs; Play build asks Google Play |
 
 ## Build
 

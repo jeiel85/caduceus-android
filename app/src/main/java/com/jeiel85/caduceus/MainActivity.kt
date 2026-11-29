@@ -28,6 +28,10 @@ class MainActivity : ComponentActivity() {
       container.openChat.value = it
       return
     }
+    if (intent?.getBooleanExtra(com.jeiel85.caduceus.ui.notify.OpenChat.EXTRA_OPEN_CENTER, false) == true) {
+      container.openCenter.value = true
+      return
+    }
     val data = intent?.data ?: return
     com.jeiel85.caduceus.data.ConnectLink.parse(data.toString())?.let { container.incomingLink.value = it }
   }
@@ -51,7 +55,7 @@ class MainActivity : ComponentActivity() {
     // After a recreation (rotation) or a relaunch from Recents the same intent comes back: it was handled.
     val fromHistory = (intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
     if (savedInstanceState == null && !fromHistory) handleLink(intent)
-    com.jeiel85.caduceus.update.UpdateHooks.onAppStart(this)
+    com.jeiel85.caduceus.update.UpdateHooks.onAppStart(this, intent)
     com.jeiel85.caduceus.watch.ActivityScheduler.sync(this)
     setContent {
       val main: MainViewModel = viewModel()
