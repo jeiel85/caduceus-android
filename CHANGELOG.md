@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.3.1 - 2026-11-29
+
+- Fix: release builds crashed as soon as they opened (GitHub build since v0.2.1, Play build v0.3.0). R8 removed the constructor WorkManager uses to open its database; it is kept now, and CI fails a release whose R8 output drops such a constructor (`tools/check_r8_keep.py`).
+- GitHub build: v0.2.1 to v0.3.0 cannot start, so their in-app updater cannot fetch this fix. Download `caduceus-v0.3.1.apk` from this release and install it over the old one once; your servers and sign-ins stay. Updates after that arrive by themselves.
+
 ## v0.3.0 - 2026-11-29
 
 - Cron job results as notifications. About every 15 minutes the app checks the cron jobs of your saved servers (not SSH-tunnel ones) and notifies runs that finished since the last check, with their status; tapping opens the run. Settings > Notifications turns it off.

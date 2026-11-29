@@ -27,12 +27,17 @@ jobs:
         run: |
           python3 tools/test_caduceus_link.py
           python3 tools/test_update_manifest.py
+          python3 tools/test_check_r8_keep.py
       - name: Unit tests (both channels)
         run: ./gradlew testPlayDebugUnitTest testGithubDebugUnitTest
       - name: Release lint (hard gate)
         run: ./gradlew :app:lintPlayRelease :app:lintGithubRelease
       - name: Release builds with R8 (unsigned)
         run: ./gradlew :app:bundlePlayRelease :app:assembleGithubRelease
+      # A constructor only reached by reflection can be removed without failing the build; the app
+      # then crashes at start (v0.2.1 GitHub / v0.3.0 Play, app/proguard-rules.pro).
+      - name: R8 kept reflectively used constructors
+        run: python3 tools/check_r8_keep.py app/build/outputs/mapping/playRelease/mapping.txt app/build/outputs/mapping/githubRelease/mapping.txt
       - name: Upload reports
         if: failure()
         uses: actions/upload-artifact@v7
@@ -86,6 +91,8 @@ jobs:
           CADUCEUS_GITHUB_KEY_ALIAS: ${{ secrets.CADUCEUS_GITHUB_KEY_ALIAS }}
           CADUCEUS_GITHUB_KEY_PASSWORD: ${{ secrets.CADUCEUS_GITHUB_KEY_PASSWORD }}
         run: ./gradlew -Pcaduceus.requireReleaseSigning=true :app:assembleGithubRelease :app:bundlePlayRelease
+      - name: R8 kept reflectively used constructors
+        run: python3 tools/check_r8_keep.py app/build/outputs/mapping/playRelease/mapping.txt app/build/outputs/mapping/githubRelease/mapping.txt
 
       # Public certificate fingerprints, so a swapped secret cannot ship a wrongly signed build.
       # GITHUB_APK_SHA256 is also UPDATE_SIGNER_SHA256 in app/build.gradle.kts (the updater compares it).

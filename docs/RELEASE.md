@@ -42,3 +42,6 @@ pwsh ~/.claude/skills/play-publish/play-publish.ps1 -PackageName com.jeiel85.cad
 ./gradlew testGithubDebugUnitTest testPlayDebugUnitTest assembleGithubRelease bundlePlayRelease
 ```
 UI는 `tools/fake-hermes`와 에뮬레이터로 확인합니다(README).
+
+- **배포 전에는 릴리스(R8) 빌드를 한 번 실행해 봅니다.** 디버그 빌드는 코드를 줄이지 않아, R8이 리플렉션으로만 쓰는 생성자를 지운 문제가 드러나지 않습니다(v0.2.1 GitHub·v0.3.0 Play가 시작하자마자 꺼짐). 로컬 서명 빌드를 설치하거나, 서명 안 된 빌드를 디버그 키로 서명해 설치합니다(`apksigner sign --ks ~/.android/debug.keystore …`).
+- CI는 릴리스 빌드의 R8 매핑에서 그런 생성자가 남았는지 `tools/check_r8_keep.py`로 확인합니다. 리플렉션으로 만드는 클래스를 새로 넣으면(WorkManager 워커, Room 데이터베이스 등) 그 목록에 더합니다.
