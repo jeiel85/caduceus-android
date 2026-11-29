@@ -157,20 +157,3 @@ dependencies {
   debugImplementation(libs.androidx.compose.ui.tooling)
   debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
-
-// Robolectric fetches its Android jar from Maven Central while the tests run, outside Gradle's
-// retries and cache, and CI runs failed on that download (#16). Gradle resolves it instead and
-// Robolectric runs offline from that copy. The version is the one Robolectric 4.16.1 uses for
-// sdk=34 (app/src/test/resources/robolectric.properties): change both together, or the tests
-// stop with "unable to find" for the new jar.
-val robolectricAndroidAll: Configuration by configurations.creating { isTransitive = false }
-dependencies { robolectricAndroidAll("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7") }
-val robolectricJars = tasks.register<Copy>("robolectricJars") {
-  from(robolectricAndroidAll)
-  into(layout.buildDirectory.dir("robolectric-jars"))
-}
-tasks.withType<Test>().configureEach {
-  dependsOn(robolectricJars)
-  systemProperty("robolectric.offline", "true")
-  systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric-jars").get().asFile.absolutePath)
-}
