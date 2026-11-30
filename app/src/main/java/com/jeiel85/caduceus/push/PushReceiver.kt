@@ -55,9 +55,9 @@ class PushReceiver : BroadcastReceiver() {
         }
         // Already told by the 15-minute check (or a repeated push): do not ring twice.
         if (msg.jobId != null && !c.recentAlerts.claim(msg.jobId)) return
-        c.activityNotifier.pushed(msg)
+        val entry = c.activityNotifier.pushed(msg)
         // ntfy cuts long results at 4096 characters and drops files: the app reads the whole result itself.
-        if (msg.jobId != null) PushDetailWorker.fillCron(context, msg.jobId, msg.title, msg.body)
+        if (msg.jobId != null) PushDetailWorker.fillCron(context, msg.jobId, entry, msg.title, msg.body)
       }
     }
   }

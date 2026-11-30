@@ -89,9 +89,9 @@
 | 기존 대화 이어하기(`session.resume`, 기록 표시) | P0 | 텔레그램·크론 세션 포함 |
 | 끊김 감지 후 자동 재연결(지수 백오프 1→30초, 지금 다시 시도) | P0, v0.2 | 업그레이드 거절은 자동 재시도 안 함 |
 | 스티어(실행 중 추가 지시), 대기열 | P1 | |
-| 사진 첨부(시스템 선택기, 최대 4장, `image.attach_bytes`) | v0.7 (D-018) |
+| 사진 첨부(시스템 선택기, 최대 4장, `image.attach_bytes`) | v0.8 (D-018) |
 | 파일·PDF 첨부(`/api/chat/file-upload`, `file.attach`) | P1 | |
-| 음성 입력(마이크 버튼 → `/api/audio/transcribe` → 입력창) | v0.7 (D-018) |
+| 음성 입력(마이크 버튼 → `/api/audio/transcribe` → 입력창) | v0.8 (D-018) |
 | 읽어 주기(TTS) | P2 | |
 | 질문 응답(`clarify`: 1~5문항, 단일·다중 선택, 직접 입력, 건너뛰기) | v0.2 | §5.2 |
 | sudo·비밀값 요청 | P2 | 정중히 거절(-32601) |
@@ -161,8 +161,8 @@
 | ntfy 원터치 설정("모든 알림을 ntfy로") | v0.7 | 스위치 하나로 등록 → 서버마다 `PUT /api/env`(프로필별 `NTFY_SERVER_URL`·무작위 `NTFY_TOPIC`) → 모든 크론 `deliver`에 `ntfy:<up토픽>` 덧붙이기(`PUT /api/cron/jobs/{id}`). 새 작업은 15분 확인·연결 때 맞춤, 끄면 앱이 넣은 것만 되돌림. 자체 ntfy 설정이 있는 프로필은 건드리지 않고, 서버가 거절하면 이유를 화면에 표시. 게이트웨이 재시작 없음(크론 실행마다 `.env`를 다시 읽음). 처음 연결 때 ntfy가 설치돼 있으면 켜짐(D-017) |
 | Hermes를 거치지 않는 서버 알림(메일 분류·저장소 감시 등) | v0.6 | 설정의 "서버 알림 로그" 폴더(`alerts-YYYY-MM-DD.log`, 머리줄 `[프로필]`)를 15분 확인 때 `/api/fs/list`·`read-text`로 읽음. ntfy로 `caduceus.alert` JSON이 오면 즉시, 두 경로 중복은 한 번만(D-015) |
 | 알림을 봇 이름으로 | v0.6 | `profile.yaml`의 `bot_title`/`display_name`(D-016). 누르면 그 봇 대화방 |
-| 앱을 닫은 동안 대화 알림(답변 끝남·승인·질문) | v0.7 | 서버 `hooks.outbound`(`on_session_end`, `on_human_input_request`)를 ntfy 토픽으로. 앱이 프로필마다 설정에 `caduceus` 항목을 넣고 끔. 설정 > "대화 알림", 기본 꺼짐(D-018) |
-| ntfy 크론 결과를 전체 본문으로 | v0.7 | ntfy가 자른 본문을 앱이 서버에서 읽어 같은 알림에 채움(D-018) |
+| 앱을 닫은 동안 대화 알림(답변 끝남·승인·질문) | v0.8 | 서버 `hooks.outbound`(`on_session_end`, `on_human_input_request`)를 ntfy 토픽으로. 앱이 프로필마다 설정에 `caduceus` 항목을 넣고 끔. 설정 > "대화 알림", 기본 꺼짐(D-018) |
+| ntfy 크론 결과를 전체 본문으로 | v0.8 | ntfy가 자른 본문을 앱이 서버에서 읽어 같은 알림에 채움(D-018) |
 | FCM 푸시 | 보류 | 서버에 Firebase 키·중계가 필요(D-003, D-013) |
 
 ### 3.8 앱 공통

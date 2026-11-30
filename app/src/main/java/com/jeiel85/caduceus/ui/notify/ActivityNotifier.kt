@@ -63,7 +63,12 @@ class ActivityNotifier(private val context: Context, private val history: AlertH
     }
   }
 
-  fun replied(open: OpenChat?, chatTitle: String, text: String, failed: Boolean) {
+  /**
+   * A finished answer. [show] false keeps it in the notification center only (the user is already in
+   * the app); [quiet] posts it over an earlier notification of the same chat without ringing again
+   * (the answer filling in "Hermes replied", D-018).
+   */
+  fun replied(open: OpenChat?, chatTitle: String, text: String, failed: Boolean, show: Boolean = true, quiet: Boolean = false) {
     val title = if (failed) AppLocale.wrap(context).getString(R.string.notif_reply_failed) else AppLocale.wrap(context).getString(R.string.notif_reply_title)
     val body = plainText(text).ifEmpty { return }
     // The same answer can come twice (the live socket and the ntfy event, D-018): listed once, posted over the same notification.
@@ -79,7 +84,8 @@ class ActivityNotifier(private val context: Context, private val history: AlertH
         ),
       )
     }
-    val b = builder(open, replyId(open?.sessionId ?: chatTitle), title, body)
+    if (!show) return
+    val b = builder(open, replyId(open?.sessionId ?: chatTitle), title, body, quiet = quiet || again)
       .setSubText(chatTitle.ifEmpty { null })
       .setStyle(NotificationCompat.BigTextStyle().bigText(body.take(MAX_TEXT)))
     post(TAG_REPLY, replyId(open?.sessionId ?: chatTitle), b)
@@ -130,14 +136,19 @@ class ActivityNotifier(private val context: Context, private val history: AlertH
     post(TAG_ALERT, id, b)
   }
 
-  /** A message Hermes sent through ntfy (usually a cron delivery). Tapping opens the notification center. */
-  fun pushed(msg: com.jeiel85.caduceus.push.PushMessage) {
+  /**
+   * A message Hermes sent through ntfy (usually a cron delivery). Tapping opens the notification center.
+   * Returns its notification-center entry's id, for [pushedFull] to replace that entry only.
+   */
+  fun pushed(msg: com.jeiel85.caduceus.push.PushMessage): String {
     val id = (msg.jobId ?: (msg.title.orEmpty() + msg.body)).hashCode()
     val title = msg.title ?: AppLocale.wrap(context).getString(R.string.notif_push_title)
     val body = plainText(msg.body).ifEmpty { AppLocale.wrap(context).getString(R.string.watch_cron_done) }
-    history.record(AlertEntry(msg.jobId?.let(::pushId) ?: newId(), AlertEntry.KIND_PUSH, title, body, "", System.currentTimeMillis()))
+    val entry = newId()
+    history.record(AlertEntry(entry, AlertEntry.KIND_PUSH, title, body, "", System.currentTimeMillis()))
     val b = builder(null, id, title, body).setStyle(NotificationCompat.BigTextStyle().bigText(body.take(MAX_TEXT)))
     post(TAG_PUSH, id, b)
+    return entry
   }
 
   /**
@@ -167,27 +178,27 @@ class ActivityNotifier(private val context: Context, private val history: AlertH
 
   /**
    * An ntfy cron delivery whose full result the app has read: shown in place of Hermes' own text,
-   * which ntfy cuts at 4096 characters (D-018). Replaces the notification and the notification-center
-   * entry of [PushMessage.jobId]; tapping opens the bot's conversation.
+   * which ntfy cuts at 4096 characters (D-018). Replaces, without ringing again, the notification of
+   * [PushMessage.jobId] and the notification-center entry [entryId] that [pushed] made for this
+   * delivery (earlier runs keep theirs); tapping opens the bot's conversation.
    */
-  fun pushedFull(msg: com.jeiel85.caduceus.push.PushMessage, open: OpenChat, source: String, full: String) {
+  fun pushedFull(msg: com.jeiel85.caduceus.push.PushMessage, entryId: String, open: OpenChat, source: String, full: String) {
     val jobId = msg.jobId ?: return
     val title = msg.title ?: open.title
     val body = plainText(full).ifEmpty { return }
-    history.record(AlertEntry(pushId(jobId), AlertEntry.KIND_PUSH, title, body, source, System.currentTimeMillis(), false, open.serverId, open.sessionId, open.profile, title))
-    val b = builder(open, jobId.hashCode(), title, oneLine(body))
+    history.record(AlertEntry(entryId, AlertEntry.KIND_PUSH, title, body, source, System.currentTimeMillis(), false, open.serverId, open.sessionId, open.profile, title))
+    val b = builder(open, jobId.hashCode(), title, oneLine(body), quiet = true)
       .setSubText(source.ifEmpty { null })
       .setStyle(NotificationCompat.BigTextStyle().bigText(body.take(MAX_TEXT)))
     post(TAG_PUSH, jobId.hashCode(), b)
   }
 
-  private fun pushId(jobId: String) = "push-$jobId"
-
   private fun replyId(key: String) = key.hashCode()
 
   private fun newId() = java.util.UUID.randomUUID().toString()
 
-  private fun builder(open: OpenChat?, requestCode: Int, title: String, text: String): NotificationCompat.Builder {
+  /** [quiet]: an update of a notification already shown, which must not ring again; a new event rings. */
+  private fun builder(open: OpenChat?, requestCode: Int, title: String, text: String, quiet: Boolean = false): NotificationCompat.Builder {
     val intent = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
     val tap = PendingIntent.getActivity(
       context, requestCode, open?.into(intent) ?: intent.putExtra(OpenChat.EXTRA_OPEN_CENTER, true),
@@ -200,7 +211,7 @@ class ActivityNotifier(private val context: Context, private val history: AlertH
       .setCategory(NotificationCompat.CATEGORY_MESSAGE)
       .setPriority(NotificationCompat.PRIORITY_DEFAULT)
       .setContentIntent(tap)
-      .setOnlyAlertOnce(true)
+      .setOnlyAlertOnce(quiet)
       .setAutoCancel(true)
   }
 

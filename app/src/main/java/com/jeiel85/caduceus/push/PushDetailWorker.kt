@@ -47,12 +47,16 @@ class PushDetailWorker(context: Context, params: WorkerParameters) : CoroutineWo
     val profile = inputData.getString(PROFILE)
     val bot = inputData.getString(BOT).orEmpty()
     val text = link.use(server) { it.lastReply(session, profile) }?.takeIf { it.isNotBlank() } ?: return
-    c.activityNotifier.replied(OpenChat(server.id, session, profile, bot), bot, text, inputData.getBoolean(FAILED, false))
+    // Opened since the event came (WorkManager may run this much later): the user is reading it, so it is only listed.
+    c.activityNotifier.replied(
+      OpenChat(server.id, session, profile, bot), bot, text, inputData.getBoolean(FAILED, false), show = !c.foreground.value, quiet = true,
+    )
   }
 
   /** The cron run behind an ntfy delivery, read in full ([PushMessage.jobId] names the job). */
   private suspend fun cron(c: AppContainer, link: ServerLink) {
     val jobId = inputData.getString(JOB) ?: return
+    val entry = inputData.getString(ENTRY) ?: return
     val shown = inputData.getString(BODY).orEmpty()
     val title = inputData.getString(TITLE)
     for (server in link.candidates()) {
@@ -74,7 +78,7 @@ class PushDetailWorker(context: Context, params: WorkerParameters) : CoroutineWo
       val bot = c.botNames.label(server.id, job.profile)
       val source = listOf(server.name, bot).filter { it.isNotEmpty() && it != "default" }.joinToString(" · ")
       c.activityNotifier.pushedFull(
-        PushMessage(title ?: job.name, shown, jobId), OpenChat(server.id, session, job.profile.ifEmpty { "default" }, job.name), source, full,
+        PushMessage(title ?: job.name, shown, jobId), entry, OpenChat(server.id, session, job.profile.ifEmpty { "default" }, job.name), source, full,
       )
       return
     }
@@ -90,6 +94,7 @@ class PushDetailWorker(context: Context, params: WorkerParameters) : CoroutineWo
     private const val BOT = "bot"
     private const val FAILED = "failed"
     private const val JOB = "job"
+    private const val ENTRY = "entry"
     private const val BODY = "body"
     private const val TITLE = "title"
 
@@ -103,10 +108,11 @@ class PushDetailWorker(context: Context, params: WorkerParameters) : CoroutineWo
         .putString(PROFILE, profile).putString(BOT, bot).putBoolean(FAILED, failed).build(),
     )
 
-    /** Reads cron job [jobId]'s latest result in full when ntfy's copy ([body]) may be cut. */
-    fun fillCron(context: Context, jobId: String, title: String?, body: String) = enqueue(
+    /** Reads cron job [jobId]'s latest result in full when ntfy's copy ([body], notification-center entry [entryId]) may be cut. */
+    fun fillCron(context: Context, jobId: String, entryId: String, title: String?, body: String) = enqueue(
       context,
-      Data.Builder().putString(KIND, KIND_CRON).putString(JOB, jobId).putString(TITLE, title).putString(BODY, body.take(MAX_BODY)).build(),
+      Data.Builder().putString(KIND, KIND_CRON).putString(JOB, jobId).putString(ENTRY, entryId).putString(TITLE, title)
+        .putString(BODY, body.take(MAX_BODY)).build(),
     )
 
     private fun enqueue(context: Context, data: Data) {

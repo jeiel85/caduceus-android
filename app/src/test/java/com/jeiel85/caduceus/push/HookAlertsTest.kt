@@ -13,6 +13,8 @@ import com.jeiel85.caduceus.ui.notify.AlertHistory
 import com.jeiel85.caduceus.ui.notify.OpenChat
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -36,6 +38,7 @@ class HookAlertsTest {
 
   private fun posted() = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications
   private fun text(n: Notification) = n.extras.getCharSequence(Notification.EXTRA_TEXT).toString()
+  private fun onlyAlertOnce(n: Notification) = n.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0
   private fun title(n: Notification) = n.extras.getCharSequence(Notification.EXTRA_TITLE).toString()
 
   @Before fun setUp() {
@@ -62,13 +65,23 @@ class HookAlertsTest {
     assertEquals("the bot's name, as Telegram shows the sender", "에스라 · 글쓰기", n.extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString())
     assertEquals("the answer is read in the background", listOf("sess1"), filled.map { it.sessionId })
 
-    // The answer arrives: it replaces the first notification (same id) and is listed once.
+    assertFalse("a new answer rings", onlyAlertOnce(n))
+
+    // The answer arrives: it replaces the first notification (same id) without ringing again and is listed once.
     val open = OpenChat("s1", "sess1", "writer", "에스라 · 글쓰기")
-    notifier.replied(open, "에스라 · 글쓰기", "**완료**: 원고를 썼습니다.", failed = false)
+    notifier.replied(open, "에스라 · 글쓰기", "**완료**: 원고를 썼습니다.", failed = false, quiet = true)
     assertEquals(1, posted().size)
     assertEquals("완료: 원고를 썼습니다.", text(posted().single()))
+    assertTrue(onlyAlertOnce(posted().single()))
     assertEquals(1, history.entries.value.size)
     assertEquals(open, history.entries.value.single().openChat())
+  }
+
+  @Test fun anAnswerFilledInWhileTheAppIsOpenIsOnlyListed() {
+    val open = OpenChat("s1", "sess1", "writer", "에스라")
+    notifier.replied(open, "에스라", "답변입니다", failed = false, show = false, quiet = true)
+    assertTrue("the user is reading it already", posted().isEmpty())
+    assertEquals(1, history.entries.value.size)
   }
 
   @Test fun theSameAnswerFromTheSocketAndNtfyIsListedOnce() {
@@ -77,6 +90,7 @@ class HookAlertsTest {
     notifier.replied(open, "에스라", "답변입니다", failed = false)
     assertEquals(1, history.entries.value.count { it.kind == AlertEntry.KIND_REPLY })
     assertEquals(1, posted().size)
+    assertTrue("the second copy does not ring", onlyAlertOnce(posted().single()))
     notifier.replied(open, "에스라", "다른 답변", failed = false)
     assertEquals("a different answer is a new entry", 2, history.entries.value.size)
   }
@@ -136,15 +150,28 @@ class HookAlertsTest {
 
   @Test fun aLongCronResultReplacesNtfysCutCopy() {
     val msg = PushMessage("IT 뉴스", "처음 4096자…", "job9")
-    notifier.pushed(msg)
+    val entry = notifier.pushed(msg)
     assertEquals(1, posted().size)
     assertEquals(1, history.entries.value.size)
     val full = "처음 4096자… 그리고 그 뒤의 나머지 전부"
-    notifier.pushedFull(msg, OpenChat("s1", "cron_j9", "writer", "IT 뉴스"), "hermes-a1 · 에스라", full)
+    notifier.pushedFull(msg, entry, OpenChat("s1", "cron_j9", "writer", "IT 뉴스"), "hermes-a1 · 에스라", full)
     assertEquals("same notification, replaced", 1, posted().size)
     assertEquals(full, text(posted().single()))
+    assertTrue("filling it in does not ring again", onlyAlertOnce(posted().single()))
     assertEquals("same list entry, replaced", 1, history.entries.value.size)
     assertEquals(full, history.entries.value.single().body)
     assertEquals("the entry now opens the conversation", OpenChat("s1", "cron_j9", "writer", "IT 뉴스"), history.entries.value.single().openChat())
+  }
+
+  @Test fun theNextRunOfTheSameJobRingsAndKeepsTheEarlierEntry() {
+    val first = PushMessage("IT 뉴스", "월요일 원고", "job9")
+    val e1 = notifier.pushed(first)
+    notifier.pushedFull(first, e1, OpenChat("s1", "cron_a", "writer", "IT 뉴스"), "", "월요일 원고 전체")
+    val second = PushMessage("IT 뉴스", "화요일 원고", "job9")
+    val e2 = notifier.pushed(second)
+    assertNotEquals(e1, e2)
+    assertFalse("a new run is a new alert", onlyAlertOnce(posted().single()))
+    notifier.pushedFull(second, e2, OpenChat("s1", "cron_b", "writer", "IT 뉴스"), "", "화요일 원고 전체")
+    assertEquals("one entry per run", listOf("월요일 원고 전체", "화요일 원고 전체"), history.entries.value.map { it.body }.sorted())
   }
 }
