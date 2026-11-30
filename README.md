@@ -34,7 +34,7 @@ Chat with your agents, approve risky commands, and keep an eye on automations â€
 - **Safe connections.** Tailscale / HTTPS by default, plus a built-in **SSH tunnel** (password or private key, host-key pinning) for dashboards that only listen on the server's loopback. Behind an access proxy, sign in with a deployment session token and add the headers the proxy needs (e.g. Cloudflare Access service tokens).
 - **Clear connection errors.** Tells a proxy refusal apart from a wrong password, spots a non-Hermes server, an old Hermes, and a proxy that blocks WebSockets.
 - **Private by design.** Passwords, tokens and SSH keys are encrypted with the Android Keystore and excluded from backups. No analytics, no ads, no tracking.
-- Haptics, swipe to delete, tap-to-expand tool calls, animated charts and quick-start prompts.
+- Swipe sideways to move between tabs (on Chats, between profiles first); haptics, swipe to delete in the notification center, tap-to-expand tool calls, animated charts and quick-start prompts.
 - Multiple servers, dark/light themes, English and Korean (switchable in the app).
 - **Updates itself** (GitHub build): checks GitHub Releases, verifies the APK and installs it, automatically while you are not using the app on Android 12+. The Play build asks Google Play and points you to the listing when a new version is out; Google Play installs it.
 

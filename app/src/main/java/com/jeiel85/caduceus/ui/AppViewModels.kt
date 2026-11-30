@@ -211,7 +211,7 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
       .onFailure { e -> _toast.value = e.message }
   }
 
-  suspend fun cronRuns(job: CronJob) = withApi { it.cronRuns(job.id) }
+  suspend fun cronRuns(job: CronJob) = withApi { it.cronRuns(job.id, profile = job.profile) }
 
   private companion object { const val PAGE = 50 }
 }

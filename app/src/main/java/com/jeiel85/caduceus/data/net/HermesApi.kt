@@ -205,10 +205,16 @@ class HermesApi(private val http: OkHttpClient, private val origin: HttpUrl, pri
     call(Request.Builder().url(url("/api/sessions/" + enc(id) + q)).delete())
   }
 
-  fun cronRuns(jobId: String, limit: Int = 10): List<CronRun> =
-    JSONObject(get("/api/cron/jobs/" + enc(jobId) + "/runs?limit=$limit")).optJSONArray("runs").objects().map {
-      CronRun(it.optString("id"), it.optDouble("started_at", 0.0), it.optString("end_reason"), it.optInt("message_count"))
+  /** Newest first. [profile] owns the job (a hint: the server finds the owner itself when it is wrong). */
+  fun cronRuns(jobId: String, limit: Int = 10, profile: String? = null): List<CronRun> {
+    val q = "?limit=$limit" + if (profile.isNullOrBlank()) "" else "&profile=" + enc(profile)
+    return JSONObject(get("/api/cron/jobs/" + enc(jobId) + "/runs" + q)).optJSONArray("runs").objects().map {
+      CronRun(
+        it.optString("id"), it.optDouble("started_at", 0.0), it.optString("end_reason"), it.optInt("message_count"),
+        source = it.optString("source"), preview = it.optStringOrNull("preview").orEmpty(),
+      )
     }
+  }
 
   /**
    * What a session ended with: its latest assistant message that has text (tool-call steps have

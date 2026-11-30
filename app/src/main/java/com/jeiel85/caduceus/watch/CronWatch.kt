@@ -37,6 +37,52 @@ object CronWatch {
     else -> R.string.watch_cron_done
   }
 
+  /**
+   * The run chose to say nothing, so Hermes delivered nothing (Telegram stays quiet too): a
+   * `[SILENT]` / `SILENT` / `NO_REPLY` answer, as the whole reply or its own first or last line, or
+   * a reply opening with `[SILENT]`. Mirrors gateway/response_filters.is_autonomous_silence_response
+   * in Hermes v0.23.4 without its damaged-marker tolerance; a marker mid-sentence is real content.
+   */
+  fun isSilence(reply: String): Boolean {
+    val text = reply.trim()
+    if (text.isEmpty()) return false
+    val lines = text.lines().filter { it.isNotBlank() }
+    if (bare(text).startsWith("[silent]")) return true
+    return listOf(text, lines.first(), lines.last()).any { bare(it) in SILENCE }
+  }
+
+  /** A run's output doc says Hermes recorded it as silent (no output, wakeAgent=false, an unchanged monitor). */
+  fun isSilentDoc(preview: String) = SILENT_DOC.containsMatchIn(preview)
+
+  /**
+   * What an output doc's preview says past its `# Cron Job / Job ID / Run Time / Mode` header: the
+   * script's output, or the agent's answer. Null when nothing is left (the doc was only the header).
+   */
+  fun docText(preview: String): String? {
+    val body = when {
+      DOC_RULE in preview -> preview.substringAfter(DOC_RULE)
+      "## Response" in preview -> preview.substringAfterLast("## Response")
+      preview.trimStart().startsWith("# Cron Job:") -> DOC_HEADER.replace(preview, "")
+      else -> preview
+    }
+    return body.trim().replaceFirst(STATUS_LABEL, "").ifEmpty { null }
+  }
+
+  private fun bare(s: String): String {
+    var t = s.trim()
+    while (t.length >= 2 && t.first() in WRAP && t.last() == t.first()) t = t.substring(1, t.length - 1).trim()
+    return t.trimEnd('.', '!', '。').trim().lowercase()
+  }
+
+  private val SILENCE = setOf("[silent]", "silent", "no_reply", "no reply", "[no_reply]", "[no reply]")
+  private val WRAP = setOf('`', '*', '_')
+  private val SILENT_DOC = Regex("""\*\*Status:\*\*\s*(silent|no_change)\b""")
+  /** Header lines of a doc as the runs list collapses them onto one line. */
+  private val DOC_HEADER = Regex("""^\s*# Cron Job:.*?\*\*Mode:\*\*\s*\S+(\s*\([^)]*\))?\s*""")
+  private const val DOC_RULE = " --- "
+  /** The doc's own English label; the alert's status line already says how the run went. */
+  private val STATUS_LABEL = Regex("""^\*\*Status:\*\*\s*""")
+
   fun encode(baseline: Map<String, String>): String = JSONObject(baseline).toString()
 
   fun decode(raw: String?): Map<String, String>? = raw?.let {

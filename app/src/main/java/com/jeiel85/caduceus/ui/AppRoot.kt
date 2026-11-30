@@ -4,6 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -251,12 +253,30 @@ private fun MainScaffold(main: MainViewModel, dash: DashboardViewModel, admin: A
     Column(Modifier.padding(pad).fillMaxSize()) {
     // GitHub build: "a new version is out" (Play build: nothing).
     com.jeiel85.caduceus.update.UpdateBanner()
-    Box(Modifier.weight(1f).fillMaxWidth()) {
-      if (tab != Tab.MANAGE && link !is LinkState.Online) {
+    // One-hand navigation: a sideways swipe walks the chat categories on the chat tab, else the tabs.
+    val haptics = com.jeiel85.caduceus.ui.components.rememberHaptics()
+    val categories = if (tab == Tab.CHATS && link is LinkState.Online && overview.profiles.size > 1) listOf<String?>(null) + overview.profiles.map { it.name } else null
+    val swipe = Modifier.swipeSteps { step ->
+      when (val to = swipeStep(tab.ordinal, Tab.entries.size, step, categories, sessions.profile)) {
+        is SwipeStep.ToTab -> { haptics.tick(); onTab(Tab.entries[to.index]) }
+        is SwipeStep.ToCategory -> { haptics.tick(); dash.setProfileFilter(to.profile) }
+        null -> Unit
+      }
+    }
+    AnimatedContent(
+      tab, Modifier.weight(1f).fillMaxWidth().then(swipe), label = "tab",
+      transitionSpec = {
+        val forward = targetState.ordinal > initialState.ordinal
+        (slideInHorizontally { w -> if (forward) w / 5 else -w / 5 } + fadeIn()) togetherWith
+          (slideOutHorizontally { w -> if (forward) -w / 5 else w / 5 } + fadeOut())
+      },
+    ) { shown ->
+    Box(Modifier.fillMaxSize()) {
+      if (shown != Tab.MANAGE && link !is LinkState.Online) {
         LinkBanner(link, onRetry = main::reconnect, onEdit = { go(Route.Connect(main.activeId)) })
         return@Box
       }
-      when (tab) {
+      when (shown) {
         Tab.HOME -> HomeScreen(
           serverName = active?.name ?: "", version = (link as? LinkState.Online)?.version, overview = overview,
           onRefresh = { dash.refreshOverview(); admin.loadPairing() }, onNewChat = { go(Route.Chat(null, it.name)) }, onOpenCron = { onTab(Tab.CRON) },
@@ -278,6 +298,7 @@ private fun MainScaffold(main: MainViewModel, dash: DashboardViewModel, admin: A
         }
         Tab.MANAGE -> ManageScreen(pendingPairings) { go(Route.Admin(it)) }
       }
+    }
     }
     }
   }

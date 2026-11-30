@@ -55,7 +55,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import com.jeiel85.caduceus.ui.components.SkeletonList
-import com.jeiel85.caduceus.ui.components.SwipeRow
 import com.jeiel85.caduceus.ui.components.breathingAlpha
 import com.jeiel85.caduceus.ui.components.pressScale
 import com.jeiel85.caduceus.ui.components.rememberHaptics
@@ -246,7 +245,13 @@ fun SessionsScreen(
         )
       }
       if (profiles.size > 1) item {
-        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // A swipe can pick a category off screen (one-hand navigation): bring its chip into view.
+        val chips = androidx.compose.foundation.lazy.rememberLazyListState()
+        LaunchedEffect(state.profile) {
+          val i = state.profile?.let { p -> profiles.indexOfFirst { it.name == p } + 1 } ?: 0
+          if (i >= 0) chips.animateScrollToItem(i)
+        }
+        androidx.compose.foundation.lazy.LazyRow(state = chips, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           item { FilterChip(state.profile == null, { onProfile(null) }, label = { Text(stringResource(R.string.chats_all)) }) }
           items(profiles, key = { it.name }) { p -> FilterChip(state.profile == p.name, { onProfile(p.name) }, label = { Text(p.name) }) }
         }
@@ -257,7 +262,8 @@ fun SessionsScreen(
       }
       if (state.loading && state.items.isEmpty()) item { SkeletonList(rows = 5) }
       items(state.items, key = { it.key }) { s ->
-        Box(Modifier.animateItem()) { SwipeRow(onSwiped = { deleting = s }) { SessionRow(s, showProfile = state.profile == null, onOpen, onRename = { renaming = it }, onDelete = { deleting = it }) } }
+        // No swipe-to-delete here: a sideways swipe changes the category (long press still deletes).
+        Box(Modifier.animateItem()) { SessionRow(s, showProfile = state.profile == null, onOpen, onRename = { renaming = it }, onDelete = { deleting = it }) }
       }
       // Reaching this row asks for the next page (the server caps a page at 100).
       val total = state.total

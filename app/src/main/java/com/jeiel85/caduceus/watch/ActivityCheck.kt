@@ -60,9 +60,21 @@ class ActivityCheck(
       val outcome = CronWatch.diff(CronWatch.decode(prefs.getString(key, null)), jobs)
       // Several runs at once (the phone was offline for hours): a handful is enough to notice.
       outcome.finished.take(MAX_PER_PASS).forEach { job ->
-        val runId = optional("runs") { api.cronRuns(job.id, 1).firstOrNull() }?.sessionId?.ifEmpty { null }
-        val result = runId?.let { id -> optional("result") { api.lastReply(id, job.profile) } }
-        notify(server, job, runId, result)
+        // The newest row is this run: its session (agent runs), else the output doc it wrote.
+        val run = optional("runs") { api.cronRuns(job.id, 1, job.profile).firstOrNull() }
+        val sessionId = run?.takeIf { it.isSession }?.sessionId
+        val result = when {
+          run == null -> null
+          sessionId != null -> optional("result") { api.lastReply(sessionId, job.profile) }
+          // A failed script's doc repeats the error the status line already carries.
+          job.lastStatus == "error" -> null
+          else -> CronWatch.docText(run.preview)
+        }
+        // Nothing was delivered for it (an unchanged monitor tick, a [SILENT] answer): no alert either,
+        // or a watch job every 2 h alerts "finished" with nothing to read.
+        val silent = run != null && job.lastStatus == "ok" &&
+          (if (sessionId != null) result?.let(CronWatch::isSilence) == true else CronWatch.isSilentDoc(run.preview))
+        if (!silent) notify(server, job, sessionId, result)
       }
       prefs.edit().putString(key, CronWatch.encode(outcome.baseline)).apply()
     } finally {
