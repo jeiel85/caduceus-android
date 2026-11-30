@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.6.1 - 2026-11-30
+
+- Change: swiping between the main tabs now follows your finger, Telegram style. The next tab is already drawn beside the current one while you drag, a quick flick moves on, a slow release goes to whichever tab fills more of the screen, and the bottom bar's highlight slides along. Tapping a tab slides there too.
+
 ## v0.6.0 - 2026-11-30
 
 - New: Chats lists your bots, Telegram style: one row per bot with its name, latest message, time and unread count, newest first. The profile chips (and swiping between them) are gone; "Show every conversation separately" keeps the old list.
