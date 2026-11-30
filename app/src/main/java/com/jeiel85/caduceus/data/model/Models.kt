@@ -54,7 +54,17 @@ data class Profile(
   val gatewayRunning: Boolean,
   val skillCount: Int,
   val description: String,
-)
+  /** `profile.yaml` `display_name` (presentation only, e.g. "브살렐"). */
+  val displayName: String = "",
+  /** `profile.yaml` `ui_meta.hermes-bots.title`, the name Hermes Desktop's bot roster shows (e.g. "브살렐 · 개발"). */
+  val botTitle: String = "",
+) {
+  /** What the app calls this bot: its roster title, else its display name, else the profile id. */
+  val label: String get() = botTitle.ifEmpty { displayName }.ifEmpty { name }
+}
+
+/** One stored message of a session as `/api/sessions/{id}/messages` returns it (text only). */
+data class StoredMessage(val role: Role, val text: String, val atEpochSec: Double)
 
 data class SessionSummary(
   val id: String,

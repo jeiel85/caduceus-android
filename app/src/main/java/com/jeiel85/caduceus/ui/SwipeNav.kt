@@ -19,32 +19,18 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
-/** Where a horizontal swipe on the main screen goes (one-hand navigation, docs/DESIGN.md §3.8). */
-internal sealed interface SwipeStep {
-  data class ToTab(val index: Int) : SwipeStep
-  /** A chat-list category: null = "All", else a profile name. */
-  data class ToCategory(val profile: String?) : SwipeStep
-}
-
 /**
- * [step] +1 = the next page (the finger moved toward the start edge), -1 = the previous one.
- * [categories] are the chat tab's filters in chip order while that tab shows them, else null: a
- * swipe walks them first and moves on to the neighbouring tab past either end. Null = nothing that
- * way (no wrap-around).
+ * The tab a horizontal swipe on the main screen goes to (one-hand navigation, docs/DESIGN.md §3.8):
+ * [step] +1 = the next tab (the finger moved toward the start edge), -1 = the previous one. Null =
+ * nothing that way (no wrap-around). The chat tab has no categories of its own since the bot list
+ * (D-016), so every swipe moves between tabs.
  */
-internal fun swipeStep(tab: Int, tabCount: Int, step: Int, categories: List<String?>?, current: String?): SwipeStep? {
-  if (categories != null) {
-    val i = categories.indexOf(current).coerceAtLeast(0) + step
-    if (i in categories.indices) return SwipeStep.ToCategory(categories[i])
-  }
-  val t = tab + step
-  return if (t in 0 until tabCount) SwipeStep.ToTab(t) else null
-}
+internal fun swipeStep(tab: Int, tabCount: Int, step: Int): Int? = (tab + step).takeIf { it in 0 until tabCount }
 
 /**
  * A horizontal swipe anywhere on this element calls [onStep] with +1 / -1 (see [swipeStep]); the
- * content follows the finger a little meanwhile. Children that scroll sideways themselves (a chip
- * row) keep their own drags, and vertical scrolling is untouched.
+ * content follows the finger a little meanwhile. Children that scroll sideways themselves keep
+ * their own drags, and vertical scrolling is untouched.
  */
 @Composable
 internal fun Modifier.swipeSteps(onStep: (Int) -> Unit): Modifier {

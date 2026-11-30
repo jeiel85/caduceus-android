@@ -35,6 +35,13 @@ class PushReceiver : BroadcastReceiver() {
         val msg = PushMessage.parse(bytes.toString(Charsets.UTF_8))
         if (msg.body.isEmpty() && msg.title == null) return
         val c = context.container
+        // A host alert copied to ntfy (D-015): under its bot, once even if the alert log shows it later.
+        if (msg.profile != null) {
+          if (!c.recentAlerts.claim(RecentAlerts.alertKey(msg.body))) return
+          val server = c.store.activeServerId?.let(c.store::get)
+          if (server != null) c.activityNotifier.botAlert(server.id, server.name, msg.profile, msg.body) else c.activityNotifier.pushed(msg)
+          return
+        }
         // Already told by the 15-minute check (or a repeated push): do not ring twice.
         if (msg.jobId != null && !c.recentAlerts.claim(msg.jobId)) return
         c.activityNotifier.pushed(msg)

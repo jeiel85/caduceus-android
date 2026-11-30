@@ -23,6 +23,7 @@ import org.robolectric.Shadows.shadowOf
 @RunWith(RobolectricTestRunner::class)
 class AlertHistoryTest {
   private val app get() = RuntimeEnvironment.getApplication()
+  private val names get() = com.jeiel85.caduceus.data.store.BotNames(app.getSharedPreferences("bot_names_test", Context.MODE_PRIVATE))
   private val day = 24L * 3600 * 1000
 
   private fun entry(id: String, at: Long, body: String = "b") = AlertEntry(id, AlertEntry.KIND_CRON, "t-$id", body, "srv", at)
@@ -83,22 +84,35 @@ class AlertHistoryTest {
     val server = ServerConfig(id = "s", name = "hermes-a1", baseUrl = "http://x/", username = "")
     val job = CronJob("j1", "GitHub CI 감시", "every 30m", enabled = true, paused = false, profile = "dev",
       lastStatus = "ok", lastRunAt = "2026-11-29T23:32:00+09:00", nextRunAt = null, lastError = null, prompt = "")
-    ActivityNotifier(app, h).cronFinished(server, job, "cron_j1", "## CI\n\n- markleaf: **passing**")
+    ActivityNotifier(app, h, names).cronFinished(server, job, "cron_j1", "## CI\n\n- markleaf: **passing**")
     val body = h.entries.value.single().body
     assertTrue(body, body.startsWith(app.getString(com.jeiel85.caduceus.watch.CronWatch.statusText("ok"))))
     assertTrue("result under the status, as plain text: $body", body.endsWith("CI\n\n- markleaf: passing"))
     val n = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.single()
     assertTrue("collapsed text starts with the result", n.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString().startsWith("CI"))
 
-    ActivityNotifier(app, h).cronFinished(server, job.copy(id = "j3"), "cron_j3", "## GitHub CI 감시\n\n- all green")
+    ActivityNotifier(app, h, names).cronFinished(server, job.copy(id = "j3"), "cron_j3", "## GitHub CI 감시\n\n- all green")
     val third = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications
       .first { it.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString() != n.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString() }
     // Collapsed, the result is one line with list bullets dropped (v0.5); the center keeps them.
     assertEquals("a heading repeating the title is skipped", "all green", third.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString())
     assertEquals("the center keeps status, then the result", app.getString(com.jeiel85.caduceus.watch.CronWatch.statusText("ok")) + "\n- all green", h.entries.value.first().body)
 
-    ActivityNotifier(app, h).cronFinished(server, job.copy(id = "j2"), null, null)
+    ActivityNotifier(app, h, names).cronFinished(server, job.copy(id = "j2"), null, null)
     assertEquals("no result: the status alone", app.getString(com.jeiel85.caduceus.watch.CronWatch.statusText("ok")), h.entries.value.first().body)
+  }
+
+  @Test fun hostAlertComesUnderItsBotsNameAndOpensItsConversation() {
+    val prefs = app.getSharedPreferences("alert_history_bot", Context.MODE_PRIVATE).also { it.edit().clear().commit() }
+    val h = AlertHistory(prefs)
+    shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+    names.put("s", listOf(com.jeiel85.caduceus.data.model.Profile("mail", "m", "p", false, true, 0, "", displayName = "뵈뵈", botTitle = "뵈뵈 · 메일")))
+    ActivityNotifier(app, h, names).botAlert("s", "hermes-a1", "mail", "[개발] **GitHub** 알림")
+    val e = h.entries.value.single()
+    assertEquals("뵈뵈 · 메일", e.title)
+    assertEquals("[개발] GitHub 알림", e.body)
+    assertEquals(OpenChat("s", null, "mail", "뵈뵈 · 메일"), e.openChat())
+    assertEquals("an unknown bot shows its profile id", "dev", names.label("s", "dev"))
   }
 
   @Test fun alertsFollowTheInAppLanguageNotTheSystems() {
@@ -111,13 +125,13 @@ class AlertHistoryTest {
       com.jeiel85.caduceus.AppLocale.set(app, "ko")
       val job = CronJob("jl", "아침 브리핑", "", enabled = true, paused = false, profile = "default",
         lastStatus = "ok", lastRunAt = "t", nextRunAt = null, lastError = null, prompt = "")
-      ActivityNotifier(app, h).cronFinished(ServerConfig(id = "s", name = "a1", baseUrl = "http://x/", username = ""), job, null, null)
+      ActivityNotifier(app, h, names).cronFinished(ServerConfig(id = "s", name = "a1", baseUrl = "http://x/", username = ""), job, null, null)
       assertEquals("실행을 마쳤습니다", h.entries.value.first().body)
-      ActivityNotifier(app, h).replied(null, "chat", "done", failed = false)
+      ActivityNotifier(app, h, names).replied(null, "chat", "done", failed = false)
       assertEquals("Hermes가 답했습니다", h.entries.value.first().title)
 
       com.jeiel85.caduceus.AppLocale.set(app, "")
-      ActivityNotifier(app, h).replied(null, "chat", "done again", failed = false)
+      ActivityNotifier(app, h, names).replied(null, "chat", "done again", failed = false)
       assertEquals("following the system again, without a restart", "Hermes replied", h.entries.value.first().title)
     } finally {
       com.jeiel85.caduceus.AppLocale.set(app, "")
@@ -128,7 +142,7 @@ class AlertHistoryTest {
   @Test fun alertsAreKeptEvenWhenAndroidShowsNothing() {
     val prefs = app.getSharedPreferences("alert_history_test2", Context.MODE_PRIVATE).also { it.edit().clear().commit() }
     val h = AlertHistory(prefs)
-    val notifier = ActivityNotifier(app, h)
+    val notifier = ActivityNotifier(app, h, names)
     val nm = app.getSystemService(NotificationManager::class.java)
     shadowOf(app).denyPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
     notifier.pushed(PushMessage("Morning briefing", "**Sunny**", "e05e"))

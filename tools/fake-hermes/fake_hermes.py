@@ -13,7 +13,8 @@ Test credentials (dev only): dashboard `demo` / `demo-pass`, SSH `tunnel` / `tun
 
 Options (environment): FAKE_LANG=ko (Korean content), FAKE_SESSION_TOKEN=<token> (token sign-in
 instead of a password), FAKE_PROXY_HEADER="Name: value" (an access proxy that wants that header),
-FAKE_EXTRA_SESSIONS=<n> (more chats, to page the list), FAKE_PORT=<n> (dashboard port when Windows reserves 9119;
+FAKE_EXTRA_SESSIONS=<n> (more chats, to page the list), FAKE_ALERTS=<dir> (the host alert log folder
+the app can watch, default /opt/alerts; add one with `curl -X POST "localhost:9119/fake/alert?profile=mail&text=hi"`), FAKE_PORT=<n> (dashboard port when Windows reserves 9119;
 keep the app on 9119 with `adb reverse tcp:9119 tcp:<n>`). A prompt containing "ask" / "질문" gets a
 `clarify` request; "rm " / "delete" / "삭제" an `approval`. Running a cron job from the app
 marks it finished right away, so the background cron check (every 15 min, or forced with
@@ -42,7 +43,12 @@ PROFILES = [
     {"name": "default", "model": "claude-sonnet-5-5", "provider": "anthropic", "is_default": True, "gateway_running": True, "skill_count": 32, "description": ""},
     {"name": "research", "model": "claude-haiku-5-5", "provider": "anthropic", "is_default": False, "gateway_running": True, "skill_count": 18, "description": "Tool release watcher and web research"},
     {"name": "writer", "model": "claude-sonnet-5-5", "provider": "anthropic", "is_default": False, "gateway_running": True, "skill_count": 9, "description": "Drafts posts and announcements"},
+    {"name": "dev", "model": "claude-sonnet-5-5", "provider": "anthropic", "is_default": False, "gateway_running": True, "skill_count": 21, "description": "CI and repository work"},
+    {"name": "mail", "model": "claude-haiku-5-5", "provider": "anthropic", "is_default": False, "gateway_running": True, "skill_count": 4, "description": "Mail sorting"},
 ]
+# profile.yaml display_name / ui_meta.hermes-bots.title, as /api/profiles returns them (v0.23.4).
+BOT_NAMES = {"default": ("Atlas", "Atlas · Assistant"), "research": ("Scout", "Scout · Research"), "writer": ("Quill", "Quill · Writing"),
+             "dev": ("Forge", "Forge · Dev"), "mail": ("Post", "Post · Mail")}
 SESSIONS = [
     {"id": "20261127_081204_a1", "title": "Today's IT news", "preview": "Top three stories with sources", "started_at": now - 3600, "message_count": 34, "source": "telegram"},
     {"id": "20261127_070000_b2", "title": "Morning briefing", "preview": "Weather, calendar and CI status", "started_at": now - 4 * 3600, "message_count": 2, "source": "cron"},
@@ -69,6 +75,8 @@ import os
 if os.environ.get("FAKE_LANG") == "ko":
     PROFILES[1]["description"] = "도구 릴리스 감시와 웹 조사"
     PROFILES[2]["description"] = "공지·게시글 초안 작성"
+    BOT_NAMES.update({"default": ("드보라", "드보라 · 종합 비서"), "research": ("누가", "누가 · 리서치"), "writer": ("에스라", "에스라 · 글쓰기"),
+                      "dev": ("브살렐", "브살렐 · 개발"), "mail": ("뵈뵈", "뵈뵈 · 메일")})
     SESSIONS[:] = [
         {"id": "20261127_081204_a1", "title": "오늘의 IT 뉴스", "preview": "중요한 소식 3개를 출처와 함께", "started_at": now - 3600, "message_count": 34, "source": "telegram"},
         {"id": "20261127_070000_b2", "title": "아침 브리핑", "preview": "날씨, 일정, CI 상태", "started_at": now - 4 * 3600, "message_count": 2, "source": "cron"},
@@ -189,6 +197,48 @@ async def status(_):
         "dev:telegram": {"state": "connected", "needs_attention": False},
         "api_server": {"state": "connected", "needs_attention": False},
         "discord": {"state": "disconnected", "needs_attention": True}}})
+
+
+for p_ in PROFILES:
+    p_["display_name"], p_["bot_title"] = BOT_NAMES[p_["name"]]
+# A cron run of the dev bot a little while ago, so its conversation has something to continue.
+SESSIONS.insert(0, {"id": "cron_a1b2c3d4e5f6_0", "profile": "dev", "title": "GitHub CI 감시 · Nov 30 11:00" if ANSWER_KO else "GitHub CI watch · Nov 30 11:00",
+                    "preview": "[IMPORTANT: You are running as a scheduled cron job...", "started_at": now - 1800, "message_count": 4, "source": "cron"})
+
+ALERT_DIR = os.environ.get("FAKE_ALERTS", "/opt/alerts").rstrip("/")
+ALERTS = {}  # file name -> text, as scripts/notify-telegram.sh writes it
+
+
+def add_alert(profile, text, at=None):
+    t = time.localtime(at or time.time())
+    name = time.strftime("alerts-%Y-%m-%d.log", t)
+    tag = f" [{profile}]" if profile and profile != "default" else ""
+    entry = "=== %s%s\n%s\n\n" % (time.strftime("%Y-%m-%d %H:%M:%S KST", t), tag, text)
+    ALERTS[name] = ALERTS.get(name, "") + entry
+
+
+add_alert("mail", "[개발] [GitHub] 새 토큰이 만들어졌습니다" if ANSWER_KO else "[dev] [GitHub] A new token was created", now - 5400)
+
+
+async def fs_list(req):
+    if req.query.get("path", "").rstrip("/") != ALERT_DIR:
+        return web.json_response({"entries": [], "error": "ENOENT"})
+    return web.json_response({"entries": [{"name": n, "path": f"{ALERT_DIR}/{n}", "isDirectory": False} for n in sorted(ALERTS)]})
+
+
+async def fs_read_text(req):
+    path = req.query.get("path", "")
+    name = path.rsplit("/", 1)[-1]
+    if path.rsplit("/", 1)[0] != ALERT_DIR or name not in ALERTS:
+        return web.json_response({"detail": "Not found"}, status=404)
+    text = ALERTS[name]
+    return web.json_response({"binary": False, "byteSize": len(text.encode()), "language": "text", "mimeType": "text/plain", "path": path, "text": text, "truncated": False})
+
+
+async def fake_alert(req):
+    # Test helper (not a Hermes route): append to today's alert log like notify-telegram.sh does.
+    add_alert(req.query.get("profile") or "default", req.query.get("text") or "test alert")
+    return web.json_response({"ok": True})
 
 
 async def profiles(_):
@@ -344,7 +394,11 @@ async def gateway_ws(req):
                                                                  "messages": [], "info": {"model": "claude-haiku-5-5", "profile_name": p.get("profile") or "default"}}})
         elif method == "session.resume":
             sid = p.get("session_id")
-            await send({"jsonrpc": "2.0", "id": mid, "result": {"session_id": secrets.token_hex(4), "resumed": sid, "messages": HISTORY.get(sid, []),
+            # A cron run resumes with its prompt and answer, as a real gateway's stored transcript does.
+            msgs = HISTORY.get(sid) or ([{"role": "user", "text": "[IMPORTANT: You are running as a scheduled cron job...]", "row_id": 1},
+                                         {"role": "assistant", "text": "🔴 CI 실패\n\n- markleaf | Android CI | main — 계측 테스트 시간 초과" if ANSWER_KO else "🔴 CI failed\n\n- markleaf | Android CI | main", "row_id": 2}]
+                                        if sid and sid.startswith("cron_") else [])
+            await send({"jsonrpc": "2.0", "id": mid, "result": {"session_id": secrets.token_hex(4), "resumed": sid, "messages": msgs,
                                                                  "info": {"model": "claude-sonnet-5-5", "profile_name": "default"}, "running": False}})
         elif method == "prompt.submit":
             await send({"jsonrpc": "2.0", "id": mid, "result": {"status": "streaming"}})
@@ -482,6 +536,14 @@ async def session_messages(req):
                   else "🔴 CI failed\n\n- markleaf | Android CI | main — instrumented tests timed out (no KVM)\n- caduceus | release | v0.4.2 — signing key secret missing")
         return web.json_response({"session_id": req.match_info["id"], "messages": [
             {"id": 1, "role": "user", "content": "..."}, {"id": 2, "role": "assistant", "content": answer}]})
+    sid = req.match_info["id"]
+    convo = next((s_ for s_ in SESSIONS if s_["id"] == sid and s_["source"] != "cron"), None)
+    if convo is not None:
+        # A chat: its stored history, else a short exchange, with timestamps as v0.23.4 rows carry them.
+        rows = HISTORY.get(sid) or [{"role": "user", "text": convo["preview"] or convo["title"]},
+                                    {"role": "assistant", "text": "네, 확인했습니다." if ko else "Sure, done."}]
+        return web.json_response({"session_id": sid, "messages": [
+            {"id": i + 1, "role": r["role"], "content": r["text"], "timestamp": convo["started_at"] + i * 30} for i, r in enumerate(rows)]})
     answer = ("## 아침 브리핑\n\n- 날씨: 맑음, 최고 **12도**\n- 일정: 10시 팀 회의\n- CI: markleaf `main` 통과" if ko
               else "## Morning briefing\n\n- Weather: sunny, high **12°C**\n- Calendar: team meeting at 10\n- CI: markleaf `main` passing")
     return web.json_response({"session_id": req.match_info["id"], "messages": [
@@ -563,6 +625,7 @@ def app():
         web.post("/auth/native/refresh", native_refresh), web.get("/api/status", status), web.get("/api/profiles", profiles),
         web.get("/api/sessions", sessions), web.get("/api/sessions/search", sessions), web.get("/api/profiles/sessions", profiles_sessions), web.get("/api/cron/jobs", cron_jobs),
         web.post("/api/cron/jobs/{id}/{action}", cron_action), web.post("/api/auth/ws-ticket", ws_ticket), web.get("/api/ws", gateway_ws),
+        web.get("/api/fs/list", fs_list), web.get("/api/fs/read-text", fs_read_text), web.post("/fake/alert", fake_alert),
     ])
     for method, path, h in MANAGE_ROUTES:
         a.router.add_route(method, path, h)

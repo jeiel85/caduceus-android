@@ -81,6 +81,7 @@ import com.jeiel85.caduceus.data.model.CronJob
 import com.jeiel85.caduceus.data.model.Profile
 import com.jeiel85.caduceus.data.model.SessionSummary
 import com.jeiel85.caduceus.ui.Overview
+import com.jeiel85.caduceus.ui.chat.BotRow
 import com.jeiel85.caduceus.ui.SessionsState
 import com.jeiel85.caduceus.ui.components.BrandMark
 import com.jeiel85.caduceus.ui.components.GlassCard
@@ -191,7 +192,9 @@ private fun ProfileCard(p: Profile, onNewChat: (Profile) -> Unit) {
       Spacer(Modifier.size(12.dp))
       Column(Modifier.weight(1f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-          Text(p.name, style = MaterialTheme.typography.titleMedium)
+          Text(p.label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+          // The id beside the bot's name, except "default", which the badge already says.
+          if (p.label != p.name && !p.isDefault) { Spacer(Modifier.size(6.dp)); Text(p.name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline) }
           if (p.isDefault) { Spacer(Modifier.size(6.dp)); Text(stringResource(R.string.home_default), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) }
         }
         Text("${p.model} · ${stringResource(R.string.home_skills, p.skillCount)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -209,8 +212,12 @@ private fun ProfileCard(p: Profile, onNewChat: (Profile) -> Unit) {
 fun SessionsScreen(
   state: SessionsState,
   profiles: List<Profile>,
+  /** One row per bot (docs/DECISIONS.md D-016); shown instead of sessions while [byBot] and not searching. */
+  bots: List<BotRow>,
+  byBot: Boolean,
+  onByBot: (Boolean) -> Unit,
+  onOpenBot: (BotRow) -> Unit,
   onQuery: (String) -> Unit,
-  onProfile: (String?) -> Unit,
   onRefresh: () -> Unit,
   onOpen: (SessionSummary) -> Unit,
   onRename: (SessionSummary, String) -> Unit,
@@ -244,26 +251,30 @@ fun SessionsScreen(
           shape = RoundedCornerShape(50),
         )
       }
-      if (profiles.size > 1) item {
-        // A swipe can pick a category off screen (one-hand navigation): bring its chip into view.
-        val chips = androidx.compose.foundation.lazy.rememberLazyListState()
-        LaunchedEffect(state.profile) {
-          val i = state.profile?.let { p -> profiles.indexOfFirst { it.name == p } + 1 } ?: 0
-          if (i >= 0) chips.animateScrollToItem(i)
+      state.error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
+      val labelOf = { p: String? -> profiles.firstOrNull { it.name == (p ?: "default") }?.label ?: p }
+      if (byBot && state.query.isBlank()) {
+        if (state.loading && bots.isEmpty()) item { SkeletonList(rows = 4) }
+        items(bots, key = { "bot-" + it.profile.name }) { b -> Box(Modifier.animateItem()) { BotListRow(b) { onOpenBot(b) } } }
+        if (bots.isNotEmpty()) item(key = "by-session") {
+          Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            TextButton(onClick = { onByBot(false) }) { Text(stringResource(R.string.chats_by_session)) }
+          }
         }
-        androidx.compose.foundation.lazy.LazyRow(state = chips, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          item { FilterChip(state.profile == null, { onProfile(null) }, label = { Text(stringResource(R.string.chats_all)) }) }
-          items(profiles, key = { it.name }) { p -> FilterChip(state.profile == p.name, { onProfile(p.name) }, label = { Text(p.name) }) }
+        return@LazyColumn
+      }
+      if (state.query.isBlank()) item(key = "by-bot") {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+          TextButton(onClick = { onByBot(true) }) { Text(stringResource(R.string.chats_by_bot)) }
         }
       }
-      state.error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
       if (!state.loading && state.items.isEmpty()) item {
         Text(stringResource(R.string.chats_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(24.dp))
       }
       if (state.loading && state.items.isEmpty()) item { SkeletonList(rows = 5) }
       items(state.items, key = { it.key }) { s ->
         // No swipe-to-delete here: a sideways swipe changes the category (long press still deletes).
-        Box(Modifier.animateItem()) { SessionRow(s, showProfile = state.profile == null, onOpen, onRename = { renaming = it }, onDelete = { deleting = it }) }
+        Box(Modifier.animateItem()) { SessionRow(s, labelOf(s.profile), onOpen, onRename = { renaming = it }, onDelete = { deleting = it }) }
       }
       // Reaching this row asks for the next page (the server caps a page at 100).
       val total = state.total
@@ -281,7 +292,7 @@ fun SessionsScreen(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SessionRow(s: SessionSummary, showProfile: Boolean, onOpen: (SessionSummary) -> Unit, onRename: (SessionSummary) -> Unit, onDelete: (SessionSummary) -> Unit) {
+private fun SessionRow(s: SessionSummary, bot: String?, onOpen: (SessionSummary) -> Unit, onRename: (SessionSummary) -> Unit, onDelete: (SessionSummary) -> Unit) {
   var menu by remember { mutableStateOf(false) }
   val src = remember { MutableInteractionSource() }
   val haptics = rememberHaptics()
@@ -302,7 +313,7 @@ private fun SessionRow(s: SessionSummary, showProfile: Boolean, onOpen: (Session
           Text(s.title.ifEmpty { s.preview.ifEmpty { s.id } }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (s.preview.isNotEmpty() && s.title.isNotEmpty()) Text(s.preview, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text((s.profile?.takeIf { showProfile }?.let { "$it · " } ?: "") + "${sourceLabel(s.source)} · ${stringResource(R.string.chats_messages, s.messageCount)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+        Text((bot?.let { "$it · " } ?: "") + "${sourceLabel(s.source)} · ${stringResource(R.string.chats_messages, s.messageCount)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
       }
       Text(relativeTime(s.lastActiveEpochSec), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       Box {
@@ -313,6 +324,46 @@ private fun SessionRow(s: SessionSummary, showProfile: Boolean, onOpen: (Session
         }
       }
     }
+  }
+}
+
+/** A bot in the chat list, Telegram style: avatar, name, its latest message, unread count. */
+@Composable
+private fun BotListRow(b: BotRow, onOpen: () -> Unit) {
+  val src = remember { MutableInteractionSource() }
+  val haptics = rememberHaptics()
+  Row(
+    Modifier.fillMaxWidth().pressScale(src, 0.98f).clip(RoundedCornerShape(20.dp))
+      .clickable(src, LocalIndication.current) { haptics.tick(); onOpen() }.padding(horizontal = 4.dp, vertical = 10.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    BotAvatar(b.profile, 52.dp)
+    Spacer(Modifier.size(14.dp))
+    Column(Modifier.weight(1f)) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(b.profile.label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(relativeTime(b.atEpochSec), style = MaterialTheme.typography.labelSmall, color = if (b.unread > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        if (b.cron) { Icon(Icons.Filled.Schedule, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.size(4.dp)) }
+        Text(b.preview, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (b.unread > 0) {
+          Spacer(Modifier.size(8.dp))
+          androidx.compose.material3.Badge(containerColor = MaterialTheme.colorScheme.primary) { Text(if (b.unread > 99) "99+" else "${b.unread}") }
+        }
+      }
+    }
+  }
+}
+
+/** A bot's round avatar: the first letter of its name on a colour of its own. */
+@Composable
+fun BotAvatar(p: Profile, size: androidx.compose.ui.unit.Dp) {
+  val palette = listOf(Color(0xFF5B6CC9), Color(0xFF2E8B7A), Color(0xFFC9624B), Color(0xFF3F7CB8), Color(0xFF8A5CB8), Color(0xFFB8863F))
+  val bg = palette[Math.floorMod(p.name.hashCode(), palette.size)]
+  Box(Modifier.size(size).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
+    val initial = p.label.trim().firstOrNull()?.toString()?.uppercase() ?: "?"
+    Text(initial, color = Color.White, style = if (size >= 48.dp) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleSmall)
   }
 }
 

@@ -56,7 +56,6 @@
   <string name="connecting">연결 중…</string>
 
   <string name="chats_search">대화 검색</string>
-  <string name="chats_all">전체</string>
   <string name="chats_empty">아직 대화가 없습니다</string>
   <string name="chats_messages">메시지 %1$d개</string>
   <string name="chat_new">새 대화</string>
@@ -294,4 +293,17 @@
   <string name="center_kind_reply">답변</string>
   <string name="center_kind_cron">크론</string>
   <string name="center_kind_push">ntfy</string>
+  <string name="chats_by_session">대화마다 따로 보기</string>
+  <string name="chats_by_bot">봇별로 보기</string>
+  <string name="thread_new_conversation">새 대화</string>
+  <string name="thread_load_older">이전 내용 더 보기</string>
+  <string name="thread_current">지금 대화</string>
+  <string name="thread_cron">자동화 · %1$s</string>
+  <string name="thread_alert">알림</string>
+  <string name="thread_chat">대화</string>
+  <string name="settings_alert_log">서버 알림 로그</string>
+  <string name="settings_alert_log_hint">Hermes 서버의 폴더, 예: /opt/alerts</string>
+  <string name="settings_alert_log_caption">서버의 스크립트가 텔레그램으로 바로 보내는 알림(메일 분류, 저장소 감시 등)은 Hermes를 거치지 않습니다. 그 알림을 이 폴더의 alerts-YYYY-MM-DD.log 파일에도 남기면, 15분 확인 때 보낸 봇 이름으로 알려 드립니다. 비워 두면 확인하지 않습니다.</string>
+  <string name="settings_alert_log_save">저장</string>
+  <string name="settings_alert_log_saved">저장했습니다</string>
 </resources>

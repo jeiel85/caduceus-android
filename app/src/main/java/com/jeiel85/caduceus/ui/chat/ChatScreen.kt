@@ -32,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Shield
@@ -110,6 +111,15 @@ fun ChatScreen(
   onClarify: (Map<String, Any>) -> Unit = {},
   onSkipClarify: () -> Unit = {},
   onRetry: () -> Unit = {},
+  /** A bot's conversation (docs/DECISIONS.md D-016): its name in place of the session title. */
+  titleOverride: String? = null,
+  /** The bot's older sessions and alerts, shown above this session's messages. */
+  history: List<ThreadBlock> = emptyList(),
+  hasOlder: Boolean = false,
+  loadingOlder: Boolean = false,
+  onLoadOlder: () -> Unit = {},
+  /** Shown as a top-bar action: leave the conversation being continued and start a new one. */
+  onNewConversation: (() -> Unit)? = null,
 ) {
   var draft by rememberSaveable { mutableStateOf("") }
   val askNotifications = com.jeiel85.caduceus.ui.notify.rememberNotificationAsk()
@@ -118,8 +128,13 @@ fun ChatScreen(
   val scope = rememberCoroutineScope()
   val atBottom by remember { derivedStateOf { val info = list.layoutInfo; val last = info.visibleItemsInfo.lastOrNull(); last == null || last.index >= info.totalItemsCount - 1 } }
   val lastText = state.messages.lastOrNull()?.text?.length ?: 0
-  LaunchedEffect(state.messages.size, lastText, state.approval, state.clarify, state.busy) {
-    if (state.messages.isNotEmpty()) list.animateScrollToItem(state.messages.size)
+  // Rows above this session's messages: "load older", then each older block's label and messages.
+  val above = (if (hasOlder) 1 else 0) + history.sumOf { 1 + it.messages.size }
+  val hasHistory = history.isNotEmpty()
+  val liveLabel = if (hasHistory && state.messages.isNotEmpty()) 1 else 0
+  val tailIndex = above + liveLabel + state.messages.size
+  LaunchedEffect(state.messages.size, lastText, state.approval, state.clarify, state.busy, hasHistory) {
+    if (state.messages.isNotEmpty() || hasHistory) list.animateScrollToItem(tailIndex)
   }
 
   Scaffold(
@@ -128,9 +143,14 @@ fun ChatScreen(
         navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } },
         title = {
           Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(state.title.ifEmpty { stringResource(R.string.chat_new) }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-            val sub = listOfNotNull(state.profile, state.model.ifEmpty { null }).joinToString(" · ")
+            Text(titleOverride ?: state.title.ifEmpty { stringResource(R.string.chat_new) }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+            val sub = listOfNotNull(state.profile.takeIf { titleOverride == null }, state.model.ifEmpty { null }).joinToString(" · ")
             if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          }
+        },
+        actions = {
+          onNewConversation?.let { go ->
+            IconButton(onClick = { haptics.tick(); go() }) { Icon(Icons.Filled.Add, stringResource(R.string.thread_new_conversation)) }
           }
         },
         colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background),
@@ -152,13 +172,27 @@ fun ChatScreen(
       Box(Modifier.weight(1f).fillMaxWidth()) {
         when {
           state.connecting -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-          state.messages.isEmpty() -> EmptyChat(Modifier.align(Alignment.Center)) { haptics.confirm(); askNotifications(); onSend(it) }
+          state.messages.isEmpty() && !hasHistory -> EmptyChat(Modifier.align(Alignment.Center)) { haptics.confirm(); askNotifications(); onSend(it) }
           else -> LazyColumn(
             state = list,
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier.fillMaxSize(),
           ) {
+            if (hasOlder) item(key = "older") {
+              Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                if (loadingOlder) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                else androidx.compose.material3.TextButton(onClick = { haptics.tick(); onLoadOlder() }) { Text(stringResource(R.string.thread_load_older)) }
+              }
+            }
+            history.forEach { b ->
+              item(key = "h-" + b.key) { BlockLabel(b) }
+              items(b.messages.size, key = { i -> "h-" + b.key + "-" + i }) { i ->
+                val m = b.messages[i]
+                MessageRow(ChatMessage("h-${b.key}-$i", m.role, m.text), haptics)
+              }
+            }
+            if (hasHistory && state.messages.isNotEmpty()) item(key = "live") { BlockLabel(null) }
             items(state.messages, key = { it.key }) { Box(Modifier.animateItem()) { MessageRow(it, haptics) } }
             item(key = "tail") {
               Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -172,10 +206,10 @@ fun ChatScreen(
           }
         }
         androidx.compose.animation.AnimatedVisibility(
-          !atBottom && state.messages.isNotEmpty(), modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+          !atBottom && (state.messages.isNotEmpty() || hasHistory), modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
           enter = androidx.compose.animation.scaleIn() + fadeIn(), exit = androidx.compose.animation.scaleOut() + fadeOut(),
         ) {
-          SmallFloatingActionButton(onClick = { haptics.tick(); scope.launch { list.animateScrollToItem(state.messages.size) } }) {
+          SmallFloatingActionButton(onClick = { haptics.tick(); scope.launch { list.animateScrollToItem(tailIndex) } }) {
             Icon(Icons.Filled.KeyboardArrowDown, stringResource(R.string.chat_scroll_bottom))
           }
         }
@@ -197,6 +231,29 @@ fun ChatScreen(
         onSend = { haptics.confirm(); askNotifications(); onSend(draft); draft = "" }, onStop = { haptics.confirm(); onStop() },
       )
     }
+  }
+}
+
+/** The line above a block of the bot's timeline: where it came from and when. Null = the conversation being continued. */
+@Composable
+private fun BlockLabel(b: ThreadBlock?) {
+  val what = when (b?.kind) {
+    null -> stringResource(R.string.thread_current)
+    ThreadBlock.Kind.CRON -> stringResource(R.string.thread_cron, b.label)
+    ThreadBlock.Kind.TELEGRAM -> stringResource(R.string.source_telegram)
+    ThreadBlock.Kind.ALERT -> stringResource(R.string.thread_alert)
+    ThreadBlock.Kind.CHAT -> b.label.ifEmpty { stringResource(R.string.thread_chat) }
+  }
+  val time = b?.atEpochSec?.takeIf { it > 0 }?.let {
+    java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date((it * 1000).toLong()))
+  }
+  Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    androidx.compose.material3.HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+    Text(
+      listOfNotNull(what, time).joinToString(" · "), Modifier.padding(horizontal = 10.dp).widthIn(max = 280.dp),
+      style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline, maxLines = 1, overflow = TextOverflow.Ellipsis,
+    )
+    androidx.compose.material3.HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
   }
 }
 

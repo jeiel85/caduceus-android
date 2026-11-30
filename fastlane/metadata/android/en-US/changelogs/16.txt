@@ -1,0 +1,1 @@
+New: chats grouped by bot, Telegram style. Each bot has one conversation with its cron results, Telegram chats and alerts on one timeline, and replies continue the latest run. Bot names follow the server (profile.yaml). Server alerts sent around Hermes (mail sorting, repo watchers) can now reach the app through the server alert log or ntfy.

@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.6.0 - 2026-11-30
+
+- New: Chats lists your bots, Telegram style: one row per bot with its name, latest message, time and unread count, newest first. The profile chips (and swiping between them) are gone; "Show every conversation separately" keeps the old list.
+- New: a bot's conversation shows its cron results (the answer only), Telegram chats, app chats and server alerts on one timeline, with "Show earlier" for older parts. A message continues the bot's latest session from the last 12 hours, so a reply under a cron result is read with that run's context. The + button starts a new conversation.
+- New: bot names follow the server. Hermes' `profile.yaml` names (`ui_meta.hermes-bots.title`, `display_name`) appear in the list, the conversation, Home and notifications.
+- New: alerts that server scripts send to Telegram around Hermes (mail sorting, repo watchers, server monitor) can reach the app. Set Settings > Notifications > "Server alert log" to the folder holding `alerts-YYYY-MM-DD.log` (for example `/opt/alerts`); the 15-minute check shows new ones under the bot that sent them. A copy pushed through ntfy arrives at once and is not shown twice.
+- Change: tapping a cron or alert notification opens that bot's conversation.
+
 ## v0.5.3 - 2026-11-30
 
 - Fix: the white Caduceus icon in the status bar and notifications was about half its intended size, because it reused the launcher's themed-icon layer with its wide margins. Notifications now use their own icon that fills the slot like other apps' icons.

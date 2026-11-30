@@ -43,8 +43,27 @@ class HermesApi(private val http: OkHttpClient, private val origin: HttpUrl, pri
     Profile(
       name = it.optString("name"), model = it.optString("model"), provider = it.optString("provider"),
       isDefault = it.optBoolean("is_default"), gatewayRunning = it.optBoolean("gateway_running"),
-      skillCount = it.optInt("skill_count"), description = it.optString("description").ifEmpty { it.optString("bot_title") },
+      skillCount = it.optInt("skill_count"), description = it.optString("description"),
+      displayName = it.optString("display_name").trim(), botTitle = it.optString("bot_title").trim(),
     )
+  }
+
+  /** A session's latest [limit] messages with text, oldest first (tool steps and system rows dropped). */
+  fun sessionMessages(sessionId: String, profile: String?, limit: Int = 60): List<StoredMessage> {
+    val q = "?order=latest&limit=$limit" + if (profile.isNullOrBlank()) "" else "&profile=" + enc(profile)
+    return parseStoredMessages(get("/api/sessions/" + enc(sessionId) + "/messages" + q))
+  }
+
+  /** File names in a folder on the Hermes host (`/api/fs/list`); empty when it is missing or unreadable. */
+  fun listFiles(path: String): List<String> =
+    JSONObject(get("/api/fs/list?path=" + enc(path))).optJSONArray("entries").objects()
+      .filterNot { it.optBoolean("isDirectory") }.map { it.optString("name") }.filter { it.isNotEmpty() }
+
+  /** A text file on the Hermes host (`/api/fs/read-text`); null when it does not exist (404). */
+  fun readText(path: String): String? = try {
+    JSONObject(get("/api/fs/read-text?path=" + enc(path))).optString("text")
+  } catch (e: ApiException) {
+    if (e.code == 404) null else throw e
   }
 
   /**
@@ -289,6 +308,16 @@ internal fun parseLastReply(body: String): String? =
     .sortedBy { it.optLong("id") }
     .map { messageText(it.opt("content")).trim() }
     .lastOrNull { it.isNotEmpty() }
+
+/** User and assistant rows with text, oldest first; a row without a timestamp gets 0. */
+internal fun parseStoredMessages(body: String): List<StoredMessage> =
+  JSONObject(body).optJSONArray("messages").objects()
+    .sortedBy { it.optLong("id") }
+    .mapNotNull {
+      val role = when (it.optString("role")) { "user" -> Role.USER; "assistant" -> Role.ASSISTANT; else -> return@mapNotNull null }
+      val text = messageText(it.opt("content")).trim().ifEmpty { return@mapNotNull null }
+      StoredMessage(role, text, it.optDouble("timestamp", 0.0).takeUnless { t -> t.isNaN() } ?: 0.0)
+    }
 
 /** Stored content is a string, or structured parts whose text parts are kept. */
 private fun messageText(content: Any?): String = when (content) {
