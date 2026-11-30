@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.8.1 - 2026-11-30
+
+- Change: a reply in a chat now flows in a few characters at a time instead of jumping a whole chunk from the server at once, and the list follows it smoothly as it grows. Scrolling up to read during a reply leaves you there; scrolling back to the bottom follows again.
+- Fix: while a reply was coming in, the messages on screen briefly faded out and back in.
+
 ## v0.8.0 - 2026-11-30
 
 - New: chat alerts while the app is closed. A shell hook that hermes-setting installs on the server (`scripts/setup-chat-alerts.sh`) sends a small event through ntfy when a chat turn started in the app finishes or Hermes waits for an approval or question; with "Every alert through ntfy" on, the app shows "Hermes replied" (with the answer read from your server) or an approval/question alert, and tapping opens that bot's conversation, where the approval card appears. Nothing is shown for Telegram, cron or command-line sessions or while the app is in front. Approvals still wait only as long as the server's `approvals.timeout` (5 minutes by default). The event (bot, chat id, kind) passes through the ntfy server as plain text; neither the answer nor the command to approve does.

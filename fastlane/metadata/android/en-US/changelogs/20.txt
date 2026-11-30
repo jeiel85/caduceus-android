@@ -1,0 +1,1 @@
+Replies in a chat now flow in a few characters at a time instead of jumping a whole chunk at once, and the list follows them smoothly. Scrolling up to read during a reply leaves you there; scrolling back to the bottom follows again. Fixed the messages on screen briefly fading out and back in while a reply was coming in.
