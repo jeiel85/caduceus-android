@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.5.0 - 2026-11-30
 
 - Cron alerts show the result, and quiet runs no longer alert. A watch job such as "GitHub CI 감시" (a Hermes `--monitor-script` job every 2 hours) mostly ends without waking the agent or with `[SILENT]`; Hermes delivers nothing for those, but the app still alerted "finished" with nothing to read. Those runs are now skipped (a failed run is always told), a run that only wrote its output doc (script-only jobs) shows that output, and the run is looked up in the job's own profile.
 - A collapsed cron alert now puts the whole result on one line ("🔴 CI 실패 · repo | workflow | branch — cause · …") instead of only its first line; expanded, it shows the status and the result as written.
