@@ -210,7 +210,7 @@ fun AppRoot(main: MainViewModel = viewModel(), dash: DashboardViewModel = viewMo
         val st by vm.state.collectAsStateWithLifecycle()
         LaunchedEffect(st.storedId) { st.storedId?.let { nav.storedIds[r.nonce] = it } }
         ChatScreen(
-          st, onBack = { route = Route.Main; dash.refreshSessions() }, onSend = { t, i -> vm.send(t, i, photoOnly) }, onStop = vm::stop, onApproval = vm::answerApproval,
+          st, onBack = { route = Route.Main; dash.refreshSessions() }, onSend = { t, i, r -> vm.send(t, i, photoOnly, r) }, onStop = vm::stop, onApproval = vm::answerApproval,
           onClarify = vm::answerClarify, onSkipClarify = vm::skipClarify, onRetry = vm::retryNow, onTranscribe = vm::transcribe,
         )
       }
@@ -243,7 +243,7 @@ fun AppRoot(main: MainViewModel = viewModel(), dash: DashboardViewModel = viewMo
           val st by vm.state.collectAsStateWithLifecycle()
           LaunchedEffect(st.storedId) { st.storedId?.let { nav.storedIds[r.nonce] = it } }
           ChatScreen(
-            st, onBack = leave, onSend = { t, i -> vm.send(t, i, photoOnly) }, onStop = vm::stop, onApproval = vm::answerApproval,
+            st, onBack = leave, onSend = { t, i, r -> vm.send(t, i, photoOnly, r) }, onStop = vm::stop, onApproval = vm::answerApproval,
             onClarify = vm::answerClarify, onSkipClarify = vm::skipClarify, onRetry = vm::retryNow, onTranscribe = vm::transcribe,
             titleOverride = r.label,
             history = ts.blocks, hasOlder = ts.hasOlder, loadingOlder = ts.loadingOlder, onLoadOlder = thread::loadOlder,

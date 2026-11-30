@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.0 - 2026-11-30
+
+- New: reply to a message, as in Telegram. Tap the reply arrow under a bot message, or tap your own message and choose Reply; the quote shows above the message box (X cancels) and inside your bubble once sent. Hermes receives it the way it receives a Telegram reply (`[Replying to your previous message: "…"]` before your words, the whole message quoted), so "올려" under a draft now tells the agent which draft you mean. A reply to a cron result is marked as a past report, not a new instruction. Replies stored in the history, including ones made in Telegram, show as quotes too.
+
 ## v0.8.1 - 2026-11-30
 
 - Change: a reply in a chat now flows in a few characters at a time instead of jumping a whole chunk from the server at once, and the list follows it smoothly as it grows. Scrolling up to read during a reply leaves you there; scrolling back to the bottom follows again.
