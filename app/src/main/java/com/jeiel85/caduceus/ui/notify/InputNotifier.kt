@@ -13,6 +13,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.jeiel85.caduceus.MainActivity
+import com.jeiel85.caduceus.AppLocale
 import com.jeiel85.caduceus.R
 import com.jeiel85.caduceus.container
 import com.jeiel85.caduceus.data.model.ApprovalRequest
@@ -30,23 +31,23 @@ class InputNotifier(private val context: Context) : InputAlerts {
 
   init {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      val ch = NotificationChannel(CHANNEL, context.getString(R.string.notif_channel), NotificationManager.IMPORTANCE_HIGH)
-      ch.description = context.getString(R.string.notif_channel_desc)
+      val ch = NotificationChannel(CHANNEL, AppLocale.wrap(context).getString(R.string.notif_channel), NotificationManager.IMPORTANCE_HIGH)
+      ch.description = AppLocale.wrap(context).getString(R.string.notif_channel_desc)
       context.getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
     }
   }
 
   override fun approval(req: ApprovalRequest, chatTitle: String) {
-    val b = base(req.requestId, context.getString(R.string.notif_approval_title), req.description.ifEmpty { req.command }, chatTitle)
+    val b = base(req.requestId, AppLocale.wrap(context).getString(R.string.notif_approval_title), req.description.ifEmpty { req.command }, chatTitle)
     if (req.command.isNotEmpty()) b.setStyle(NotificationCompat.BigTextStyle().bigText(listOf(req.description, req.command).filter { it.isNotEmpty() }.joinToString("\n")))
-    if ("once" in req.choices) b.addAction(0, context.getString(R.string.approval_once), action(req.requestId, "once"))
-    if ("deny" in req.choices) b.addAction(0, context.getString(R.string.approval_deny), action(req.requestId, "deny"))
+    if ("once" in req.choices) b.addAction(0, AppLocale.wrap(context).getString(R.string.approval_once), action(req.requestId, "once"))
+    if ("deny" in req.choices) b.addAction(0, AppLocale.wrap(context).getString(R.string.approval_deny), action(req.requestId, "deny"))
     post(req.requestId, b)
   }
 
   override fun clarify(req: ClarifyRequest, chatTitle: String) {
     val text = req.questions.joinToString(" · ") { it.question }
-    val b = base(req.requestId, context.getString(R.string.notif_clarify_title), text, chatTitle)
+    val b = base(req.requestId, AppLocale.wrap(context).getString(R.string.notif_clarify_title), text, chatTitle)
       .setStyle(NotificationCompat.BigTextStyle().bigText(req.questions.joinToString("\n") { it.question }))
     post(req.requestId, b)
   }

@@ -8,6 +8,10 @@ import java.util.Locale
  * In-app language override ("" = follow the system). Applied by wrapping the Activity's base
  * context, so it works the same on every supported API level; Android 13+ also lists the app in
  * the system per-app language settings via res/xml/locales_config.xml.
+ *
+ * Text built outside an activity (notifications, workers) reads its strings through [wrap] too:
+ * the application context follows the system language, not this override. Wrapped per use, so a
+ * language changed in Settings applies to the next notification without restarting the process.
  */
 object AppLocale {
   private const val PREFS = "settings"

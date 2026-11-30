@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.5.1 - 2026-11-30
+
+- Fix: notifications (cron results, replies, approvals, update notices) and their channel names followed the phone's language even when Settings set another app language. They now use the app language, and a change applies to the next notification without restarting the app.
+
 ## v0.5.0 - 2026-11-30
 
 - Cron alerts show the result, and quiet runs no longer alert. A watch job such as "GitHub CI 감시" (a Hermes `--monitor-script` job every 2 hours) mostly ends without waking the agent or with `[SILENT]`; Hermes delivers nothing for those, but the app still alerted "finished" with nothing to read. Those runs are now skipped (a failed run is always told), a run that only wrote its output doc (script-only jobs) shows that output, and the run is looked up in the job's own profile.
