@@ -57,6 +57,18 @@ PROFILES = [
 # profile.yaml display_name / ui_meta.hermes-bots.title, as /api/profiles returns them (v0.23.4).
 BOT_NAMES = {"default": ("Atlas", "Atlas · Assistant"), "research": ("Scout", "Scout · Research"), "writer": ("Quill", "Quill · Writing"),
              "dev": ("Forge", "Forge · Dev"), "mail": ("Post", "Post · Mail")}
+# Bots with a profile picture (profiles.get_asset), as flat colours.
+AVATARS = {"default": (0xE0, 0x8A, 0x3C), "dev": (0x2E, 0x9E, 0x6B)}
+
+
+def solid_png(r, g, b, size=96):
+    """A size x size PNG of one colour, built with zlib (no image library needed)."""
+    import struct, zlib
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    rows = b"".join(b"\x00" + bytes((r, g, b)) * size for _ in range(size))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
 SESSIONS = [
     {"id": "20261127_081204_a1", "title": "Today's IT news", "preview": "Top three stories with sources", "started_at": now - 3600, "message_count": 34, "source": "telegram"},
     {"id": "20261127_070000_b2", "title": "Morning briefing", "preview": "Weather, calendar and CI status", "started_at": now - 4 * 3600, "message_count": 2, "source": "cron"},
@@ -517,6 +529,11 @@ async def gateway_ws(req):
             # A reply's quoted message must not steer the canned answer ("ask", "rm " inside the quote).
             p["text"] = re.sub(r'^\[Replying to.*?: ".*?"]\n\n', "", p.get("text", ""), flags=re.S)
             asyncio.create_task(run_turn(p["session_id"], p.get("text", "") + ((" [%d photo(s), %d bytes]" % (len(sent), sum(sent))) if sent else "")))
+        elif method == "profiles.get_asset":
+            # Two bots have a picture (a flat-colour PNG), the others none, as on a real server.
+            rgb = AVATARS.get(p.get("name"))
+            res = {"found": False} if rgb is None else {"found": True, "mime": "image/png", "data": "data:image/png;base64," + base64.b64encode(solid_png(*rgb)).decode()}
+            await send({"jsonrpc": "2.0", "id": mid, "result": res})
         elif method in ("session.interrupt", "session.close"):
             await send({"jsonrpc": "2.0", "id": mid, "result": {"ok": True}})
         else:

@@ -273,6 +273,7 @@ fun AppRoot(main: MainViewModel = viewModel(), dash: DashboardViewModel = viewMo
 @Composable
 private fun MainScaffold(main: MainViewModel, dash: DashboardViewModel, admin: AdminViewModel, link: LinkState, tab: Tab, onTab: (Tab) -> Unit, go: (Route) -> Unit) {
   val bots by dash.bots.collectAsStateWithLifecycle()
+  val avatars by dash.avatars.collectAsStateWithLifecycle()
   var byBot by rememberSaveable { mutableStateOf(true) }
   val servers by main.servers.collectAsStateWithLifecycle()
   val pairing by admin.pairing.collectAsStateWithLifecycle()
@@ -373,19 +374,23 @@ private fun MainScaffold(main: MainViewModel, dash: DashboardViewModel, admin: A
         return@Box
       }
       when (pageTab) {
-        Tab.HOME -> HomeScreen(
-          serverName = active?.name ?: "", version = (link as? LinkState.Online)?.version, overview = overview,
-          onRefresh = { dash.refreshOverview(); admin.loadPairing() }, onNewChat = { p -> main.activeId?.let { go(Route.Thread(it, p.name, p.label, fresh = true)) } }, onOpenCron = { select(Tab.CRON) },
-          pendingPairings = pendingPairings, onOpenPairing = { go(Route.Admin(AdminPage.MESSAGING)) },
-        )
-        Tab.CHATS -> SessionsScreen(
-          sessions, overview.profiles, bots, byBot, onByBot = { byBot = it },
-          onOpenBot = { b -> main.activeId?.let { go(Route.Thread(it, b.profile.name, b.profile.label)) } },
-          onQuery = dash::setQuery,
-          onRefresh = { dash.refreshOverview(); dash.refreshSessions() }, onOpen = { go(Route.Chat(it.id, it.profile, it.title)) },
-          onRename = { s, t -> dash.renameSession(s, t, renamed) }, onDelete = { dash.deleteSession(it, deleted) },
-          onLoadMore = dash::loadMoreSessions,
-        )
+        Tab.HOME -> androidx.compose.runtime.CompositionLocalProvider(com.jeiel85.caduceus.ui.home.LocalBotAvatars provides avatars) {
+          HomeScreen(
+            serverName = active?.name ?: "", version = (link as? LinkState.Online)?.version, overview = overview,
+            onRefresh = { dash.refreshOverview(); admin.loadPairing() }, onNewChat = { p -> main.activeId?.let { go(Route.Thread(it, p.name, p.label, fresh = true)) } }, onOpenCron = { select(Tab.CRON) },
+            pendingPairings = pendingPairings, onOpenPairing = { go(Route.Admin(AdminPage.MESSAGING)) },
+          )
+        }
+        Tab.CHATS -> androidx.compose.runtime.CompositionLocalProvider(com.jeiel85.caduceus.ui.home.LocalBotAvatars provides avatars) {
+          SessionsScreen(
+            sessions, overview.profiles, bots, byBot, onByBot = { byBot = it },
+            onOpenBot = { b -> main.activeId?.let { go(Route.Thread(it, b.profile.name, b.profile.label)) } },
+            onQuery = dash::setQuery,
+            onRefresh = { dash.refreshOverview(); dash.refreshSessions() }, onOpen = { go(Route.Chat(it.id, it.profile, it.title)) },
+            onRename = { s, t -> dash.renameSession(s, t, renamed) }, onDelete = { dash.deleteSession(it, deleted) },
+            onLoadMore = dash::loadMoreSessions,
+          )
+        }
         Tab.CRON -> {
           val started = stringResource(R.string.cron_triggered, "%s")
           CronScreen(

@@ -1,0 +1,1 @@
+Bots now show their profile pictures in the Chats list and on Home. The app shows the picture stored on your server (the same one Hermes Desktop shows); a bot without one keeps its initial. When the server copies each Telegram bot's picture there, the app matches Telegram.
