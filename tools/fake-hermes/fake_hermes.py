@@ -19,7 +19,8 @@ keep the app on 9119 with `adb reverse tcp:9119 tcp:<n>`), FAKE_NTFY_OWN=<profil
 its own NTFY_SERVER_URL/NTFY_TOPIC, which the app must leave alone), FAKE_ENV_LOCKED=<KEY> (`PUT /api/env`
 refuses that key with 400, as a managed install does), FAKE_STREAM=bursty (the reply arrives in large chunks
 about half a second apart instead of 12 characters every 30 ms, as a gateway that batches tokens does).
-`GET /fake/ntfy` shows every profile's NTFY_* keys and each cron job's `deliver`; `image.attach_bytes` and
+`GET /fake/ntfy` shows every profile's NTFY_* keys and each cron job's `deliver`; `GET /fake/prompts` lists the
+prompts received (a reply arrives with its `[Replying to…: "…"]` pointer, which the canned answers ignore); `image.attach_bytes` and
 `POST /api/audio/transcribe` are answered (a photo is counted in the next reply, a recording becomes a fixed sentence); `POST /fake/cron?profile=writer&name=New` adds a job. A prompt containing "ask" / "질문" gets a
 `clarify` request; "rm " / "delete" / "삭제" an `approval`. Running a cron job from the app
 marks it finished right away, so the background cron check (every 15 min, or forced with
@@ -32,6 +33,7 @@ import json
 import secrets
 import time
 import os
+import re
 import urllib.parse
 
 from aiohttp import WSMsgType, web
@@ -362,6 +364,13 @@ async def audio_transcribe(req):
     return web.json_response({"ok": True, "transcript": "내일 일정 알려줘" if ANSWER_KO else "what is on my schedule tomorrow", "provider": "fake"})
 
 
+PROMPTS = []
+
+
+async def fake_prompts(_):
+    return web.json_response(PROMPTS)
+
+
 async def fake_ntfy(_):
     return web.json_response({"env": {p: {k: v for k, v in e.items() if k.startswith("NTFY_")} for p, e in ENV.items()},
                               "deliver": {j["id"]: [j["profile_name"], j.get("deliver")] for j in CRON}})
@@ -504,6 +513,9 @@ async def gateway_ws(req):
         elif method == "prompt.submit":
             await send({"jsonrpc": "2.0", "id": mid, "result": {"status": "streaming"}})
             sent = ATTACHED.pop(p["session_id"], [])
+            PROMPTS.append(p.get("text", ""))
+            # A reply's quoted message must not steer the canned answer ("ask", "rm " inside the quote).
+            p["text"] = re.sub(r'^\[Replying to.*?: ".*?"]\n\n', "", p.get("text", ""), flags=re.S)
             asyncio.create_task(run_turn(p["session_id"], p.get("text", "") + ((" [%d photo(s), %d bytes]" % (len(sent), sum(sent))) if sent else "")))
         elif method in ("session.interrupt", "session.close"):
             await send({"jsonrpc": "2.0", "id": mid, "result": {"ok": True}})
@@ -695,7 +707,7 @@ MANAGE_ROUTES = [
     ("GET", "/api/logs", logs), ("PATCH", "/api/sessions/{id}", session_patch), ("DELETE", "/api/sessions/{id}", session_delete),
     ("GET", "/api/cron/jobs/{id}/runs", cron_runs), ("GET", "/api/sessions/{id}/messages", session_messages),
     ("PUT", "/api/cron/jobs/{id}", cron_update), ("GET", "/api/env", env_get), ("PUT", "/api/env", env_put),
-    ("DELETE", "/api/env", env_delete), ("POST", "/api/audio/transcribe", audio_transcribe), ("GET", "/fake/ntfy", fake_ntfy), ("POST", "/fake/cron", fake_cron),
+    ("DELETE", "/api/env", env_delete), ("POST", "/api/audio/transcribe", audio_transcribe), ("GET", "/fake/ntfy", fake_ntfy), ("GET", "/fake/prompts", fake_prompts), ("POST", "/fake/cron", fake_cron),
 ]
 
 

@@ -57,6 +57,15 @@ object MarkdownParser {
     return t.split(Regex("(?<!\\\\)\\|")).map { it.trim().replace("\\|", "|") }
   }
 
+  private val fence = Regex("^\\s*```.*$", RegexOption.MULTILINE)
+  private val mdLink = Regex("\\[([^\\]\\n]+)]\\([^)\\s]*\\)")
+  private val marks = Regex("\\*\\*|__|~~|[`*]")
+  private val lead = Regex("^(#{1,6}\\s+|>\\s*|[-+]\\s+)")
+
+  /** [src] as one plain line for a short preview (a quoted message): no markdown marks, link text only, lines joined. */
+  fun plain(src: String): String = src.replace(fence, "").replace(mdLink, "$1").replace(marks, "")
+    .lineSequence().map { it.trim().replace(lead, "") }.filter(String::isNotEmpty).joinToString(" ")
+
   fun parse(src: String): List<MdBlock> {
     val out = mutableListOf<MdBlock>()
     val lines = src.replace("\r\n", "\n").split('\n')

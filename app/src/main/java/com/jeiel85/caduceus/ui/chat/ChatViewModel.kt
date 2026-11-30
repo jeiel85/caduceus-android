@@ -7,7 +7,9 @@ import com.jeiel85.caduceus.data.model.ApprovalRequest
 import com.jeiel85.caduceus.data.model.ChatMessage
 import com.jeiel85.caduceus.data.model.ClarifyQuestion
 import com.jeiel85.caduceus.data.model.ClarifyRequest
+import com.jeiel85.caduceus.data.model.ReplyQuote
 import com.jeiel85.caduceus.data.model.Role
+import com.jeiel85.caduceus.data.net.ReplyFormat
 import com.jeiel85.caduceus.data.model.ToolCall
 import com.jeiel85.caduceus.data.net.HermesSocket
 import com.jeiel85.caduceus.data.net.RpcEvent
@@ -194,14 +196,15 @@ class ChatViewModel(
   /**
    * Sends [text] with [images] (docs/DECISIONS.md D-018): each photo is queued on the live session
    * (`image.attach_bytes`), then the prompt takes everything queued. A photo alone goes with
-   * [photoOnlyText], since a prompt needs words.
+   * [photoOnlyText], since a prompt needs words. A [reply] goes in front of the words as Hermes' reply pointer (D-019).
    */
-  fun send(text: String, images: List<PreparedImage> = emptyList(), photoOnlyText: String = "") {
+  fun send(text: String, images: List<PreparedImage> = emptyList(), photoOnlyText: String = "", reply: ReplyQuote? = null) {
     val sid = liveSid ?: return
     val trimmed = text.trim().ifEmpty { if (images.isEmpty()) return else photoOnlyText.ifEmpty { "(photo)" } }
+    val prompt = reply?.let { ReplyFormat.compose(it, trimmed) } ?: trimmed
     _state.update {
       it.copy(
-        messages = it.messages + ChatMessage("u-${System.nanoTime()}", Role.USER, trimmed, images = images.map(PreparedImage::thumb)),
+        messages = it.messages + ChatMessage("u-${System.nanoTime()}", Role.USER, trimmed, images = images.map(PreparedImage::thumb), reply = reply),
         busy = true, error = null,
       )
     }
@@ -210,7 +213,7 @@ class ChatViewModel(
         images.forEach { img ->
           socket?.call("image.attach_bytes", JSONObject().put("session_id", sid).put("filename", "photo.jpg").put("ext", ".jpg").put("content_base64", base64(img.jpeg)), ATTACH_TIMEOUT_MS)
         }
-        socket?.call("prompt.submit", JSONObject().put("session_id", sid).put("text", trimmed))
+        socket?.call("prompt.submit", JSONObject().put("session_id", sid).put("text", prompt))
       }.onFailure { e -> _state.update { it.copy(busy = false, error = e.message) } }
     }
   }
@@ -370,7 +373,8 @@ class ChatViewModel(
       val role = when (o.optString("role")) { "user" -> Role.USER; "assistant" -> Role.ASSISTANT; else -> return null }
       val text = com.jeiel85.caduceus.data.net.userVisible(o.optString("text").ifEmpty { o.optString("content") }, role == Role.USER)
       if (text.isBlank()) return null
-      return ChatMessage("h-" + o.optString("row_id", System.nanoTime().toString()), role, text)
+      val (reply, words) = if (role == Role.USER) ReplyFormat.parse(text) else null to text
+      return ChatMessage("h-" + o.optString("row_id", System.nanoTime().toString()), role, words, reply = reply)
     }
 
     /** [msgs] without their first user message (a cron run's prompt). */

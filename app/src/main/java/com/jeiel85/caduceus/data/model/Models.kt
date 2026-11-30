@@ -112,7 +112,15 @@ data class ChatMessage(
   val tools: List<ToolCall> = emptyList(),
   /** Thumbnails (JPEG) of the photos sent with a user message; only this phone shows them, history has none. */
   val images: List<ByteArray> = emptyList(),
+  /** The message this user message answers; [text] is then the user's own words only. */
+  val reply: ReplyQuote? = null,
 )
+
+/**
+ * The message a user message answers (docs/DECISIONS.md D-019). [fromAgent] = the bot wrote it; [cron] = it is a
+ * scheduled run's result, which Hermes frames as reference only.
+ */
+data class ReplyQuote(val text: String, val fromAgent: Boolean, val cron: Boolean = false)
 
 data class ToolCall(val id: String, val name: String, val summary: String, val done: Boolean, val failed: Boolean = false)
 
