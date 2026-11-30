@@ -76,6 +76,8 @@ class ChatViewModel(
   private val alerts: InputAlerts? = null,
   private val foreground: StateFlow<Boolean> = MutableStateFlow(true),
   actions: Flow<InputAction> = emptyFlow(),
+  /** A cron run being continued: its first user message is Hermes' scheduling prompt, not the user's words. */
+  private val hidePrompt: Boolean = false,
 ) : ViewModel() {
   private val _state = MutableStateFlow(ChatUiState(profile = profile, title = title, storedId = storedSessionId))
   val state: StateFlow<ChatUiState> = _state.asStateFlow()
@@ -131,6 +133,7 @@ class ChatViewModel(
       val history = res.optJSONArray("messages")
       val msgs = if (history != null && (initial || _state.value.messages.isEmpty())) {
         (0 until history.length()).mapNotNull { i -> history.optJSONObject(i)?.let(::historyMessage) }
+          .let { if (hidePrompt) withoutPrompt(it) else it }
       } else _state.value.messages
       _state.update {
         it.copy(
@@ -344,6 +347,12 @@ class ChatViewModel(
       val text = o.optString("text").ifEmpty { o.optString("content") }
       if (text.isBlank()) return null
       return ChatMessage("h-" + o.optString("row_id", System.nanoTime().toString()), role, text)
+    }
+
+    /** [msgs] without their first user message (a cron run's prompt). */
+    internal fun withoutPrompt(msgs: List<ChatMessage>): List<ChatMessage> {
+      val i = msgs.indexOfFirst { it.role == Role.USER }
+      return if (i < 0) msgs else msgs.filterIndexed { j, _ -> j != i }
     }
 
     /** 1 s, 2 s, 4 s … capped at 30 s, ±20 % so several clients do not retry in lockstep. */

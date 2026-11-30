@@ -26,12 +26,18 @@ class ActivityCheck(
   private val prefs: SharedPreferences,
   /** [result] is the run's final answer when it could be read, else null (the alert still goes out). */
   private val notify: (server: ServerConfig, job: CronJob, runSessionId: String?, result: String?) -> Unit,
+  /** The host's alert log folder ([AlertLog]); null = not watched. */
+  private val alertDir: String? = null,
+  /** A new alert from the log. */
+  private val alert: (server: ServerConfig, entry: AlertLog.Entry) -> Unit = { _, _ -> },
+  /** The server's profiles as just read, for the bot names alerts are shown under. */
+  private val names: (serverId: String, profiles: List<com.jeiel85.caduceus.data.model.Profile>) -> Unit = { _, _ -> },
 ) {
   suspend fun run(stopped: () -> Boolean = { false }) {
     val servers = store.servers.value
     // Baselines of servers deleted since: a server added again later starts fresh.
-    val kept = servers.map { KEY_PREFIX + it.id }.toSet()
-    prefs.all.keys.filter { it.startsWith(KEY_PREFIX) && it !in kept }.takeIf { it.isNotEmpty() }?.let { stale ->
+    val kept = servers.flatMap { listOf(KEY_PREFIX + it.id, ALERT_PREFIX + it.id) }.toSet()
+    prefs.all.keys.filter { (it.startsWith(KEY_PREFIX) || it.startsWith(ALERT_PREFIX)) && it !in kept }.takeIf { it.isNotEmpty() }?.let { stale ->
       prefs.edit().apply { stale.forEach(::remove) }.apply()
     }
     for (server in servers) {
@@ -77,9 +83,29 @@ class ActivityCheck(
         if (!silent) notify(server, job, sessionId, result)
       }
       prefs.edit().putString(key, CronWatch.encode(outcome.baseline)).apply()
+      alertDir?.let { dir -> optional("alert log") { checkAlertLog(api, server, dir) } }
     } finally {
       own?.disconnect()
     }
+  }
+
+  /** The host's alert log ([AlertLog]): alerts written since the last pass, under the bot that sent them. */
+  private fun checkAlertLog(api: HermesApi, server: ServerConfig, dir: String) {
+    val folder = dir.trimEnd('/')
+    val names = api.listFiles(folder).filter(AlertLog::isLogFile).sorted().takeLast(2)
+    if (names.isEmpty()) return
+    val key = ALERT_PREFIX + server.id
+    val mark = AlertLog.Mark.decode(prefs.getString(key, null))
+    // Files older than the mark are not read again.
+    val files = names.filter { if (mark == null) it == names.last() else it >= mark.name }
+      .map { it to AlertLog.parse(api.readText("$folder/$it").orEmpty()) }
+    val (next, fresh) = AlertLog.diff(mark, files)
+    if (fresh.isNotEmpty()) {
+      // Names as the server has them now (a renamed bot); kept for later passes and the app.
+      runCatching { names(server.id, api.profiles()) }
+      fresh.takeLast(MAX_PER_PASS).forEach { alert(server, it) }
+    }
+    next?.let { prefs.edit().putString(key, it.encode()).apply() }
   }
 
   /** Extra detail for an alert: on failure the alert goes out without it, so it is logged, not thrown. */
@@ -95,6 +121,7 @@ class ActivityCheck(
   companion object {
     private const val TAG = "ActivityCheck"
     const val KEY_PREFIX = "cron."
+    const val ALERT_PREFIX = "alerts."
     const val MAX_PER_PASS = 5
   }
 }

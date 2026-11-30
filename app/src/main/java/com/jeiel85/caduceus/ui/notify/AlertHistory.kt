@@ -26,13 +26,15 @@ data class AlertEntry(
   val profile: String? = null,
   val chatTitle: String = "",
 ) {
-  /** The conversation to open, when the alert knows one. */
-  fun openChat(): OpenChat? = if (serverId != null && sessionId != null) OpenChat(serverId, sessionId, profile, chatTitle) else null
+  /** The conversation to open: the bot's, else the stored session, when the alert knows one. */
+  fun openChat(): OpenChat? = if (serverId != null && (sessionId != null || profile != null)) OpenChat(serverId, sessionId, profile, chatTitle) else null
 
   companion object {
     const val KIND_REPLY = "reply"
     const val KIND_CRON = "cron"
     const val KIND_PUSH = "push"
+    /** A host alert sent around Hermes (alert log or ntfy, D-015). */
+    const val KIND_ALERT = "alert"
   }
 }
 

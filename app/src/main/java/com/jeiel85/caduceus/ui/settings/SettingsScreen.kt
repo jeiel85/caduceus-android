@@ -123,6 +123,7 @@ fun SettingsScreen(
     }
     item { SectionTitle(stringResource(R.string.settings_notifications)) }
     item { GlassCard { NotificationSettings() } }
+    item { GlassCard { AlertLogSettings() } }
     item { GlassCard { NtfySettings() } }
     item { SectionTitle(stringResource(R.string.settings_about)) }
     item {
@@ -143,6 +144,24 @@ fun SettingsScreen(
       dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(R.string.action_cancel)) } },
     )
   }
+}
+
+/** The host alert log the 15-minute check also reads (docs/DECISIONS.md D-015). */
+@Composable
+private fun AlertLogSettings() {
+  val context = LocalContext.current
+  var dir by remember { mutableStateOf(WatchPrefs.alertLogDir(context).orEmpty()) }
+  var saved by remember { mutableStateOf(dir) }
+  Text(stringResource(R.string.settings_alert_log), style = MaterialTheme.typography.bodyMedium)
+  androidx.compose.material3.OutlinedTextField(
+    dir, { dir = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+    placeholder = { Text(stringResource(R.string.settings_alert_log_hint)) },
+    trailingIcon = {
+      if (dir.trim() != saved) TextButton(onClick = { WatchPrefs.setAlertLogDir(context, dir); saved = dir.trim() }) { Text(stringResource(R.string.settings_alert_log_save)) }
+      else if (saved.isNotEmpty()) Text(stringResource(R.string.settings_alert_log_saved), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline, modifier = Modifier.padding(end = 12.dp))
+    },
+  )
+  Text(stringResource(R.string.settings_alert_log_caption), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** Background cron-result alerts (docs/DECISIONS.md D-013) and whether Android lets them show at all. */

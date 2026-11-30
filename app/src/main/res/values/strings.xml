@@ -58,7 +58,6 @@
   <string name="connecting">Connecting…</string>
 
   <string name="chats_search">Search conversations</string>
-  <string name="chats_all">All</string>
   <string name="chats_empty">No conversations yet</string>
   <string name="chats_messages">%1$d messages</string>
   <string name="chat_new">New conversation</string>
@@ -299,4 +298,17 @@
   <string name="center_kind_reply">Reply</string>
   <string name="center_kind_cron">Cron</string>
   <string name="center_kind_push">ntfy</string>
+  <string name="chats_by_session">Show every conversation separately</string>
+  <string name="chats_by_bot">Group by bot</string>
+  <string name="thread_new_conversation">New conversation</string>
+  <string name="thread_load_older">Show earlier</string>
+  <string name="thread_current">Now</string>
+  <string name="thread_cron">Cron · %1$s</string>
+  <string name="thread_alert">Alert</string>
+  <string name="thread_chat">Conversation</string>
+  <string name="settings_alert_log">Server alert log</string>
+  <string name="settings_alert_log_hint">Folder on the Hermes host, e.g. /opt/alerts</string>
+  <string name="settings_alert_log_caption">Alerts that scripts on the server send to Telegram directly (mail sorting, repo watchers…) never pass through Hermes. If they are also written to alerts-YYYY-MM-DD.log files in this folder, the 15-minute check shows them under the bot that sent them. Leave empty to skip.</string>
+  <string name="settings_alert_log_save">Save</string>
+  <string name="settings_alert_log_saved">Saved</string>
 </resources>

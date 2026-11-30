@@ -16,10 +16,21 @@ class ActivityWorker(context: Context, params: WorkerParameters) : CoroutineWork
   override suspend fun doWork(): Result {
     if (!WatchPrefs.cronAlerts(applicationContext)) return Result.success()
     val c = applicationContext.container
-    ActivityCheck(c.http, c.store, c.connection, WatchPrefs.baselines(applicationContext)) { server, job, runSessionId, result ->
-      // Already pushed through ntfy (D-013): the baseline still moves on, but no second alert.
-      if (c.recentAlerts.claim(job.id)) c.activityNotifier.cronFinished(server, job, runSessionId, result)
-    }.run { isStopped }
+    ActivityCheck(
+      c.http, c.store, c.connection, WatchPrefs.baselines(applicationContext),
+      notify = { server, job, runSessionId, result ->
+        // Already pushed through ntfy (D-013): the baseline still moves on, but no second alert.
+        if (c.recentAlerts.claim(job.id)) c.activityNotifier.cronFinished(server, job, runSessionId, result)
+      },
+      alertDir = WatchPrefs.alertLogDir(applicationContext),
+      alert = { server, entry ->
+        // The same alert may have come through ntfy first (D-015).
+        if (c.recentAlerts.claim(com.jeiel85.caduceus.push.RecentAlerts.alertKey(entry.text))) {
+          c.activityNotifier.botAlert(server.id, server.name, entry.profile ?: "default", entry.text)
+        }
+      },
+      names = c.botNames::put,
+    ).run { isStopped }
     return Result.success()
   }
 }
@@ -27,6 +38,7 @@ class ActivityWorker(context: Context, params: WorkerParameters) : CoroutineWork
 /** Settings > Notifications > "Cron job results" (on by default). */
 object WatchPrefs {
   private const val KEY_CRON = "watch_cron"
+  private const val KEY_ALERT_DIR = "watch_alert_dir"
 
   fun cronAlerts(context: Context) = context.container.settings.getBoolean(KEY_CRON, true)
 
@@ -35,6 +47,16 @@ object WatchPrefs {
     // Turned back on later: start from what is there now instead of reporting every run in between.
     if (!on) baselines(context).edit().clear().apply()
     ActivityScheduler.sync(context)
+  }
+
+  /**
+   * Settings > Notifications > "Server alert log": a folder on the Hermes host holding the
+   * `alerts-YYYY-MM-DD.log` files of alerts sent around Hermes (D-015). Null = not watched.
+   */
+  fun alertLogDir(context: Context): String? = context.container.settings.getString(KEY_ALERT_DIR, null)?.trim()?.ifEmpty { null }
+
+  fun setAlertLogDir(context: Context, dir: String) {
+    context.container.settings.edit().putString(KEY_ALERT_DIR, dir.trim()).apply()
   }
 
   fun baselines(context: Context) = context.getSharedPreferences("activity_watch", Context.MODE_PRIVATE)

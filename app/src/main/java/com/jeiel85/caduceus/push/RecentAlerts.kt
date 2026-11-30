@@ -23,6 +23,9 @@ class RecentAlerts(private val prefs: SharedPreferences, private val now: () -> 
 
   companion object {
     const val WINDOW_MS = 30 * 60 * 1000L
+
+    /** A host alert's key: the same text from ntfy and from the alert log is one alert. */
+    fun alertKey(text: String): String = "alert:" + text.trim().take(500).hashCode().toUInt().toString(16)
     private const val KEY = "job."
   }
 }

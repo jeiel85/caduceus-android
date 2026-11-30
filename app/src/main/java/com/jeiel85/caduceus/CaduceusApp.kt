@@ -28,13 +28,15 @@ class AppContainer(context: Context) {
   val inputActions = kotlinx.coroutines.flow.MutableSharedFlow<com.jeiel85.caduceus.ui.chat.InputAction>(extraBufferCapacity = 8)
   val notifier by lazy { com.jeiel85.caduceus.ui.notify.InputNotifier(context.applicationContext) }
   /** Finished replies and cron runs (docs/DECISIONS.md D-013). */
-  val activityNotifier by lazy { com.jeiel85.caduceus.ui.notify.ActivityNotifier(context.applicationContext, alertHistory) }
+  val activityNotifier by lazy { com.jeiel85.caduceus.ui.notify.ActivityNotifier(context.applicationContext, alertHistory, botNames) }
   /** The notification center's list, kept only on this phone. */
   val alertHistory by lazy { com.jeiel85.caduceus.ui.notify.AlertHistory(context.getSharedPreferences("alert_history", Context.MODE_PRIVATE)) }
   /** Set by a tapped alert that has no conversation to open; consumed by AppRoot. */
   val openCenter = kotlinx.coroutines.flow.MutableStateFlow(false)
   /** One alert per cron run when both the ntfy push and the 15-minute check see it. */
   val recentAlerts = com.jeiel85.caduceus.push.RecentAlerts(context.getSharedPreferences("recent_alerts", Context.MODE_PRIVATE))
+  /** Bot names per server for notifications raised in the background. */
+  val botNames = com.jeiel85.caduceus.data.store.BotNames(context.getSharedPreferences("bot_names", Context.MODE_PRIVATE))
   /** A chat to open from a tapped notification; consumed by AppRoot. */
   val openChat = kotlinx.coroutines.flow.MutableStateFlow<com.jeiel85.caduceus.ui.notify.OpenChat?>(null)
 }

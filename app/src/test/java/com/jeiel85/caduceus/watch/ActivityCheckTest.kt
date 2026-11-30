@@ -47,6 +47,8 @@ class ActivityCheckTest {
   @Volatile private var answer = "원고 3개를 올렸습니다."
   @Volatile private var runsProfile: String? = null
   private val paths = mutableListOf<String>()
+  /** The host alert log folder `/opt/alerts`: file name to content. */
+  private val alertFiles = java.util.concurrent.ConcurrentHashMap<String, String>()
 
   private fun json(body: String, code: Int = 200) = MockResponse().setResponseCode(code).addHeader("Content-Type", "application/json").setBody(body)
 
@@ -60,7 +62,12 @@ class ActivityCheckTest {
         return when (path) {
           "/api/status" -> json("""{"version":"0.23.4","gateway_running":true}""")
           "/api/auth/providers" -> json("""{"providers":[{"name":"session-token","supports_password":false}]}""")
-          "/api/profiles" -> if (authed) json("""{"profiles":[]}""") else json("""{"detail":"Not authenticated"}""", 401)
+          "/api/fs/list" -> json(JSONObject().put("entries", org.json.JSONArray(alertFiles.keys.sorted().map {
+            JSONObject().put("name", it).put("path", "/opt/alerts/$it").put("isDirectory", false)
+          })).toString())
+          "/api/fs/read-text" -> alertFiles[request.requestUrl!!.queryParameter("path")!!.substringAfterLast('/')]
+            ?.let { json(JSONObject().put("text", it).toString()) } ?: json("{}", 404)
+          "/api/profiles" -> if (authed) json("""{"profiles":[{"name":"mail","bot_title":"뵈뵈 · 메일"}]}""") else json("""{"detail":"Not authenticated"}""", 401)
           "/api/cron/jobs" -> if (!authed) json("{}", 401) else json(
             """[{"id":"w1","name":"IT 뉴스 Threads 원고","profile":"writer","profile_name":"writer","enabled":true,
                  "last_run_at":"$lastRun","last_status":"$lastStatus","last_error":${if (lastStatus == "error") "\"boom\"" else "null"}}]""",
@@ -105,7 +112,27 @@ class ActivityCheckTest {
   private var messagesProfile: String? = null
 
   private fun check(st: ServerStore, baselines: android.content.SharedPreferences, out: MutableList<Notified>) =
-    ActivityCheck(OkHttpClient(), st, live = null, prefs = baselines) { s, j, r, res -> out += Notified(s.id, j, r, res) }
+    ActivityCheck(OkHttpClient(), st, live = null, prefs = baselines, notify = { s, j, r, res -> out += Notified(s.id, j, r, res) })
+
+  @Test fun hostAlertLogIsReadUnderTheSendingBot() = runBlocking {
+    val (st, _) = storeWithServer()
+    val baselines = prefs("al" + System.nanoTime())
+    val alerts = mutableListOf<AlertLog.Entry>()
+    val names = mutableListOf<String>()
+    val check = ActivityCheck(OkHttpClient(), st, live = null, prefs = baselines, notify = { _, _, _, _ -> },
+      alertDir = "/opt/alerts/", alert = { _, e -> alerts += e }, names = { _, p -> names += p.map { it.label } })
+    suspend fun pass() = check.run()
+    alertFiles["alerts-2026-11-30.log"] = "=== 2026-11-30 07:00:00 KST [mail]\nold\n\n"
+    pass()
+    assertTrue("the first pass only records where the log ends", alerts.isEmpty())
+    alertFiles["alerts-2026-11-30.log"] = alertFiles["alerts-2026-11-30.log"] + "=== 2026-11-30 11:17:02 KST [mail]\n[개발] 새 메일\n\n"
+    alertFiles["alerts-2026-12-01.log"] = "=== 2026-12-01 00:05:00 KST\n서버 정상\n\n"
+    pass()
+    assertEquals(listOf("[개발] 새 메일" to "mail", "서버 정상" to null), alerts.map { it.text to it.profile })
+    assertEquals("names refreshed for the alert", listOf("뵈뵈 · 메일"), names)
+    pass()
+    assertEquals("nothing twice", 2, alerts.size)
+  }
 
   @Test fun firstPassOnlyRecordsThenANewRunIsNotified() = runBlocking {
     val (st, _) = storeWithServer()

@@ -19,6 +19,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -115,6 +116,18 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
   val sessions: StateFlow<SessionsState> = _sessions.asStateFlow()
   private val _toast = MutableStateFlow<String?>(null)
   val toast: StateFlow<String?> = _toast.asStateFlow()
+  private val seenPrefs = app.getSharedPreferences("bot_seen", android.content.Context.MODE_PRIVATE)
+  private val _seenTick = MutableStateFlow(0)
+  private var lastBots: List<com.jeiel85.caduceus.ui.chat.BotRow> = emptyList()
+  /** The chat tab's bots (docs/DECISIONS.md D-016): one row per profile, from the recent sessions and host alerts. */
+  val bots: StateFlow<List<com.jeiel85.caduceus.ui.chat.BotRow>> =
+    kotlinx.coroutines.flow.combine(_overview, _sessions, c.alertHistory.entries, _seenTick) { o, s, alerts, _ ->
+      val server = c.store.activeServerId.orEmpty()
+      // Search results are not the recent list; keep the rows built from the last unfiltered load.
+      if (s.query.isNotBlank()) return@combine lastBots
+      com.jeiel85.caduceus.ui.chat.BotThread.rows(o.profiles, s.items, alerts.filter { it.serverId == server }) { p -> seen(server, p) }
+        .also { lastBots = it }
+    }.kotlinx_stateIn()
   private var searchJob: Job? = null
   /** Bumped by every full reload, so a "load more" that started before it is dropped. */
   private var generation = 0
@@ -123,6 +136,26 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     viewModelScope.launch {
       c.connection.state.collect { if (it is LinkState.Online) { refreshOverview(); refreshSessions() } }
     }
+  }
+
+  private fun <T> kotlinx.coroutines.flow.Flow<List<T>>.kotlinx_stateIn(): StateFlow<List<T>> =
+    stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptyList())
+
+  /** When [profile]'s conversation was last opened (epoch s); a bot never opened counts from now, not from its first run. */
+  private fun seen(server: String, profile: String): Double {
+    val key = "$server/$profile"
+    val ms = seenPrefs.getLong(key, 0L)
+    if (ms != 0L) return ms / 1000.0
+    val now = System.currentTimeMillis()
+    seenPrefs.edit().putLong(key, now).apply()
+    return now / 1000.0
+  }
+
+  /** The bot's conversation was opened or left: what it showed is read. */
+  fun markBotSeen(profile: String) {
+    val server = c.store.activeServerId ?: return
+    seenPrefs.edit().putLong("$server/$profile", System.currentTimeMillis()).apply()
+    _seenTick.update { it + 1 }
   }
 
   private suspend fun <T> withApi(block: (HermesApi) -> T): T {
@@ -135,6 +168,7 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     runCatching {
       val status = withApi { it.status() }
       val profiles = withApi { it.profiles() }
+      c.store.activeServerId?.let { c.botNames.put(it, profiles) }
       val cron = runCatching { withApi { it.cronJobs() } }.getOrDefault(emptyList())
       Overview(status, profiles.sortedByDescending { it.isDefault }, cron)
     }.onSuccess { o -> _overview.value = o }
@@ -179,8 +213,6 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
         .onFailure { e -> _sessions.update { it.copy(loadingMore = false, error = e.message) } }
     }
   }
-
-  fun setProfileFilter(p: String?) { _sessions.update { it.copy(profile = p) }; refreshSessions() }
 
   fun setQuery(q: String) {
     _sessions.update { it.copy(query = q) }

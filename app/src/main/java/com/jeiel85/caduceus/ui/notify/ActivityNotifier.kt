@@ -18,8 +18,11 @@ import com.jeiel85.caduceus.data.model.CronJob
 import com.jeiel85.caduceus.data.model.ServerConfig
 import com.jeiel85.caduceus.watch.CronWatch
 
-/** A chat to open when a notification is tapped. */
-data class OpenChat(val serverId: String, val sessionId: String, val profile: String?, val title: String) {
+/**
+ * What a tapped notification opens: a bot's conversation ([profile], docs/DECISIONS.md D-016), or
+ * one stored session when the bot is unknown.
+ */
+data class OpenChat(val serverId: String, val sessionId: String?, val profile: String?, val title: String) {
   fun into(intent: Intent): Intent = intent
     .putExtra(EXTRA_SERVER, serverId).putExtra(EXTRA_SESSION, sessionId)
     .putExtra(EXTRA_PROFILE, profile).putExtra(EXTRA_TITLE, title)
@@ -32,8 +35,10 @@ data class OpenChat(val serverId: String, val sessionId: String, val profile: St
 
     fun from(intent: Intent?): OpenChat? {
       val server = intent?.getStringExtra(EXTRA_SERVER)?.ifEmpty { null } ?: return null
-      val session = intent.getStringExtra(EXTRA_SESSION)?.ifEmpty { null } ?: return null
-      return OpenChat(server, session, intent.getStringExtra(EXTRA_PROFILE), intent.getStringExtra(EXTRA_TITLE).orEmpty())
+      val session = intent.getStringExtra(EXTRA_SESSION)?.ifEmpty { null }
+      val profile = intent.getStringExtra(EXTRA_PROFILE)?.ifEmpty { null }
+      if (session == null && profile == null) return null
+      return OpenChat(server, session, profile, intent.getStringExtra(EXTRA_TITLE).orEmpty())
     }
 
     /** Tapped alerts with no conversation to open (ntfy, a cron run without its session) open the notification center. */
@@ -47,7 +52,7 @@ data class OpenChat(val serverId: String, val sessionId: String, val profile: St
  * after the process ends, because tapping one only opens the stored conversation. Each one is also
  * kept in the notification center ([AlertHistory]), whether or not Android shows it.
  */
-class ActivityNotifier(private val context: Context, private val history: AlertHistory) {
+class ActivityNotifier(private val context: Context, private val history: AlertHistory, private val names: com.jeiel85.caduceus.data.store.BotNames) {
   private val nm = NotificationManagerCompat.from(context)
 
   init {
@@ -77,7 +82,7 @@ class ActivityNotifier(private val context: Context, private val history: AlertH
 
   /** [result] is the run's final answer (markdown), shown under the status when known. */
   fun cronFinished(server: ServerConfig, job: CronJob, runSessionId: String?, result: String? = null) {
-    val open = runSessionId?.let { OpenChat(server.id, it, job.profile, job.name) }
+    val open = OpenChat(server.id, runSessionId, job.profile.ifEmpty { "default" }, job.name)
     val id = (server.id + "/" + CronWatch.key(job)).hashCode()
     val status = AppLocale.wrap(context).getString(CronWatch.statusText(job.lastStatus))
     val head = if (job.lastStatus == "error" && !job.lastError.isNullOrBlank()) "$status · ${job.lastError}" else status
@@ -86,11 +91,12 @@ class ActivityNotifier(private val context: Context, private val history: AlertH
     val reply = result?.let(::plainText)?.lineSequence()?.dropWhile { it.isBlank() || it.trim() == title }
       ?.joinToString("\n")?.trim()?.ifEmpty { null }
     val text = if (reply == null) head else "$head\n$reply"
-    val source = listOf(server.name, job.profile).filter { it.isNotEmpty() && it != "default" }.joinToString(" · ")
+    // The bot it belongs to, by name ("에스라 · 글쓰기"), as Telegram shows the sender.
+    val source = listOf(server.name, names.label(server.id, job.profile)).filter { it.isNotEmpty() && it != "default" }.joinToString(" · ")
     history.record(
       AlertEntry(
         newId(), AlertEntry.KIND_CRON, title, text, source, System.currentTimeMillis(), job.lastStatus == "error",
-        open?.serverId, open?.sessionId, open?.profile, title,
+        open.serverId, open.sessionId, open.profile, title,
       ),
     )
     // Collapsed, the result itself on one line (a list's items joined, not just its heading);
@@ -99,6 +105,22 @@ class ActivityNotifier(private val context: Context, private val history: AlertH
       .setSubText(source.ifEmpty { null })
       .setStyle(NotificationCompat.BigTextStyle().bigText(text.take(MAX_TEXT)))
     post(TAG_CRON, id, b)
+  }
+
+  /**
+   * An alert a host job sent to Telegram around Hermes ([profile]'s bot), found in the server's
+   * alert log or pushed through ntfy (docs/DECISIONS.md D-015). Tapping opens that bot's conversation.
+   */
+  fun botAlert(serverId: String, serverName: String, profile: String, text: String) {
+    val title = names.label(serverId, profile)
+    val body = plainText(text).ifEmpty { return }
+    val id = (serverId + "/alert/" + body).hashCode()
+    history.record(AlertEntry(newId(), AlertEntry.KIND_ALERT, title, body, serverName, System.currentTimeMillis(), false, serverId, null, profile, title))
+    val open = OpenChat(serverId, null, profile, title)
+    val b = builder(open, id, title, oneLine(body))
+      .setSubText(serverName.ifEmpty { null })
+      .setStyle(NotificationCompat.BigTextStyle().bigText(body.take(MAX_TEXT)))
+    post(TAG_ALERT, id, b)
   }
 
   /** A message Hermes sent through ntfy (usually a cron delivery). Tapping opens the notification center. */
@@ -164,6 +186,7 @@ class ActivityNotifier(private val context: Context, private val history: AlertH
     const val TAG_REPLY = "reply"
     const val TAG_CRON = "cron"
     const val TAG_PUSH = "push"
+    const val TAG_ALERT = "alert"
     private const val MAX_TEXT = 1_000
     private const val MAX_LINE = 200
   }
