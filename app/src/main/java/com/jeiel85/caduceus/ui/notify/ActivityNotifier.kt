@@ -122,7 +122,7 @@ class ActivityNotifier(private val context: Context, private val history: AlertH
       PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
     return NotificationCompat.Builder(context, CHANNEL)
-      .setSmallIcon(R.drawable.ic_launcher_mono)
+      .setSmallIcon(R.drawable.ic_stat_notify)
       .setContentTitle(title)
       .setContentText(text.lineSequence().firstOrNull().orEmpty().take(MAX_LINE))
       .setCategory(NotificationCompat.CATEGORY_MESSAGE)

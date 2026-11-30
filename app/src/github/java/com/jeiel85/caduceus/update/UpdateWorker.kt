@@ -100,7 +100,7 @@ object UpdateNotifier {
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
     val n = NotificationCompat.Builder(context, CHANNEL_ID)
-      .setSmallIcon(R.drawable.ic_launcher_mono)
+      .setSmallIcon(R.drawable.ic_stat_notify)
       .setContentTitle(title)
       .setContentText(text)
       .setPriority(if (silent) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_DEFAULT)

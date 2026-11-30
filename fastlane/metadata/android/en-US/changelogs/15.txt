@@ -1,0 +1,1 @@
+Fix: the white Caduceus icon in the status bar and notifications looked about half the size of other apps' icons. Notifications now use their own icon at full size.
