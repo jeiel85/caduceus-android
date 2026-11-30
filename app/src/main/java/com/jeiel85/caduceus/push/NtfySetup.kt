@@ -16,6 +16,8 @@ import java.security.SecureRandom
  * - [skipped]: profiles left alone, jobs included, because they already have their own ntfy setup.
  * - [refused]: profiles whose `.env` write the server refused, with its reason (a managed or locked key).
  * - [unfinished]: profiles a pass broke off in (the server stopped answering); done again next time.
+ * - [moving]: profiles whose app-written `NTFY_SERVER_URL` still names an earlier ntfy server
+ *   because the server refused the update; kept until the update goes through.
  * - [topic]: the push topic added to the cron jobs; [oldTopics]: earlier ones still to take out.
  */
 data class NtfyRecord(
@@ -26,13 +28,14 @@ data class NtfyRecord(
   val skipped: Set<String> = emptySet(),
   val refused: Map<String, String> = emptyMap(),
   val unfinished: Set<String> = emptySet(),
+  val moving: Set<String> = emptySet(),
   /** Jobs that deliver to [topic] after the last pass. */
   val jobs: Int = 0,
   /** Jobs whose `deliver` the server would not change in the last pass. */
   val failedJobs: Int = 0,
 ) {
   /** Profiles whose cron jobs get the target: the env is in place (ours or the user's own). */
-  val ready: Set<String> get() = written.keys - refused.keys - unfinished
+  val ready: Set<String> get() = written.keys - refused.keys - unfinished - moving
 
   fun encode(): String = JSONObject()
     .put("server", server).put("topic", topic).put("old", JSONArray(oldTopics.toList()))
@@ -40,6 +43,7 @@ data class NtfyRecord(
     .put("skipped", JSONArray(skipped.toList()))
     .put("refused", JSONObject(refused))
     .put("unfinished", JSONArray(unfinished.toList()))
+    .put("moving", JSONArray(moving.toList()))
     .put("jobs", jobs).put("failedJobs", failedJobs)
     .toString()
 
@@ -55,6 +59,7 @@ data class NtfyRecord(
           skipped = o.optJSONArray("skipped").strings().toSet(),
           refused = r.keys().asSequence().associateWith { p -> r.optString(p) },
           unfinished = o.optJSONArray("unfinished").strings().toSet(),
+          moving = o.optJSONArray("moving").strings().toSet(),
           jobs = o.optInt("jobs"), failedJobs = o.optInt("failedJobs"),
         )
       }.getOrNull()
@@ -99,14 +104,16 @@ class NtfySetup(private val api: HermesApi, private val random: () -> String = {
     val skipped = before?.skipped.orEmpty().toMutableSet()
     val refused = before?.refused.orEmpty().toMutableMap()
     val unfinished = before?.unfinished.orEmpty().toMutableSet()
+    val moving = before?.moving.orEmpty().toMutableSet()
     val old = (before?.oldTopics.orEmpty() + listOfNotNull(before?.topic)).filter { it != target.topic }.toSet()
     fun record(oldLeft: Set<String>, count: Int, failed: Int, server: String = target.server) = NtfyRecord(
       server = server, topic = target.topic, oldTopics = oldLeft,
-      written = written, skipped = skipped, refused = refused, unfinished = unfinished, jobs = count, failedJobs = failed,
+      written = written, skipped = skipped, refused = refused, unfinished = unfinished, moving = moving, jobs = count, failedJobs = failed,
     )
     try {
       for (p in api.profiles().map { it.name }.filter { it.isNotEmpty() }) {
-        val serverMoved = before != null && before.server != target.server && NTFY_SERVER in written[p].orEmpty()
+        // A move this pass, or one the server refused before: the record's server is already the new one then.
+        val serverMoved = NTFY_SERVER in written[p].orEmpty() && (p in moving || (before != null && before.server != target.server))
         if (p in skipped || (p in written && p !in refused && p !in unfinished && !serverMoved)) continue
         refused.remove(p)
         // Marked until its writes are through, so an outage halfway leaves it to be finished next time.
@@ -114,7 +121,9 @@ class NtfySetup(private val api: HermesApi, private val random: () -> String = {
         try {
           if (serverMoved) {
             // The distributor moved to another ntfy server: the URL the app wrote follows it.
+            moving += p
             api.putEnv(NTFY_SERVER, target.server, p)
+            moving -= p
             unfinished -= p
             continue
           }
@@ -141,12 +150,16 @@ class NtfySetup(private val api: HermesApi, private val random: () -> String = {
       }
       val ours = DeliverTargets.ntfy(target.topic)
       val strip = old.map(DeliverTargets::ntfy).toSet()
-      val ready = written.keys - refused.keys - unfinished
+      val ready = written.keys - refused.keys - unfinished - moving
       var count = 0
       var failed = 0
+      // Old topics still on a job the app manages (its profile is not ready yet, or the server would
+      // not change the job): kept in the record so a later pass or turning it off takes them out.
+      val leftover = mutableSetOf<String>()
+      fun carriesOld(job: CronJob) { if (job.profile in written) leftover += old.filter { DeliverTargets.has(job.deliver, DeliverTargets.ntfy(it)) } }
       for (job in jobs ?: api.cronJobs()) {
-        // Jobs of a profile the app did not set up keep their targets as they are.
-        if (job.profile !in ready) continue
+        // Jobs of a profile the app did not set up (or not finished setting up) keep their targets as they are.
+        if (job.profile !in ready) { carriesOld(job); continue }
         val next = DeliverTargets.edit(job.deliver, strip, ours)
         if (next != normalized(job.deliver)) {
           try {
@@ -154,14 +167,14 @@ class NtfySetup(private val api: HermesApi, private val random: () -> String = {
           } catch (e: ApiException) {
             if (!refusal(e)) throw e
             failed++
+            carriesOld(job)
             if (DeliverTargets.has(job.deliver, ours)) count++
             continue
           }
         }
         count++
       }
-      // An old topic stays listed until no job carries it (a job the server would not change).
-      return record(if (failed == 0) emptySet() else old, count, failed)
+      return record(leftover, count, failed)
     } catch (e: Exception) {
       // Unreachable, signed out, a proxy: keep what is already on the server, old topics included.
       // A server move not finished everywhere is redone next time (the writes repeat harmlessly).
@@ -189,22 +202,32 @@ class NtfySetup(private val api: HermesApi, private val random: () -> String = {
       }
     }
     if (failed > 0) return record.copy(failedJobs = failed)
-    val left = record.written.toMutableMap()
+    val left = record.written.mapValues { it.value.toMutableList() }.toMutableMap()
     val refused = mutableMapOf<String, String>()
+    val unfinished = record.unfinished.toMutableSet()
+    fun progress() = record.copy(written = left.toMap(), refused = refused, unfinished = unfinished, failedJobs = 0)
     for ((p, keys) in record.written) {
+      val rest = left.getValue(p)
       try {
         // The topic first: without it the profile's ntfy platform is off at once.
-        for (k in keys.sortedBy { if (it == NTFY_TOPIC) 0 else 1 }) api.deleteEnv(k, p)
+        for (k in keys.sortedBy { if (it == NTFY_TOPIC) 0 else 1 }) {
+          api.deleteEnv(k, p)
+          rest.remove(k)
+        }
         left.remove(p)
-      } catch (e: ApiException) {
-        if (!refusal(e)) throw e
+        unfinished -= p
+      } catch (e: Exception) {
+        // A profile with some keys gone must be set up again if the switch goes back on before
+        // the rest is removed, so it is marked unfinished and the keys already deleted are dropped.
+        unfinished += p
+        if (e !is ApiException || !refusal(e)) throw Partial(progress(), e)
         refused[p] = e.message.orEmpty()
       }
     }
-    return if (left.isEmpty()) null else record.copy(written = left, refused = refused, failedJobs = 0)
+    return if (left.isEmpty()) null else progress()
   }
 
-  /** Thrown by [apply] when the server stopped answering midway; [record] holds what was changed by then. */
+  /** Thrown by [apply] or [remove] when the server stopped answering midway; [record] holds what was changed by then. */
   class Partial(val record: NtfyRecord, cause: Throwable) : Exception(cause.message, cause)
 
   /** The server said no (validation, a locked key, a missing profile), as opposed to an outage or a lost sign-in. */

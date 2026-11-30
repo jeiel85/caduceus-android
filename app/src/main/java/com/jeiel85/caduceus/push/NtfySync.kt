@@ -19,6 +19,7 @@ import com.jeiel85.caduceus.data.model.ServerConfig
 import com.jeiel85.caduceus.data.net.ApiException
 import com.jeiel85.caduceus.data.net.HermesApi
 import com.jeiel85.caduceus.data.store.ServerStore
+import com.jeiel85.caduceus.watch.ActivityScheduler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -75,9 +76,13 @@ class NtfySync(
     }
   }
 
+  /** On, or off with something still to take back on a server: the 15-minute pass has work. */
+  fun needsUpkeep(): Boolean = enabled == true || prefs.all.keys.any { it.startsWith(REC) }
+
   /** The switch turned on: register with the distributor, or set up the servers if already registered. */
   fun turnOn(context: Context) {
     setEnabled(true)
+    ActivityScheduler.sync(context)
     if (target() != null) request(context)
     else UnifiedPush.distributors(context).firstOrNull()?.let { UnifiedPush.register(context, it, context.getString(R.string.ntfy_register_description)) }
   }
@@ -86,6 +91,7 @@ class NtfySync(
   fun turnOff(context: Context) {
     setEnabled(false)
     request(context)
+    ActivityScheduler.sync(context)
   }
 
   /**
@@ -131,8 +137,12 @@ class NtfySync(
    * Every saved server that has something to change, signing in on its own where the app is not
    * online to it (SSH tunnels included: this runs after the user flipped the switch or the endpoint
    * changed). True when every server is in step.
+   *
+   * [upkeep]: the 15-minute pass while cron-result alerts are off. Every server with something on it
+   * is visited, in step or not, so jobs created since get the topic; SSH tunnels are skipped as in
+   * the cron check (too heavy every 15 minutes).
    */
-  suspend fun syncAll(stopped: () -> Boolean = { false }): Boolean {
+  suspend fun syncAll(upkeep: Boolean = false, stopped: () -> Boolean = { false }): Boolean {
     val servers = store.servers.value
     // A server deleted from the app can no longer be changed; its record would only show forever.
     prefs.all.keys.filter { (it.startsWith(REC) || it.startsWith(ERR)) && it.substringAfter('.') !in servers.map(ServerConfig::id) }
@@ -140,7 +150,9 @@ class NtfySync(
     var allDone = true
     for (server in servers) {
       if (stopped()) return false
-      if (!pending(server)) continue
+      if (upkeep) {
+        if (server.ssh != null || !(pending(server) || (enabled == true && target() != null) || record(server.id) != null)) continue
+      } else if (!pending(server)) continue
       val shared = (live?.state?.value as? LinkState.Online)?.takeIf { it.server.id == server.id }?.let { live.api }
       val own = if (shared == null) Connection(http, store) else null
       try {
@@ -202,7 +214,10 @@ class NtfySyncWorker(context: Context, params: WorkerParameters) : CoroutineWork
   override suspend fun doWork(): Result {
     val sync = applicationContext.container.ntfySync
     val done = sync.syncAll { isStopped }
-    if (sync.cleanedUp() && PushState(applicationContext).token != null) UnifiedPush.unregister(applicationContext)
+    if (sync.cleanedUp()) {
+      if (PushState(applicationContext).token != null) UnifiedPush.unregister(applicationContext)
+      ActivityScheduler.sync(applicationContext)
+    }
     // A server that was down is tried again a few times; after that the 15-minute check and the next
     // connect from the app pick it up.
     return if (done || runAttemptCount >= 3) Result.success() else Result.retry()

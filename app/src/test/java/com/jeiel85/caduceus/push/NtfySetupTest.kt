@@ -46,6 +46,9 @@ class NtfySetupTest {
   /** The n-th `PUT /api/env` (1-based) answers 503, as a server going down midway. */
   @Volatile private var failPutNo = 0
   private var puts = 0
+  /** The n-th `DELETE /api/env` (1-based) answers 503. */
+  @Volatile private var failDeleteNo = 0
+  private var deletes = 0
   /** Writes seen: "env PUT writer NTFY_TOPIC", "cron w2 origin,ntfy:…". */
   private val writes = java.util.Collections.synchronizedList(mutableListOf<String>())
 
@@ -85,6 +88,7 @@ class NtfySetupTest {
             json("""{"ok":true}""")
           }
           url.encodedPath == "/api/env" && request.method == "DELETE" -> {
+            if (++deletes == failDeleteNo) return json("""{"detail":"Service Unavailable"}""", 503)
             val e = env.getValue(body!!.getString("profile"))
             if (e.remove(body.getString("key")) == null) return json("""{"detail":"not found in .env"}""", 404)
             writes += "env DELETE ${body.getString("profile")} ${body.getString("key")}"
@@ -231,6 +235,42 @@ class NtfySetupTest {
     assertTrue(env.values.all { it.isEmpty() })
   }
 
+  @Test fun aRefusedServerMoveIsRetriedBeforeJobsMove() {
+    val rec = setup().apply(t1, null)
+    locked = setOf("NTFY_SERVER_URL")
+    val moved = setup().apply(NtfyTarget("https://push.example.org", "upCCC"), rec)
+    assertEquals(setOf("default", "writer"), moved.moving)
+    assertTrue("no job is pointed at a topic on a server its profile does not post to", moved.ready.isEmpty())
+    assertEquals("origin,ntfy:upAAA", deliver("w1"))
+
+    // Saved and read back, then the lock is lifted: the URL moves first, then the jobs.
+    locked = emptySet()
+    val next = setup().apply(NtfyTarget("https://push.example.org", "upCCC"), NtfyRecord.decode(moved.encode()))
+    assertEquals("https://push.example.org", env.getValue("writer")["NTFY_SERVER_URL"])
+    assertTrue(next.moving.isEmpty())
+    assertEquals("origin,ntfy:upCCC", deliver("w1"))
+  }
+
+  @Test fun anOutageWhileTakingItBackKeepsWhatIsAlreadyGone() {
+    val rec = setup().apply(t1, null)
+    failDeleteNo = 2
+    val e = runCatching { setup().remove(rec) }.exceptionOrNull()
+    assertTrue(e is NtfySetup.Partial)
+    val partial = (e as NtfySetup.Partial).record
+    assertEquals("default lost its topic before the outage", listOf("NTFY_SERVER_URL"), partial.written["default"])
+    assertTrue(partial.unfinished.contains("default"))
+    assertFalse(env.getValue("default").containsKey("NTFY_TOPIC"))
+
+    // Switched back on before the clean-up finished: the profile is set up again, topic included.
+    failDeleteNo = 0
+    val again = setup().apply(t1, NtfyRecord.decode(partial.encode()))
+    assertTrue(env.getValue("default").containsKey("NTFY_TOPIC"))
+    assertEquals(setOf("default", "writer"), again.ready)
+    assertEquals("telegram,ntfy:upAAA", deliver("d1"))
+    assertNull(setup().remove(again))
+    assertTrue(env.values.all { it.isEmpty() })
+  }
+
   // ── NtfySync: the switch, saved servers and the 15-minute check ───────────────────────
 
   private object PlainBox : SecretBox {
@@ -301,6 +341,24 @@ class NtfySetupTest {
     assertEquals("a new profile is set up first", "telegram,ntfy:upAAA", deliver("v1"))
     assertTrue(env.getValue("dev").containsKey("NTFY_TOPIC"))
     assertEquals(setOf("default", "writer", "dev"), sync.record(srv.id)!!.ready)
+  }
+
+  @Test fun upkeepWithoutCronAlertsStillAddsNewJobs() = runBlocking {
+    val (st, srv) = saved()
+    val sync = NtfySync(prefs("n"), st, OkHttpClient(), live = null) { t1 }
+    sync.setEnabled(true)
+    sync.syncAll()
+    assertFalse("in step", sync.pending(srv))
+    jobs["w9"] = "writer" to "telegram"
+    assertTrue(sync.needsUpkeep())
+    sync.syncAll(upkeep = true)
+    assertEquals("telegram,ntfy:upAAA", deliver("w9"))
+
+    sync.setEnabled(false)
+    assertTrue("off with something left on the server", sync.needsUpkeep())
+    sync.syncAll(upkeep = true)
+    assertEquals("telegram", deliver("w9"))
+    assertFalse("nothing left: the 15-minute pass is not kept for ntfy", sync.needsUpkeep())
   }
 
   @Test fun endpointHostsAreSplitIntoServerAndTopic() {
