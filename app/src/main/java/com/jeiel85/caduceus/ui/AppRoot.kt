@@ -248,6 +248,7 @@ fun AppRoot(main: MainViewModel = viewModel(), dash: DashboardViewModel = viewMo
             titleOverride = r.label,
             history = ts.blocks, hasOlder = ts.hasOlder, loadingOlder = ts.loadingOlder, onLoadOlder = thread::loadOlder,
             onNewConversation = { route = Route.Thread(r.serverId, r.profile, r.label, fresh = true) },
+            avatar = rememberAvatarEdit(dash, r.profile),
           )
         }
       }
@@ -508,4 +509,30 @@ private fun LinkBanner(link: LinkState, onRetry: () -> Unit, onEdit: () -> Unit)
       else -> Button(onClick = onRetry) { Text(stringResource(R.string.action_connect)) }
     }
   }
+}
+
+/** Change or remove [profile]'s picture from its conversation; the outcome is a short toast. */
+@Composable
+private fun rememberAvatarEdit(dash: DashboardViewModel, profile: String): com.jeiel85.caduceus.ui.chat.AvatarEdit {
+  val avatars by dash.avatars.collectAsStateWithLifecycle()
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  fun toast(text: String) = android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_LONG).show()
+  fun apply(jpeg: ByteArray?, done: Int) = scope.launch {
+    dash.setAvatar(profile, jpeg)
+      .onSuccess { toast(context.getString(done)) }
+      .onFailure { e -> toast(context.getString(R.string.avatar_failed, e.message ?: e.javaClass.simpleName)) }
+  }
+  return com.jeiel85.caduceus.ui.chat.AvatarEdit(
+    hasPicture = profile in avatars,
+    onPick = { uri ->
+      scope.launch {
+        val jpeg = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+          com.jeiel85.caduceus.ui.chat.ImagePrep.avatar(context.contentResolver, uri)
+        }
+        if (jpeg == null) toast(context.getString(R.string.avatar_unreadable)) else apply(jpeg, R.string.avatar_saved)
+      }
+    },
+    onRemove = { apply(null, R.string.avatar_removed) },
+  )
 }

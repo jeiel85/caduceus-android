@@ -24,6 +24,23 @@ class ProfileAvatarTest {
     assertNull(ProfileAvatar.bytes(JSONObject().put("found", false)))
   }
 
+  @Test fun samplesLargePicturesDown() {
+    org.junit.Assert.assertEquals(16, ProfileAvatar.sampleSize(4096, 4096, 256))
+    org.junit.Assert.assertEquals(1, ProfileAvatar.sampleSize(320, 320, 256))
+    org.junit.Assert.assertEquals(2, ProfileAvatar.sampleSize(640, 480, 256))
+  }
+
+  @Test fun setParamsUploadsOrClears() {
+    val up = ProfileAvatar.setParams("memo", jpeg)
+    org.junit.Assert.assertEquals("memo", up.getString("name"))
+    org.junit.Assert.assertEquals("avatar", up.getString("asset"))
+    assertArrayEquals(jpeg, ProfileAvatar.bytes(JSONObject().put("found", true).put("data", up.getString("data"))))
+    org.junit.Assert.assertFalse(up.has("clear"))
+    val clear = ProfileAvatar.setParams("memo", null)
+    org.junit.Assert.assertTrue(clear.getBoolean("clear"))
+    org.junit.Assert.assertFalse(clear.has("data"))
+  }
+
   @Test fun rejectsOtherTypesAndBadBase64() {
     assertNull(ProfileAvatar.bytes(reply(true, "data:text/html;base64,PGI+")))
     assertNull(ProfileAvatar.bytes(reply(true, "data:image/png;base64,***")))

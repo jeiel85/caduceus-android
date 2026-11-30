@@ -336,4 +336,10 @@
   <string name="settings_alert_log_caption">Alerts that scripts on the server send to Telegram directly (mail sorting, repo watchers…) never pass through Hermes. If they are also written to alerts-YYYY-MM-DD.log files in this folder, the 15-minute check shows them under the bot that sent them. Leave empty to skip.</string>
   <string name="settings_alert_log_save">Save</string>
   <string name="settings_alert_log_saved">Saved</string>
+  <string name="avatar_change">Change profile picture</string>
+  <string name="avatar_remove">Remove profile picture</string>
+  <string name="avatar_saved">Profile picture changed. A Telegram bot gets it within a few minutes.</string>
+  <string name="avatar_removed">Profile picture removed.</string>
+  <string name="avatar_unreadable">That photo could not be read.</string>
+  <string name="avatar_failed">Could not change the profile picture: %1$s</string>
 </resources>

@@ -36,6 +36,7 @@ import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Shield
@@ -146,6 +147,8 @@ fun ChatScreen(
   onLoadOlder: () -> Unit = {},
   /** Shown as a top-bar action: leave the conversation being continued and start a new one. */
   onNewConversation: (() -> Unit)? = null,
+  /** A bot's conversation: its profile picture can be changed or removed from the top bar's menu. */
+  avatar: AvatarEdit? = null,
 ) {
   var draft by rememberSaveable { mutableStateOf("") }
   // The message being answered (docs/DECISIONS.md D-019), shown above the message box until sent or dismissed.
@@ -192,6 +195,22 @@ fun ChatScreen(
         actions = {
           onNewConversation?.let { go ->
             IconButton(onClick = { haptics.tick(); go() }) { Icon(Icons.Filled.Add, stringResource(R.string.thread_new_conversation)) }
+          }
+          avatar?.let { a ->
+            var menu by remember { mutableStateOf(false) }
+            val pickAvatar = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(a.onPick) }
+            Box {
+              IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.chats_more)) }
+              androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
+                androidx.compose.material3.DropdownMenuItem(
+                  text = { Text(stringResource(R.string.avatar_change)) },
+                  onClick = { menu = false; pickAvatar.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                )
+                if (a.hasPicture) androidx.compose.material3.DropdownMenuItem(
+                  text = { Text(stringResource(R.string.avatar_remove)) }, onClick = { menu = false; a.onRemove() },
+                )
+              }
+            }
           }
         },
         colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background),
@@ -669,3 +688,6 @@ private val replySaver = androidx.compose.runtime.saveable.listSaver<ReplyQuote?
   save = { q -> if (q == null) emptyList() else listOf(q.text, q.fromAgent, q.cron) },
   restore = { l -> if (l.isEmpty()) null else ReplyQuote(l[0] as String, l[1] as Boolean, l[2] as Boolean) },
 )
+
+/** The profile-picture actions of a bot's conversation: [onPick] gets the chosen photo, [onRemove] clears it. */
+data class AvatarEdit(val hasPicture: Boolean, val onPick: (android.net.Uri) -> Unit, val onRemove: () -> Unit)

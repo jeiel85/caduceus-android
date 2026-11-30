@@ -59,6 +59,7 @@ BOT_NAMES = {"default": ("Atlas", "Atlas · Assistant"), "research": ("Scout", "
              "dev": ("Forge", "Forge · Dev"), "mail": ("Post", "Post · Mail")}
 # Bots with a profile picture (profiles.get_asset), as flat colours.
 AVATARS = {"default": (0xE0, 0x8A, 0x3C), "dev": (0x2E, 0x9E, 0x6B)}
+UPLOADED = {}  # profile -> (bytes, mime) set through profiles.set_asset
 
 
 def solid_png(r, g, b, size=96):
@@ -530,10 +531,26 @@ async def gateway_ws(req):
             p["text"] = re.sub(r'^\[Replying to.*?: ".*?"]\n\n', "", p.get("text", ""), flags=re.S)
             asyncio.create_task(run_turn(p["session_id"], p.get("text", "") + ((" [%d photo(s), %d bytes]" % (len(sent), sum(sent))) if sent else "")))
         elif method == "profiles.get_asset":
-            # Two bots have a picture (a flat-colour PNG), the others none, as on a real server.
-            rgb = AVATARS.get(p.get("name"))
-            res = {"found": False} if rgb is None else {"found": True, "mime": "image/png", "data": "data:image/png;base64," + base64.b64encode(solid_png(*rgb)).decode()}
+            # Two bots have a picture (a flat-colour PNG), the others none, as on a real server;
+            # one set from the app (profiles.set_asset) replaces it.
+            name = p.get("name")
+            if name in UPLOADED:
+                blob, mime = UPLOADED[name]
+                res = {"found": True, "mime": mime, "data": "data:%s;base64,%s" % (mime, base64.b64encode(blob).decode())}
+            else:
+                rgb = AVATARS.get(name)
+                res = {"found": False} if rgb is None else {"found": True, "mime": "image/png", "data": "data:image/png;base64," + base64.b64encode(solid_png(*rgb)).decode()}
             await send({"jsonrpc": "2.0", "id": mid, "result": res})
+        elif method == "profiles.set_asset":
+            name = p.get("name")
+            if p.get("clear"):
+                UPLOADED.pop(name, None); AVATARS.pop(name, None)
+                await send({"jsonrpc": "2.0", "id": mid, "result": {"ok": True, "asset": "avatar", "size": 0, "removed": 1}})
+            else:
+                m = re.match(r"^data:(image/(?:png|jpeg|webp));base64,(.*)$", p.get("data") or "", re.S)
+                blob = base64.b64decode(m.group(2) if m else (p.get("data") or ""))
+                UPLOADED[name] = (blob, m.group(1) if m else "image/jpeg")
+                await send({"jsonrpc": "2.0", "id": mid, "result": {"ok": True, "asset": "avatar", "size": len(blob)}})
         elif method in ("session.interrupt", "session.close"):
             await send({"jsonrpc": "2.0", "id": mid, "result": {"ok": True}})
         else:

@@ -212,10 +212,22 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
       }.getOrNull() ?: continue
       val bytes = com.jeiel85.caduceus.data.net.ProfileAvatar.bytes(res)
       if (bytes == null) { next.remove(name); continue }
-      withContext(Dispatchers.Default) { android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
+      withContext(Dispatchers.Default) { com.jeiel85.caduceus.data.net.ProfileAvatar.decode(bytes) }
         ?.let { next[name] = it.asImageBitmap() }
     }
     if (c.store.activeServerId == server) _avatars.value = next
+  }
+
+  /**
+   * Stores [jpeg] as [profile]'s avatar on the server (`profiles.set_asset`), or removes it when null.
+   * The server's bot-avatar sync passes it on to the bot's Telegram profile within a few minutes.
+   */
+  suspend fun setAvatar(profile: String, jpeg: ByteArray?): Result<Unit> = runCatching {
+    val socket = c.connection.socket()
+    socket.call("profiles.set_asset", com.jeiel85.caduceus.data.net.ProfileAvatar.setParams(profile, jpeg), timeoutMs = 30_000)
+    val shown = jpeg?.let { withContext(Dispatchers.Default) { com.jeiel85.caduceus.data.net.ProfileAvatar.decode(it) } }
+    _avatars.update { if (shown == null) it - profile else it + (profile to shown.asImageBitmap()) }
+    Unit
   }
 
   fun refreshSessions() = viewModelScope.launch {
