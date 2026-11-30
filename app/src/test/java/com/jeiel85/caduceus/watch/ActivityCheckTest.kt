@@ -42,6 +42,10 @@ class ActivityCheckTest {
   @Volatile private var lastRun = "2026-11-29T07:30:04+09:00"
   @Volatile private var lastStatus = "ok"
   @Volatile private var acceptToken = true
+  /** The job's run history, newest first: by default one agent run (a session). */
+  @Volatile private var runs = """{"runs":[{"id":"cron_w1_20261129","started_at":1.0,"end_reason":"completed","message_count":2}]}"""
+  @Volatile private var answer = "원고 3개를 올렸습니다."
+  @Volatile private var runsProfile: String? = null
   private val paths = mutableListOf<String>()
 
   private fun json(body: String, code: Int = 200) = MockResponse().setResponseCode(code).addHeader("Content-Type", "application/json").setBody(body)
@@ -61,10 +65,13 @@ class ActivityCheckTest {
             """[{"id":"w1","name":"IT 뉴스 Threads 원고","profile":"writer","profile_name":"writer","enabled":true,
                  "last_run_at":"$lastRun","last_status":"$lastStatus","last_error":${if (lastStatus == "error") "\"boom\"" else "null"}}]""",
           )
-          "/api/cron/jobs/w1/runs" -> json("""{"runs":[{"id":"cron_w1_20261129","started_at":1.0,"end_reason":"completed","message_count":2}]}""")
+          "/api/cron/jobs/w1/runs" -> {
+            runsProfile = request.requestUrl!!.queryParameter("profile")
+            json(runs)
+          }
           "/api/sessions/cron_w1_20261129/messages" -> {
             messagesProfile = request.requestUrl!!.queryParameter("profile")
-            json("""{"messages":[{"id":7,"role":"assistant","content":[{"type":"text","text":"원고 3개를 올렸습니다."}]},
+            json("""{"messages":[{"id":7,"role":"assistant","content":[{"type":"text","text":"$answer"}]},
               {"id":5,"role":"user","content":"go"},{"id":8,"role":"assistant","content":"","tool_calls":[{"id":"t"}]}]}""")
           }
           else -> json("{}", 404)
@@ -119,6 +126,7 @@ class ActivityCheckTest {
     assertEquals("cron_w1_20261129", out[0].run)
     assertEquals("the run's final answer, not a tool step", "원고 3개를 올렸습니다.", out[0].result)
     assertEquals("read in the job's profile", "writer", messagesProfile)
+    assertEquals("runs looked up in the job's profile", "writer", runsProfile)
 
     check(st, baselines, out).run()
     assertEquals("the same run is told once", 1, out.size)
@@ -152,6 +160,63 @@ class ActivityCheckTest {
     acceptToken = true
     check(st, baselines, out).run()
     assertEquals("the run is told once the sign-in works again", 1, out.size)
+  }
+
+  /** One finished run after a first pass that only records; returns what was notified. */
+  private var runNo = 0
+
+  private fun oneRun(): List<Notified> = runBlocking {
+    val (st, _) = storeWithServer()
+    val baselines = prefs("b" + System.nanoTime())
+    val out = mutableListOf<Notified>()
+    check(st, baselines, out).run()
+    lastRun = "2026-11-29T10:00:0${++runNo}+09:00"
+    check(st, baselines, out).run()
+    assertTrue("the baseline moves on whether or not it was told", baselines.getString(ActivityCheck.KEY_PREFIX + "a1", "")!!.contains(lastRun))
+    out
+  }
+
+  private fun docRun(preview: String) =
+    """{"runs":[{"id":"cron_output:w1:2026-11-29_10-00-00","source":"cron_output","started_at":2.0,"message_count":0,
+        "preview":"$preview"},{"id":"cron_w1_20261129","started_at":1.0,"end_reason":"completed","message_count":2}]}"""
+
+  @Test fun unchangedMonitorTickIsNotTold() {
+    // Hermes v0.23.4 cron/scheduler._apply_monitor_gate: no agent run, no delivery, only this doc.
+    runs = docRun("# Cron Job: GitHub CI 감시 **Job ID:** w1 **Run Time:** 2026-11-29 10:00:00 **Mode:** monitor **Status:** no_change (agent run suppressed)")
+    assertTrue(oneRun().isEmpty())
+  }
+
+  @Test fun silentAnswerIsNotToldButAFailureIs() {
+    answer = "[SILENT]"
+    assertTrue(oneRun().isEmpty())
+    lastStatus = "error"
+    assertEquals("a failed run is always told", 1, oneRun().size)
+  }
+
+  @Test fun scriptOnlyRunCarriesItsOutputAndNoSession() {
+    runs = docRun("# Cron Job: 디스크 확인 **Job ID:** w1 **Run Time:** 2026-11-29 10:00:00 **Mode:** no_agent (script) --- /data 91% used")
+    val out = oneRun()
+    assertEquals(1, out.size)
+    assertNull("an output doc is no conversation to open", out[0].run)
+    assertEquals("/data 91% used", out[0].result)
+  }
+
+  @Test fun silenceRules() {
+    listOf("[SILENT]", "  `[SILENT]`  ", "silent.", "NO_REPLY", "[SILENT] 새 실패 없음", "목록이 줄기만 했습니다.\n[SILENT]", "**[SILENT]**")
+      .forEach { assertTrue(it, CronWatch.isSilence(it)) }
+    listOf("", "🔴 CI 실패\n- markleaf | CI | main", "a reply that quotes [SILENT] mid-sentence", "Silent retry succeeded")
+      .forEach { assertFalse(it, CronWatch.isSilence(it)) }
+    assertTrue(CronWatch.isSilentDoc("**Mode:** no_agent (script) **Status:** silent (empty output)"))
+    assertFalse(CronWatch.isSilentDoc("**Mode:** monitor **Status:** monitor source failed boom"))
+    assertNull(CronWatch.docText("# Cron Job: x **Job ID:** a **Run Time:** t **Mode:** monitor"))
+    assertEquals("monitor source failed boom", CronWatch.docText("# Cron Job: x **Job ID:** a **Run Time:** t **Mode:** monitor **Status:** monitor source failed boom")
+      ?.let(com.jeiel85.caduceus.ui.notify.ActivityNotifier::plainText))
+    assertEquals("Script-only run", CronWatch.docText("Script-only run"))
+  }
+
+  @Test fun collapsedLineJoinsTheResult() {
+    assertEquals("🔴 CI 실패 · markleaf | CI | main — 테스트 2건 실패 · caduceus | release | v0.4.2",
+      com.jeiel85.caduceus.ui.notify.ActivityNotifier.oneLine("🔴 CI 실패\n\n- markleaf | CI | main — 테스트 2건 실패\n1. caduceus | release | v0.4.2"))
   }
 
   @Test fun diffRules() {

@@ -243,6 +243,10 @@ async def cron_action(req):
         # Finishes at once (a real run takes a while): the next background check reports it.
         job["last_run_at"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
         job["last_status"], job["last_error"] = "ok", None
+        if job["id"] == CI_ID:
+            # A monitor job, as on hermes-a1: fires alternate between a new failure (an agent run
+            # with a session) and an unchanged tick (no agent run, only its output doc).
+            CI_FIRES.append(("session" if len(CI_FIRES) % 2 == 0 else "doc", time.time()))
     return web.json_response({"ok": True})
 
 
@@ -473,6 +477,11 @@ async def session_delete(req):
 async def session_messages(req):
     # A cron run's transcript: the prompt, a tool step, then the final answer (newest last).
     ko = bool(ANSWER_KO)
+    if req.match_info["id"].startswith(f"cron_{CI_ID}_"):
+        answer = ("🔴 CI 실패\n\n- markleaf | Android CI | main — 계측 테스트 시간 초과(KVM 없음)\n- caduceus | release | v0.4.2 — 서명 키 비밀값 없음" if ko
+                  else "🔴 CI failed\n\n- markleaf | Android CI | main — instrumented tests timed out (no KVM)\n- caduceus | release | v0.4.2 — signing key secret missing")
+        return web.json_response({"session_id": req.match_info["id"], "messages": [
+            {"id": 1, "role": "user", "content": "..."}, {"id": 2, "role": "assistant", "content": answer}]})
     answer = ("## 아침 브리핑\n\n- 날씨: 맑음, 최고 **12도**\n- 일정: 10시 팀 회의\n- CI: markleaf `main` 통과" if ko
               else "## Morning briefing\n\n- Weather: sunny, high **12°C**\n- Calendar: team meeting at 10\n- CI: markleaf `main` passing")
     return web.json_response({"session_id": req.match_info["id"], "messages": [
@@ -482,7 +491,27 @@ async def session_messages(req):
         {"id": 4, "role": "assistant", "content": answer}]})
 
 
-async def cron_runs(_):
+CI_ID = "a1b2c3d4e5f6"
+CI_FIRES = []  # (kind, started_at), oldest first
+
+
+def ci_runs():
+    rows = []
+    for n, (kind, t) in reversed(list(enumerate(CI_FIRES))):
+        if kind == "session":
+            rows.append({"id": f"cron_{CI_ID}_{n}", "source": "cron", "started_at": t, "end_reason": "completed", "message_count": 4})
+        else:
+            # Hermes v0.23.4 cron/scheduler._apply_monitor_gate doc, as the runs list previews it (180 chars, one line).
+            when = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t))
+            preview = f"# Cron Job: {CRON[1]['name']} **Job ID:** {CI_ID} **Run Time:** {when} **Mode:** monitor **Status:** no_change (agent run suppressed)"
+            rows.append({"id": f"cron_output:{CI_ID}:{n}", "source": "cron_output", "title": preview, "preview": preview,
+                         "started_at": t, "ended_at": t, "message_count": 0})
+    return rows
+
+
+async def cron_runs(req):
+    if req.match_info["id"] == CI_ID:
+        return web.json_response({"runs": ci_runs(), "limit": 20})
     return web.json_response({"runs": [
         {"id": "20261128_073000_r1", "started_at": now - 2 * 3600, "end_reason": "completed", "message_count": 2},
         {"id": "20261127_073000_r0", "started_at": now - 26 * 3600, "end_reason": "completed", "message_count": 2}]})

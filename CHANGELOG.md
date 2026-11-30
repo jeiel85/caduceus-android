@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.5.0 - 2026-11-30
+
+- Cron alerts show the result, and quiet runs no longer alert. A watch job such as "GitHub CI 감시" (a Hermes `--monitor-script` job every 2 hours) mostly ends without waking the agent or with `[SILENT]`; Hermes delivers nothing for those, but the app still alerted "finished" with nothing to read. Those runs are now skipped (a failed run is always told), a run that only wrote its output doc (script-only jobs) shows that output, and the run is looked up in the job's own profile.
+- A collapsed cron alert now puts the whole result on one line ("🔴 CI 실패 · repo | workflow | branch — cause · …") instead of only its first line; expanded, it shows the status and the result as written.
+- One-hand navigation: swipe sideways anywhere on the main screen to move between tabs. On Chats, a swipe first walks the profile filters (All → each profile) and moves on to the next tab past either end.
+- Chat rows no longer swipe to delete, since that swipe now changes the filter; long-press a conversation to rename or delete it. The notification center keeps swipe-to-delete.
+
 ## v0.4.2 - 2026-11-30
 
 - Cron alerts now carry the run's result: the agent's final reply follows the status in the notification (its first line when collapsed) and in the notification center. If the result cannot be read, the alert still goes out with the status alone.

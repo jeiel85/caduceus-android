@@ -1,0 +1,1 @@
+Cron alerts carry the result, and quiet runs no longer alert: a watch job that found nothing new or answered [SILENT] stays silent, and a collapsed alert shows the whole result on one line. Swipe sideways on the main screen to move between tabs; on Chats it walks the profile filters first. Long-press a conversation to delete it.

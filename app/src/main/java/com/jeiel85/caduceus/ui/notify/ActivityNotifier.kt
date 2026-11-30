@@ -92,8 +92,9 @@ class ActivityNotifier(private val context: Context, private val history: AlertH
         open?.serverId, open?.sessionId, open?.profile, title,
       ),
     )
-    // Collapsed, the result's start says more than "finished"; expanded shows the status too.
-    val b = builder(open, id, title, reply?.lineSequence()?.first() ?: head)
+    // Collapsed, the result itself on one line (a list's items joined, not just its heading);
+    // expanded, status then the result as written.
+    val b = builder(open, id, title, reply?.let(::oneLine) ?: head)
       .setSubText(source.ifEmpty { null })
       .setStyle(NotificationCompat.BigTextStyle().bigText(text.take(MAX_TEXT)))
     post(TAG_CRON, id, b)
@@ -141,6 +142,12 @@ class ActivityNotifier(private val context: Context, private val history: AlertH
   }
 
   companion object {
+    /** Plain text's lines on one line ("a · b · c"), list bullets dropped: a collapsed notification shows one line. */
+    internal fun oneLine(text: String): String = text.lineSequence()
+      .map { it.trim().replaceFirst(Regex("""^([-*+•]|\d+[.)])\s+"""), "") }
+      .filter { it.isNotEmpty() }
+      .joinToString(" · ")
+
     /** Markdown as a notification shows it: code fences, emphasis and link targets dropped. */
     internal fun plainText(md: String): String = md
       .replace(Regex("""(?m)^```.*\n?"""), "")

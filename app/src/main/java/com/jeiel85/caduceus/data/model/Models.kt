@@ -170,4 +170,14 @@ data class Skill(val name: String, val description: String, val category: String
 
 data class McpServer(val name: String, val enabled: Boolean, val transport: String, val detail: String)
 
-data class CronRun(val sessionId: String, val startedAt: Double, val endReason: String, val messageCount: Int)
+/**
+ * One row of a job's run history. An agent run is a session; a run that never woke the agent (a
+ * script-only job, an unchanged monitor tick) is its output doc (`cron_output:` id, [preview] = the
+ * doc's start, whitespace collapsed), which has no conversation to open.
+ */
+data class CronRun(
+  val sessionId: String, val startedAt: Double, val endReason: String, val messageCount: Int,
+  val source: String = "", val preview: String = "",
+) {
+  val isSession: Boolean get() = sessionId.isNotEmpty() && source != "cron_output" && !sessionId.startsWith("cron_output:")
+}
