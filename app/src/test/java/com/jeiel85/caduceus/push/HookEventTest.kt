@@ -10,7 +10,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** The ntfy events Hermes' `hooks.outbound` sends (docs/DECISIONS.md D-018), in the v0.23.4 payload shape. */
+/** The ntfy events the server's shell hook sends (docs/DECISIONS.md D-018), in the shape measured on hermes-a1 (Hermes v0.23.4). */
 @RunWith(RobolectricTestRunner::class)
 class HookEventTest {
   private fun payload(name: String, session: String = "20261130_101500_ab12", profile: String = "writer", extra: JSONObject) =
@@ -29,10 +29,25 @@ class HookEventTest {
   }
 
   @Test fun failedAndStoppedTurnsAreMarked() {
-    val failed = HookEvent.parse(payload("on_session_end", extra = JSONObject().put("failed", true).put("platform", "tui")))!!
+    val failed = HookEvent.parse(payload("on_session_end", extra = JSONObject().put("completed", true).put("failed", true).put("platform", "tui")))!!
     assertTrue(failed.failed)
-    val stopped = HookEvent.parse(payload("on_session_end", extra = JSONObject().put("interrupted", true).put("platform", "tui")))!!
+    assertTrue("a failed turn is still announced", failed.finished)
+    val stopped = HookEvent.parse(payload("on_session_end", extra = JSONObject().put("completed", true).put("interrupted", true).put("platform", "tui")))!!
     assertTrue(stopped.interrupted)
+    assertFalse(stopped.finished)
+  }
+
+  @Test fun theSecondEventOfALostConnectionIsNotAFinishedTurn() {
+    // Measured: closing the socket fires on_session_end again with completed=false, interrupted=true.
+    val e = HookEvent.parse(payload("on_session_end", extra = JSONObject().put("completed", false).put("failed", false).put("interrupted", true).put("platform", "tui")))!!
+    assertFalse(e.finished)
+    assertFalse("no completed flag at all is not a finished turn either", HookEvent.parse(payload("on_session_end", extra = JSONObject().put("platform", "tui")))!!.finished)
+  }
+
+  @Test fun aFinishedTurnCountsOnlyWhenItRanInTheApp() {
+    for (platform in listOf("cli", "", "oneshot", "acp")) {
+      assertFalse("$platform is not the app", HookEvent.parse(payload("on_session_end", extra = JSONObject().put("completed", true).put("platform", platform)))!!.ours)
+    }
   }
 
   @Test fun anApprovalCarriesItsRedactedCommand() {
@@ -69,27 +84,5 @@ class HookEventTest {
     assertNull(HookEvent.parse(payload("post_llm_call", extra = JSONObject())))
     assertNull(HookEvent.parse("{not json"))
     assertNull(HookEvent.parse(JSONArray().put(1).toString()))
-  }
-
-  @Test fun theHookEntryIsAddedReplacedAndRemovedWithoutTouchingOthers() {
-    val theirs = JSONObject().put("url", "https://example.org/h").put("events", JSONArray(listOf("on_session_end")))
-    val added = OutboundHooks.edit(JSONArray().put(theirs), "https://ntfy.sh/upA")
-    assertEquals(2, added.length())
-    assertEquals(theirs.toString(), added.getJSONObject(0).toString())
-    assertTrue(OutboundHooks.has(added, "https://ntfy.sh/upA"))
-
-    val moved = OutboundHooks.edit(added, "https://ntfy.sh/upB")
-    assertEquals("replaced, not duplicated", 2, moved.length())
-    assertTrue(OutboundHooks.has(moved, "https://ntfy.sh/upB") && !OutboundHooks.has(moved, "https://ntfy.sh/upA"))
-
-    val removed = OutboundHooks.edit(moved, null)
-    assertEquals(1, removed.length())
-    assertEquals(theirs.toString(), removed.getJSONObject(0).toString())
-    assertEquals(0, OutboundHooks.edit(null, null).length())
-    assertEquals(1, OutboundHooks.edit(null, "https://ntfy.sh/upA").length())
-  }
-
-  @Test fun theHookNeverAsksForTheConversationHistory() {
-    assertFalse("post_llm_call carries the whole conversation", "post_llm_call" in OutboundHooks.EVENTS)
   }
 }

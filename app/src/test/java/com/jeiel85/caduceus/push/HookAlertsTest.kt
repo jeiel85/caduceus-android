@@ -51,8 +51,8 @@ class HookAlertsTest {
     alerts = HookAlerts({ wanted }, foreground, { server }, names, notifier, { _, e, _ -> filled += e }) { now }
   }
 
-  private fun done(session: String = "sess1", platform: String = "tui", interrupted: Boolean = false, failed: Boolean = false) =
-    HookEvent(HookEvent.Kind.DONE, "writer", session, platform, interrupted = interrupted, failed = failed)
+  private fun done(session: String = "sess1", platform: String = "tui", interrupted: Boolean = false, failed: Boolean = false, completed: Boolean = true) =
+    HookEvent(HookEvent.Kind.DONE, "writer", session, platform, completed = completed, interrupted = interrupted, failed = failed)
 
   private fun approval(id: String = "r1", prompt: String = "rm -rf build") =
     HookEvent(HookEvent.Kind.APPROVAL, "writer", "sess1", "tui", prompt = prompt, requestId = id)
@@ -115,7 +115,9 @@ class HookAlertsTest {
 
   @Test fun nothingForWhatTheAppDoesNotOwnOrWhatIsOnScreen() {
     alerts.handle(done(interrupted = true))
+    alerts.handle(done(completed = false, interrupted = true))
     alerts.handle(done(platform = "telegram"))
+    alerts.handle(done(platform = "cli"))
     alerts.handle(done(platform = "cron"))
     foreground.value = true
     alerts.handle(done())

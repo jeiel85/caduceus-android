@@ -304,11 +304,6 @@
   <string name="ntfy_err_unreachable">not reachable</string>
   <string name="ntfy_err_host_key">SSH host key changed</string>
   <string name="ntfy_on_caption">Cron results also come to this phone through ntfy at once. Anyone who knows the topic name can send these notifications, so the app does not show it. On ntfy.sh the content passes through the ntfy.sh server as plain text. Replies and approval requests in Telegram chats are not copied here.</string>
-  <string name="ntfy_hooks_title">Chat alerts</string>
-  <string name="ntfy_hooks_summary">While the app is closed, also tell me through ntfy when an answer is done or Hermes waits for an approval or a question.</string>
-  <string name="ntfy_hooks_caption">Adds one webhook entry (named caduceus) to each profile\'s config on the server; turning this off removes only that entry. What ntfy carries is the event: the bot, the chat id and, for an approval, the command to approve, as plain text through the ntfy server. The answer itself is read from your server by the app. Takes effect for chats started after it is set up.</string>
-  <string name="ntfy_server_hooks">%1$s: chat alerts set up in %2$d profiles</string>
-  <string name="ntfy_server_hooks_refused">%1$s: the server would not save chat alerts in %2$s: %3$s</string>
   <string name="notif_hook_open">Tap to open the chat</string>
   <string name="notif_hook_approval">Approval needed</string>
   <string name="notif_hook_clarify">Hermes has a question</string>

@@ -48,7 +48,7 @@ class AppContainer(context: Context) {
   val hookAlerts by lazy {
     val app = context.applicationContext
     com.jeiel85.caduceus.push.HookAlerts(
-      wanted = { ntfySync.enabled == true && ntfySync.hooks },
+      wanted = { ntfySync.enabled == true },
       foreground = foreground,
       server = { store.activeServerId?.let(store::get) },
       names = botNames,

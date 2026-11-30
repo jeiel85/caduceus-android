@@ -238,18 +238,6 @@ private fun NtfySettings(servers: List<ServerConfig>) {
       if (distributors.isNotEmpty()) TextButton(onClick = { sync.turnOn(context) }) { Text(stringResource(R.string.ntfy_retry)) }
     }
   }
-  if (on) {
-    // Chat alerts (D-018): events about the user's own chats, so a switch of their own, off until chosen.
-    val hooks = remember(syncVersion) { sync.hooks }
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-      Column(Modifier.weight(1f)) {
-        Text(stringResource(R.string.ntfy_hooks_title), style = MaterialTheme.typography.bodyMedium)
-        Text(stringResource(R.string.ntfy_hooks_summary), style = small, color = muted)
-      }
-      Switch(hooks, { sync.setHooks(context, it) })
-    }
-    if (hooks) Text(stringResource(R.string.ntfy_hooks_caption), style = small, color = muted)
-  }
   if (busy) Text(stringResource(R.string.ntfy_applying), style = small, color = muted)
   remember(syncVersion, servers) { servers.map { it to (sync.record(it.id) to sync.error(it.id)) } }.forEach { (server, info) ->
     val (rec, err) = info
@@ -260,8 +248,6 @@ private fun NtfySettings(servers: List<ServerConfig>) {
         add(stringResource(R.string.ntfy_server_applied, server.name, rec.ready.size, rec.jobs) to false)
         if (rec.skipped.isNotEmpty()) add(stringResource(R.string.ntfy_server_skipped, server.name, rec.skipped.sorted().joinToString()) to false)
         if (rec.failedJobs > 0) add(stringResource(R.string.ntfy_server_jobs_failed, server.name, rec.failedJobs) to true)
-        if (rec.hooksOn) add(stringResource(R.string.ntfy_server_hooks, server.name, rec.hooks.size) to false)
-        rec.hookRefused.forEach { (p, why) -> add(stringResource(R.string.ntfy_server_hooks_refused, server.name, p, why) to true) }
       }
       if (!on && rec != null) add(stringResource(R.string.ntfy_server_removing, server.name) to false)
       rec?.refused?.forEach { (p, why) -> add(stringResource(R.string.ntfy_server_refused, server.name, p, why) to true) }

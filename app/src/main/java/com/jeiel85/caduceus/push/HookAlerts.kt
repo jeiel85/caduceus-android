@@ -27,14 +27,14 @@ class HookAlerts(
   private val seen = HashMap<String, Long>()
 
   fun handle(e: HookEvent) {
-    if (!wanted() || !e.ours || foreground.value) return
+    if (!wanted() || !e.ours || !e.finished || foreground.value) return
     val server = server() ?: return
     val bot = names.label(server.id, e.profile)
     val open = OpenChat(server.id, e.sessionId, e.profile, bot)
     when (e.kind) {
       HookEvent.Kind.DONE -> {
         // Hermes ends a turn once per delegated agent too: one alert per chat within a few seconds.
-        if (e.interrupted || !claim("done/" + e.sessionId, DONE_WINDOW_MS)) return
+        if (!claim("done/" + e.sessionId, DONE_WINDOW_MS)) return
         notifier.hookDone(open, bot, e.failed)
         fillReply(server, e, bot)
       }

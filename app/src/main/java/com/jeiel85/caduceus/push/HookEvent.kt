@@ -3,10 +3,14 @@ package com.jeiel85.caduceus.push
 import org.json.JSONObject
 
 /**
- * One Hermes lifecycle event that reached the phone through ntfy (docs/DECISIONS.md D-018): the body
- * of a `hooks.outbound` webhook (agent/outbound_webhooks.py `_serialize_payload`, v0.23.4):
+ * One Hermes lifecycle event that reached the phone through ntfy (docs/DECISIONS.md D-018): the JSON
+ * the server's shell hook (hermes-setting `caduceus-chat-alert.py`, fed by Hermes v0.23.4
+ * `agent/shell_hooks.py`) posts to the phone's topic:
  *
- * `{"hook_event_name":"on_session_end","profile":"writer","session_id":"…","extra":{…,"platform":"tui"}}`
+ * `{"hook_event_name":"on_session_end","profile":"writer","session_id":"…","extra":{"platform":"tui","completed":true,"failed":false}}`
+ *
+ * Measured on hermes-a1: an app (`/api/ws`) turn ends with `platform` "tui"; a dropped connection fires the
+ * same event again with `completed` false and `interrupted` true. The hook sends no text at all.
  */
 data class HookEvent(
   val kind: Kind,
@@ -16,6 +20,8 @@ data class HookEvent(
   val platform: String,
   /** The approval's command or the question text, already redacted by the server; empty for [Kind.DONE]. */
   val prompt: String = "",
+  /** [Kind.DONE]: the turn ran to its end. False for the second event a lost connection fires. */
+  val completed: Boolean = true,
   /** [Kind.DONE]: the turn ended in an error. */
   val failed: Boolean = false,
   /** [Kind.DONE]: the user stopped it, so nothing is to be told. */
@@ -25,14 +31,24 @@ data class HookEvent(
 ) {
   enum class Kind { DONE, APPROVAL, CLARIFY }
 
+  /** Whether the turn is one to announce: it ran to its end and the user did not stop it. */
+  val finished: Boolean get() = kind != Kind.DONE || (completed && !interrupted)
+
   /**
-   * Whether the app can act on it. A turn that ended in a Telegram chat or a cron run is not one the
-   * app can answer or continue, so its event is dropped; an unknown platform name is kept (the app's
-   * own sessions are not named in any Hermes documentation).
+   * Whether the app can act on it. A finished turn counts only when it ran in the app ("tui", the
+   * measured value); a Telegram chat or a cron run is not one the app can answer or continue. A waiting
+   * approval or question is kept for any platform that is not a known other one: its `platform` was not
+   * measured on the server (it defaults to "cli" there), and an event without a session cannot be opened.
    */
-  val ours: Boolean get() = sessionId.isNotEmpty() && platform.lowercase() !in OTHER_PLATFORMS
+  val ours: Boolean get() = sessionId.isNotEmpty() && when (kind) {
+    Kind.DONE -> platform.lowercase() == APP_PLATFORM
+    else -> platform.lowercase() !in OTHER_PLATFORMS
+  }
 
   companion object {
+    /** `extra.platform` of the dashboard WebSocket sessions the app starts (tui_gateway). */
+    const val APP_PLATFORM = "tui"
+
     /** Gateway chat platforms and non-chat runs whose sessions the app does not own. */
     private val OTHER_PLATFORMS = setOf(
       "telegram", "cron", "discord", "slack", "whatsapp", "signal", "email", "sms", "matrix", "mattermost", "ntfy",
@@ -51,7 +67,7 @@ data class HookEvent(
       return when (o.optString("hook_event_name")) {
         "on_session_end" -> HookEvent(
           Kind.DONE, profile, session, platform,
-          failed = extra.optBoolean("failed"), interrupted = extra.optBoolean("interrupted"),
+          completed = extra.optBoolean("completed"), failed = extra.optBoolean("failed"), interrupted = extra.optBoolean("interrupted"),
           requestId = extra.optString("turn_id"),
         )
         "on_human_input_request" -> {

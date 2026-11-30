@@ -139,22 +139,6 @@ class HermesApi(private val http: OkHttpClient, private val origin: HttpUrl, pri
     if (e.code == 404) false else throw e
   }
 
-  /**
-   * `hooks.outbound` of a profile's saved config (`GET /api/config`, no defaults merged); null when
-   * the file has none. These are the webhooks Hermes POSTs lifecycle events to (agent/outbound_webhooks.py).
-   */
-  fun outboundHooks(profile: String): JSONArray? =
-    JSONObject(get("/api/config?include_defaults=false&profile=" + enc(profile))).optJSONObject("hooks")?.optJSONArray("outbound")
-
-  /**
-   * Replaces `hooks.outbound` (`PUT /api/config`, which deep-merges: the rest of `hooks` and the file
-   * stay as they are, a list replaces the old list). New chats of that profile pick it up.
-   */
-  fun setOutboundHooks(profile: String, entries: JSONArray) {
-    val body = JSONObject().put("config", JSONObject().put("hooks", JSONObject().put("outbound", entries))).put("profile", profile)
-    put("/api/config?preserve_language=true&profile=" + enc(profile), body)
-  }
-
   /** Speech to text (`POST /api/audio/transcribe`); an empty string when nothing was heard. */
   fun transcribe(audio: ByteArray, mime: String, profile: String?): String {
     val dataUrl = "data:$mime;base64," + android.util.Base64.encodeToString(audio, android.util.Base64.NO_WRAP)

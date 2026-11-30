@@ -161,7 +161,7 @@
 | ntfy 원터치 설정("모든 알림을 ntfy로") | v0.7 | 스위치 하나로 등록 → 서버마다 `PUT /api/env`(프로필별 `NTFY_SERVER_URL`·무작위 `NTFY_TOPIC`) → 모든 크론 `deliver`에 `ntfy:<up토픽>` 덧붙이기(`PUT /api/cron/jobs/{id}`). 새 작업은 15분 확인·연결 때 맞춤, 끄면 앱이 넣은 것만 되돌림. 자체 ntfy 설정이 있는 프로필은 건드리지 않고, 서버가 거절하면 이유를 화면에 표시. 게이트웨이 재시작 없음(크론 실행마다 `.env`를 다시 읽음). 처음 연결 때 ntfy가 설치돼 있으면 켜짐(D-017) |
 | Hermes를 거치지 않는 서버 알림(메일 분류·저장소 감시 등) | v0.6 | 설정의 "서버 알림 로그" 폴더(`alerts-YYYY-MM-DD.log`, 머리줄 `[프로필]`)를 15분 확인 때 `/api/fs/list`·`read-text`로 읽음. ntfy로 `caduceus.alert` JSON이 오면 즉시, 두 경로 중복은 한 번만(D-015) |
 | 알림을 봇 이름으로 | v0.6 | `profile.yaml`의 `bot_title`/`display_name`(D-016). 누르면 그 봇 대화방 |
-| 앱을 닫은 동안 대화 알림(답변 끝남·승인·질문) | v0.8 | 서버 `hooks.outbound`(`on_session_end`, `on_human_input_request`)를 ntfy 토픽으로. 앱이 프로필마다 설정에 `caduceus` 항목을 넣고 끔. 설정 > "대화 알림", 기본 꺼짐(D-018) |
+| 앱을 닫은 동안 대화 알림(답변 끝남·승인·질문) | v0.8 | 서버 셸 훅(`on_session_end`, `on_human_input_request`)이 ntfy 토픽으로 이벤트(본문 없음)를 보냄. 훅은 hermes-setting `scripts/setup-chat-alerts.sh`가 서버에 설치하고, 앱은 "모든 알림을 ntfy로"가 켜져 있으면 받아 알림으로 보여 줌(D-018). `hooks.outbound`는 앱 대화에서 발화하지 않아 쓰지 않음 |
 | ntfy 크론 결과를 전체 본문으로 | v0.8 | ntfy가 자른 본문을 앱이 서버에서 읽어 같은 알림에 채움(D-018) |
 | FCM 푸시 | 보류 | 서버에 Firebase 키·중계가 필요(D-003, D-013) |
 
@@ -225,7 +225,7 @@ com.jeiel85.caduceus
 │   ├── components/               브랜드 마크, 상태 점·알약, 카드
 │   └── theme/                    색·글꼴·모양
 ├── watch/                        CronWatch(실행 비교 규칙), AlertLog(서버 알림 로그 해석·비교), ActivityCheck(저장된 서버 한 바퀴 확인), ActivityWorker(15분 WorkManager·설정)
-├── push/                         UnifiedPush(라이브러리 없는 등록·확인 응답), PushState, PushReceiver(토큰 확인), PushMessage(Hermes 크론 전달문 해석), RecentAlerts(중복 알림 막기), HookEvent·HookAlerts(서버 훅 이벤트 해석·알림, D-018), OutboundHooks(서버 `hooks.outbound`의 앱 항목), PushDetailWorker(알림을 전체 답변·결과로 채움), NtfySetup(한 서버에 ntfy 적용·되돌리기 규칙, `deliver` 편집, 앱이 바꾼 것의 기록 NtfyRecord), NtfySync(스위치·서버별 기록·오류, 저장된 서버 전체 맞추기, NtfySyncWorker 일회성 WorkManager)
+├── push/                         UnifiedPush(라이브러리 없는 등록·확인 응답), PushState, PushReceiver(토큰 확인), PushMessage(Hermes 크론 전달문 해석), RecentAlerts(중복 알림 막기), HookEvent·HookAlerts(서버 셸 훅 이벤트 해석·알림, D-018), PushDetailWorker(알림을 전체 답변·결과로 채움), NtfySetup(한 서버에 ntfy 적용·되돌리기 규칙, `deliver` 편집, 앱이 바꾼 것의 기록 NtfyRecord), NtfySync(스위치·서버별 기록·오류, 저장된 서버 전체 맞추기, NtfySyncWorker 일회성 WorkManager)
 └── update/                       채널별 구현. play: StoreUpdates(Play In-App Updates로 묻기·등록정보 열기, D-014), UpdateWorker(12시간 확인·알림), UpdateSection(설정·배너). github: UpdateModel(update.json·상태·정책), GithubUpdates(확인·다운로드·검증·설치), UpdateWorker(12시간 확인·알림·설치 결과), UpdateSection(설정·배너)
 ```
 

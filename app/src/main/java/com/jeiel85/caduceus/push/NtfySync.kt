@@ -58,19 +58,6 @@ class NtfySync(
     _version.value++
   }
 
-  /**
-   * "Chat alerts" (D-018): Hermes also tells this phone through ntfy when a chat answer is done or the
-   * agent waits for an approval or a question. Off by default: unlike cron results, what it sends is
-   * about the user's own chats.
-   */
-  val hooks: Boolean get() = prefs.getBoolean(KEY_HOOKS, false)
-
-  fun setHooks(context: Context, on: Boolean) {
-    prefs.edit().putBoolean(KEY_HOOKS, on).apply()
-    _version.value++
-    if (enabled == true && target() != null) request(context)
-  }
-
   fun record(serverId: String): NtfyRecord? = NtfyRecord.decode(prefs.getString(REC + serverId, null))
   /** Why the last pass on [serverId] did not finish: a [Connection.failureCode], "auth", or the server's words. */
   fun error(serverId: String): String? = prefs.getString(ERR + serverId, null)
@@ -83,7 +70,7 @@ class NtfySync(
   fun pending(server: ServerConfig): Boolean {
     val rec = record(server.id)
     return when (enabled) {
-      true -> target()?.let { t -> rec == null || rec.topic != t.topic || rec.server != t.server || error(server.id) != null || rec.hooksOn != hooks } ?: false
+      true -> target()?.let { t -> rec == null || rec.topic != t.topic || rec.server != t.server || error(server.id) != null } ?: false
       false -> rec != null
       null -> false
     }
@@ -133,7 +120,7 @@ class NtfySync(
       withContext(Dispatchers.IO) {
         try {
           val setup = NtfySetup(api)
-          val next = if (on == true && t != null) setup.apply(t, before, jobs, hooks) else setup.remove(before!!)
+          val next = if (on == true && t != null) setup.apply(t, before, jobs) else setup.remove(before!!)
           save(server.id, next, null)
         } catch (e: NtfySetup.Partial) {
           save(server.id, e.record, code(e.cause ?: e))
@@ -209,7 +196,6 @@ class NtfySync(
   companion object {
     private const val TAG = "NtfySync"
     private const val KEY_ON = "on"
-    private const val KEY_HOOKS = "hooks"
     private const val REC = "rec."
     private const val ERR = "err."
     private const val WORK_NAME = "ntfy_sync"
