@@ -189,6 +189,8 @@
   <string name="cron_prompt">Prompt</string>
   <string name="cron_runs">Recent runs</string>
   <string name="cron_runs_empty">No runs yet</string>
+  <string name="cron_run_quiet">Nothing delivered</string>
+  <string name="cron_run_output">Output only</string>
   <string name="cron_details">Details</string>
   <string name="home_pairing_waiting">%1$d pairing request(s) waiting</string>
   <string name="auth_bad_credentials">Wrong username or password.</string>

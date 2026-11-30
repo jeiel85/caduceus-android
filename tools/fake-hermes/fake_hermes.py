@@ -512,6 +512,12 @@ def ci_runs():
 async def cron_runs(req):
     if req.match_info["id"] == CI_ID:
         return web.json_response({"runs": ci_runs(), "limit": 20})
+    if req.match_info["id"] == CRON[2]["id"]:
+        # A script-only (no_agent) run: no session, only its output doc.
+        preview = (f"# Cron Job: {CRON[2]['name']} **Job ID:** {CRON[2]['id']} **Run Time:** 2026-11-17 09:00:00 "
+                   "**Mode:** no_agent (script) --- open issues: 42, untouched for 30+ days: 7")
+        return web.json_response({"runs": [{"id": f"cron_output:{CRON[2]['id']}:2026-11-17_09-00-00", "source": "cron_output",
+                                            "title": preview, "preview": preview, "started_at": now - 13 * 86400, "message_count": 0}]})
     return web.json_response({"runs": [
         {"id": "20261128_073000_r1", "started_at": now - 2 * 3600, "end_reason": "completed", "message_count": 2},
         {"id": "20261127_073000_r0", "started_at": now - 26 * 3600, "end_reason": "completed", "message_count": 2}]})
