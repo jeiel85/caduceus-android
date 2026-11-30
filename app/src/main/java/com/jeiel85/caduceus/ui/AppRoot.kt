@@ -4,9 +4,25 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -273,31 +289,73 @@ private fun MainScaffold(main: MainViewModel, dash: DashboardViewModel, admin: A
   val context = LocalContext.current
   LaunchedEffect(Unit) { if (com.jeiel85.caduceus.watch.WatchPrefs.cronAlerts(context)) askNotifications() }
 
+  // One-hand navigation (docs/DESIGN.md §3.8): the tabs are pages that follow the finger. [tab] (saved
+  // across routes and recreation) is the settled page; the chrome shows [shown] while a page moves.
+  val pager = rememberPagerState(initialPage = tab.ordinal) { Tab.entries.size }
+  val scope = rememberCoroutineScope()
+  val haptics = com.jeiel85.caduceus.ui.components.rememberHaptics()
+  val dragged by pager.interactionSource.collectIsDraggedAsState()
+  val shown = Tab.entries[shownPage(dragged, pager.currentPage, pager.targetPage)]
+  // A tapped tab settles without the swipe tick; -1 = none pending.
+  val tapped = remember { intArrayOf(-1) }
+  val select: (Tab) -> Unit = { t ->
+    if (t.ordinal != pager.settledPage) tapped[0] = t.ordinal
+    scope.launch { pager.animateScrollToPage(t.ordinal) }
+  }
+  val settledTab by rememberUpdatedState(onTab)
+  LaunchedEffect(pager) {
+    snapshotFlow { pager.settledPage }.drop(1).collect { p ->
+      if (p != tapped[0]) haptics.tick()
+      tapped[0] = -1
+      settledTab(Tab.entries[p])
+    }
+  }
+  // Icon centers in window coordinates, for the indicator pill that slides with the pages.
+  val iconCenters = remember { mutableStateListOf(*Array(Tab.entries.size) { Offset.Unspecified }) }
+  var barOrigin by remember { mutableStateOf(Offset.Zero) }
+
   Scaffold(
     topBar = {
       CenterAlignedTopAppBar(
-        title = { Text(stringResource(tab.label), style = MaterialTheme.typography.titleLarge) },
+        title = { Text(stringResource(shown.label), style = MaterialTheme.typography.titleLarge) },
         actions = { com.jeiel85.caduceus.ui.notify.NotificationCenterButton { go(Route.Center) } },
         colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background),
       )
     },
     bottomBar = {
-      NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Tab.entries.forEach { t ->
-          NavigationBarItem(
-            selected = tab == t, onClick = { onTab(t) }, label = { Text(stringResource(t.label)) },
-            icon = {
-              val vector = when (t) { Tab.HOME -> Icons.Filled.Home; Tab.CHATS -> Icons.AutoMirrored.Filled.Chat; Tab.CRON -> Icons.Filled.Schedule; Tab.MANAGE -> Icons.Filled.Tune }
-              if (t == Tab.MANAGE && pendingPairings > 0) BadgedBox(badge = { Badge { Text("$pendingPairings") } }) { Icon(vector, null) }
-              else Icon(vector, null)
-            },
-          )
+      // The bar draws its own indicator pill (Material's per-item pill can only jump between items),
+      // so the bar's background sits on this Box and the pill between the two.
+      val pill = MaterialTheme.colorScheme.secondaryContainer
+      Box(
+        Modifier
+          .background(MaterialTheme.colorScheme.surfaceContainerLow)
+          .onGloballyPositioned { barOrigin = it.positionInWindow() }
+          .drawBehind {
+            val c = indicatorCenter(iconCenters, pager.currentPage + pager.currentPageOffsetFraction) ?: return@drawBehind
+            val size = Size(64.dp.toPx(), 32.dp.toPx())
+            drawRoundRect(pill, topLeft = c - barOrigin - Offset(size.width / 2, size.height / 2), size = size, cornerRadius = CornerRadius(size.height / 2))
+          },
+      ) {
+        NavigationBar(containerColor = Color.Transparent, tonalElevation = 0.dp) {
+          Tab.entries.forEach { t ->
+            NavigationBarItem(
+              selected = shown == t, onClick = { select(t) }, label = { Text(stringResource(t.label)) },
+              colors = NavigationBarItemDefaults.colors(indicatorColor = Color.Transparent),
+              icon = {
+                val vector = when (t) { Tab.HOME -> Icons.Filled.Home; Tab.CHATS -> Icons.AutoMirrored.Filled.Chat; Tab.CRON -> Icons.Filled.Schedule; Tab.MANAGE -> Icons.Filled.Tune }
+                Box(Modifier.onGloballyPositioned { iconCenters[t.ordinal] = it.boundsInWindow().center }) {
+                  if (t == Tab.MANAGE && pendingPairings > 0) BadgedBox(badge = { Badge { Text("$pendingPairings") } }) { Icon(vector, null) }
+                  else Icon(vector, null)
+                }
+              },
+            )
+          }
         }
       }
     },
     floatingActionButton = {
       // In the bot list a new conversation starts inside a bot (its top-bar +); the session list keeps the button.
-      if (tab == Tab.CHATS && link is LinkState.Online && !byBot) {
+      if (shown == Tab.CHATS && link is LinkState.Online && !byBot) {
         ExtendedFloatingActionButton(onClick = { go(Route.Chat(null, null)) }, icon = { Icon(Icons.Filled.Edit, null) }, text = { Text(stringResource(R.string.chat_new)) })
       }
     },
@@ -306,28 +364,17 @@ private fun MainScaffold(main: MainViewModel, dash: DashboardViewModel, admin: A
     Column(Modifier.padding(pad).fillMaxSize()) {
     // GitHub build: "a new version is out" (Play build: nothing).
     com.jeiel85.caduceus.update.UpdateBanner()
-    // One-hand navigation: a sideways swipe moves between the tabs.
-    val haptics = com.jeiel85.caduceus.ui.components.rememberHaptics()
-    val swipe = Modifier.swipeSteps { step ->
-      swipeStep(tab.ordinal, Tab.entries.size, step)?.let { haptics.tick(); onTab(Tab.entries[it]) }
-    }
-    AnimatedContent(
-      tab, Modifier.weight(1f).fillMaxWidth().then(swipe), label = "tab",
-      transitionSpec = {
-        val forward = targetState.ordinal > initialState.ordinal
-        (slideInHorizontally { w -> if (forward) w / 5 else -w / 5 } + fadeIn()) togetherWith
-          (slideOutHorizontally { w -> if (forward) -w / 5 else w / 5 } + fadeOut())
-      },
-    ) { shown ->
+    MainTabPager(pager, Modifier.weight(1f).fillMaxWidth()) { page ->
+    val pageTab = Tab.entries[page]
     Box(Modifier.fillMaxSize()) {
-      if (shown != Tab.MANAGE && link !is LinkState.Online) {
+      if (pageTab != Tab.MANAGE && link !is LinkState.Online) {
         LinkBanner(link, onRetry = main::reconnect, onEdit = { go(Route.Connect(main.activeId)) })
         return@Box
       }
-      when (shown) {
+      when (pageTab) {
         Tab.HOME -> HomeScreen(
           serverName = active?.name ?: "", version = (link as? LinkState.Online)?.version, overview = overview,
-          onRefresh = { dash.refreshOverview(); admin.loadPairing() }, onNewChat = { p -> main.activeId?.let { go(Route.Thread(it, p.name, p.label, fresh = true)) } }, onOpenCron = { onTab(Tab.CRON) },
+          onRefresh = { dash.refreshOverview(); admin.loadPairing() }, onNewChat = { p -> main.activeId?.let { go(Route.Thread(it, p.name, p.label, fresh = true)) } }, onOpenCron = { select(Tab.CRON) },
           pendingPairings = pendingPairings, onOpenPairing = { go(Route.Admin(AdminPage.MESSAGING)) },
         )
         Tab.CHATS -> SessionsScreen(
