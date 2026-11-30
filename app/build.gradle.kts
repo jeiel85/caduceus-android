@@ -50,8 +50,8 @@ android {
     applicationId = "com.jeiel85.caduceus"
     minSdk = 26
     targetSdk = 36
-    versionCode = 18
-    versionName = "0.7.0"
+    versionCode = 19
+    versionName = "0.8.0"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 

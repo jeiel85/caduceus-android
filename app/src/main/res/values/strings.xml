@@ -64,6 +64,16 @@
   <string name="chat_input">Message Hermes…</string>
   <string name="chat_send">Send</string>
   <string name="chat_stop">Stop</string>
+  <string name="chat_attach_photo">Attach a photo</string>
+  <string name="chat_photo_remove">Remove photo</string>
+  <string name="chat_photo_only">(photo)</string>
+  <string name="chat_voice">Voice message</string>
+  <string name="chat_voice_done">Use this recording</string>
+  <string name="chat_voice_transcribing">Turning it into text…</string>
+  <string name="chat_voice_no_mic">The microphone could not be started.</string>
+  <string name="chat_voice_denied">Allow the microphone to record a voice message.</string>
+  <string name="chat_voice_failed">The server could not turn the recording into text. Check that speech-to-text is set up in Hermes.</string>
+  <string name="chat_voice_silent">No speech heard. Try again.</string>
   <string name="chat_thinking">Thinking…</string>
   <string name="chat_copy">Copy</string>
   <string name="chat_reconnect">Connection lost. Reconnecting…</string>
@@ -294,6 +304,9 @@
   <string name="ntfy_err_unreachable">not reachable</string>
   <string name="ntfy_err_host_key">SSH host key changed</string>
   <string name="ntfy_on_caption">Cron results also come to this phone through ntfy at once. Anyone who knows the topic name can send these notifications, so the app does not show it. On ntfy.sh the content passes through the ntfy.sh server as plain text. Replies and approval requests in Telegram chats are not copied here.</string>
+  <string name="notif_hook_open">Tap to open the chat</string>
+  <string name="notif_hook_approval">Approval needed</string>
+  <string name="notif_hook_clarify">Hermes has a question</string>
   <!-- Notification center (ui/notify/NotificationCenterScreen.kt) -->
   <string name="center_title">Notifications</string>
   <string name="center_unread">Notifications, %1$d new</string>

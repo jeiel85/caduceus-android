@@ -139,6 +139,14 @@ class HermesApi(private val http: OkHttpClient, private val origin: HttpUrl, pri
     if (e.code == 404) false else throw e
   }
 
+  /** Speech to text (`POST /api/audio/transcribe`); an empty string when nothing was heard. */
+  fun transcribe(audio: ByteArray, mime: String, profile: String?): String {
+    val dataUrl = "data:$mime;base64," + android.util.Base64.encodeToString(audio, android.util.Base64.NO_WRAP)
+    val body = JSONObject().put("data_url", dataUrl).put("mime_type", mime)
+    val q = if (profile.isNullOrBlank()) "" else "?profile=" + enc(profile)
+    return JSONObject(post("/api/audio/transcribe$q", body)).optString("transcript").trim()
+  }
+
   fun cronAction(jobId: String, action: String) { post("/api/cron/jobs/$jobId/$action", JSONObject()) }
 
   /** Single-use 30 s ticket for the `/api/ws` upgrade (`POST /api/auth/ws-ticket`). */
@@ -343,9 +351,18 @@ internal fun parseStoredMessages(body: String): List<StoredMessage> =
     .sortedBy { it.optLong("id") }
     .mapNotNull {
       val role = when (it.optString("role")) { "user" -> Role.USER; "assistant" -> Role.ASSISTANT; else -> return@mapNotNull null }
-      val text = messageText(it.opt("content")).trim().ifEmpty { return@mapNotNull null }
+      val text = userVisible(messageText(it.opt("content")), role == Role.USER).trim().ifEmpty { return@mapNotNull null }
       StoredMessage(role, text, it.optDouble("timestamp", 0.0).takeUnless { t -> t.isNaN() } ?: 0.0)
     }
+
+/**
+ * A user row that carried a photo holds Hermes' marker `[User attached image: name]` (tui_gateway
+ * `image.attach_bytes`); the chat shows a camera instead of the file name.
+ */
+internal fun userVisible(text: String, user: Boolean): String =
+  if (user) text.replace(ATTACHED_IMAGE, "\uD83D\uDCF7") else text
+
+private val ATTACHED_IMAGE = Regex("""\[User attached image: [^\]\n]*]""")
 
 /** Stored content is a string, or structured parts whose text parts are kept. */
 private fun messageText(content: Any?): String = when (content) {

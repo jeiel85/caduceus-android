@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.8.0 - 2026-11-30
+
+- New: chat alerts while the app is closed. A shell hook that hermes-setting installs on the server (`scripts/setup-chat-alerts.sh`) sends a small event through ntfy when a chat turn started in the app finishes or Hermes waits for an approval or question; with "Every alert through ntfy" on, the app shows "Hermes replied" (with the answer read from your server) or an approval/question alert, and tapping opens that bot's conversation, where the approval card appears. Nothing is shown for Telegram, cron or command-line sessions or while the app is in front. Approvals still wait only as long as the server's `approvals.timeout` (5 minutes by default). The event (bot, chat id, kind) passes through the ntfy server as plain text; neither the answer nor the command to approve does.
+- New: a long cron result that ntfy cut at 4096 characters is replaced, in the same notification and notification-center entry, by the full result read from your server.
+- New: send photos (up to 4, from the photo picker) and voice messages. The attach button is left of the message box; with nothing typed the send button becomes a microphone: record, tap the check, and the server turns it into text in the box for you to fix and send. Needs speech-to-text set up in Hermes. The app now declares the microphone permission, asked only when you first record.
+- Change: a notification that is filled in afterwards (the answer after "Hermes replied", the full cron result) does not ring a second time; a new answer or a new run of the same job still rings.
+
 ## v0.7.0 - 2026-11-30
 
 - New: Settings > Notifications > "Every alert through ntfy" is one switch. Turned on, the app registers with ntfy and sets up Hermes on each saved server itself through the dashboard: every profile gets `NTFY_SERVER_URL` and a random `NTFY_TOPIC`, and every cron job also delivers to this phone, keeping its Telegram and other targets. New jobs are added at the next 15-minute check. Turned off, it removes only what it added. Profiles with their own ntfy setup are left alone, and a server that refuses a change says why on the same screen. No gateway restart is needed. The first connect with ntfy installed turns it on. The copy-and-paste snippet is gone.

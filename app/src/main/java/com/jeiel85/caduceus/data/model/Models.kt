@@ -110,6 +110,8 @@ data class ChatMessage(
   val text: String,
   val streaming: Boolean = false,
   val tools: List<ToolCall> = emptyList(),
+  /** Thumbnails (JPEG) of the photos sent with a user message; only this phone shows them, history has none. */
+  val images: List<ByteArray> = emptyList(),
 )
 
 data class ToolCall(val id: String, val name: String, val summary: String, val done: Boolean, val failed: Boolean = false)

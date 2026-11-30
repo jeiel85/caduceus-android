@@ -62,6 +62,16 @@
   <string name="chat_input">메시지를 입력하세요…</string>
   <string name="chat_send">보내기</string>
   <string name="chat_stop">멈추기</string>
+  <string name="chat_attach_photo">사진 첨부</string>
+  <string name="chat_photo_remove">사진 빼기</string>
+  <string name="chat_photo_only">(사진)</string>
+  <string name="chat_voice">음성 메시지</string>
+  <string name="chat_voice_done">이 녹음 사용</string>
+  <string name="chat_voice_transcribing">글로 바꾸는 중…</string>
+  <string name="chat_voice_no_mic">마이크를 시작하지 못했습니다.</string>
+  <string name="chat_voice_denied">음성 메시지를 녹음하려면 마이크를 허용해 주세요.</string>
+  <string name="chat_voice_failed">서버가 녹음을 글로 바꾸지 못했습니다. Hermes에 음성 인식이 설정돼 있는지 확인해 주세요.</string>
+  <string name="chat_voice_silent">말소리가 들리지 않았습니다. 다시 해 보세요.</string>
   <string name="chat_thinking">생각하는 중…</string>
   <string name="chat_copy">복사</string>
   <string name="chat_reconnect">연결이 끊겼습니다. 다시 연결하는 중…</string>
@@ -289,6 +299,9 @@
   <string name="ntfy_err_unreachable">연결 안 됨</string>
   <string name="ntfy_err_host_key">SSH 호스트 키가 바뀜</string>
   <string name="ntfy_on_caption">크론 결과가 ntfy로 이 휴대폰에도 바로 옵니다. 토픽 이름을 아는 사람은 이 알림을 보낼 수 있어 앱은 토픽을 보여 주지 않습니다. ntfy.sh를 쓰면 내용이 평문으로 ntfy.sh 서버를 지나갑니다. 텔레그램 채팅의 대화 답변과 승인 요청은 여기로 복제되지 않습니다.</string>
+  <string name="notif_hook_open">눌러서 대화 열기</string>
+  <string name="notif_hook_approval">승인이 필요합니다</string>
+  <string name="notif_hook_clarify">Hermes가 질문합니다</string>
   <!-- 알림 센터 (ui/notify/NotificationCenterScreen.kt) -->
   <string name="center_title">알림 센터</string>
   <string name="center_unread">알림 센터, 새 알림 %1$d개</string>
