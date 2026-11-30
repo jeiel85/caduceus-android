@@ -82,6 +82,8 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.graphicsLayer
 import com.jeiel85.caduceus.ui.components.Haptics
@@ -146,14 +148,26 @@ fun ChatScreen(
   val haptics = rememberHaptics()
   val scope = rememberCoroutineScope()
   val atBottom by remember { derivedStateOf { val info = list.layoutInfo; val last = info.visibleItemsInfo.lastOrNull(); last == null || last.index >= info.totalItemsCount - 1 } }
-  val lastText = state.messages.lastOrNull()?.text?.length ?: 0
   // Rows above this session's messages: "load older", then each older block's label and messages.
   val above = (if (hasOlder) 1 else 0) + history.sumOf { 1 + it.messages.size }
   val hasHistory = history.isNotEmpty()
   val liveLabel = if (hasHistory && state.messages.isNotEmpty()) 1 else 0
   val tailIndex = above + liveLabel + state.messages.size
-  LaunchedEffect(state.messages.size, lastText, state.approval, state.clarify, state.busy, hasHistory) {
+  // New rows and cards glide into view; a reply growing in place is followed frame by frame below.
+  LaunchedEffect(state.messages.size, state.approval, state.clarify, hasHistory) {
     if (state.messages.isNotEmpty() || hasHistory) list.animateScrollToItem(tailIndex)
+  }
+  // Stay pinned to the bottom while the reply grows, unless the user drags up to read; reaching the bottom resumes it.
+  var follow by remember { mutableStateOf(true) }
+  val tail by rememberUpdatedState(tailIndex)
+  LaunchedEffect(list) {
+    list.interactionSource.interactions.collect { if (it is androidx.compose.foundation.interaction.DragInteraction.Start) follow = false }
+  }
+  LaunchedEffect(list) {
+    snapshotFlow { list.isScrollInProgress || list.canScrollForward }.collect { moving -> if (!moving) follow = true }
+  }
+  LaunchedEffect(list) {
+    snapshotFlow { follow && list.canScrollForward && !list.isScrollInProgress }.collect { if (it) list.scrollToItem(tail) }
   }
 
   Scaffold(
@@ -212,7 +226,8 @@ fun ChatScreen(
               }
             }
             if (hasHistory && state.messages.isNotEmpty()) item(key = "live") { BlockLabel(null) }
-            items(state.messages, key = { it.key }) { Box(Modifier.animateItem()) { MessageRow(it, haptics) } }
+            // No fade-in: while a reply grows and the list follows it, rows already on screen were faded in again (a flicker).
+            items(state.messages, key = { it.key }) { Box(Modifier.animateItem(fadeInSpec = null)) { MessageRow(it, haptics) } }
             item(key = "tail") {
               Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (state.busy && (state.thinking || state.messages.lastOrNull()?.let { it.role == Role.USER || it.text.isEmpty() } == true)) {
@@ -337,6 +352,9 @@ private fun MessageRow(m: ChatMessage, haptics: Haptics) {
       }
     }
   } else {
+    // Paced so chunks flow in rather than land in jumps (StreamReveal.kt).
+    val (shownText, revealing) = rememberRevealedText(m.text, m.streaming)
+    val typing = m.streaming || revealing
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       if (m.tools.isNotEmpty()) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -359,14 +377,14 @@ private fun MessageRow(m: ChatMessage, haptics: Haptics) {
           }
         }
       }
-      if (m.text.isNotEmpty()) {
+      if (shownText.isNotEmpty()) {
         Row(verticalAlignment = Alignment.Top) {
           Box(Modifier.size(26.dp).clip(CircleShape).background(Brand.heroGradient), contentAlignment = Alignment.Center) { BrandMark(size = 18.dp) }
           Spacer(Modifier.size(10.dp))
           Column(Modifier.weight(1f)) {
-            if (m.text.isNotEmpty()) MarkdownText(m.text)
-            if (m.streaming) StreamingCaret()
-            if (!m.streaming) {
+            MarkdownText(shownText)
+            if (typing) StreamingCaret()
+            if (!typing) {
               IconButton(onClick = { haptics.tick(); clipboard.setText(AnnotatedString(m.text)) }, modifier = Modifier.size(32.dp).alpha(0.6f)) {
                 Icon(Icons.Filled.ContentCopy, stringResource(R.string.chat_copy), Modifier.size(16.dp))
               }

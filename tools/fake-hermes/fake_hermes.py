@@ -17,7 +17,8 @@ FAKE_EXTRA_SESSIONS=<n> (more chats, to page the list), FAKE_ALERTS=<dir> (the h
 the app can watch, default /opt/alerts; add one with `curl -X POST "localhost:9119/fake/alert?profile=mail&text=hi"`), FAKE_PORT=<n> (dashboard port when Windows reserves 9119;
 keep the app on 9119 with `adb reverse tcp:9119 tcp:<n>`), FAKE_NTFY_OWN=<profile> (that profile already has
 its own NTFY_SERVER_URL/NTFY_TOPIC, which the app must leave alone), FAKE_ENV_LOCKED=<KEY> (`PUT /api/env`
-refuses that key with 400, as a managed install does).
+refuses that key with 400, as a managed install does), FAKE_STREAM=bursty (the reply arrives in large chunks
+about half a second apart instead of 12 characters every 30 ms, as a gateway that batches tokens does).
 `GET /fake/ntfy` shows every profile's NTFY_* keys and each cron job's `deliver`; `image.attach_bytes` and
 `POST /api/audio/transcribe` are answered (a photo is counted in the next reply, a recording becomes a fixed sentence); `POST /fake/cron?profile=writer&name=New` adds a job. A prompt containing "ask" / "질문" gets a
 `clarify` request; "rm " / "delete" / "삭제" an `approval`. Running a cron job from the app
@@ -131,6 +132,7 @@ def b64url(b: bytes) -> str:
 # answers 403 HTML to any request without that header.
 SESSION_TOKEN = os.environ.get("FAKE_SESSION_TOKEN")
 PORT = int(os.environ.get("FAKE_PORT", "9119"))
+STREAM_BURSTY = os.environ.get("FAKE_STREAM") == "bursty"
 PROXY_HEADER = tuple(x.strip() for x in os.environ["FAKE_PROXY_HEADER"].split(":", 1)) if os.environ.get("FAKE_PROXY_HEADER") else None
 
 
@@ -466,9 +468,10 @@ async def gateway_ws(req):
         await asyncio.sleep(0.6)
         await event("tool.complete", sid, {"tool_id": "t1", "name": "terminal", "summary": "ok"})
         text_out = answer_text()
-        for i in range(0, len(text_out), 12):
-            await event("message.delta", sid, {"text": text_out[i:i + 12], "turn_id": turn})
-            await asyncio.sleep(0.03)
+        size, pause = (48, 0.5) if STREAM_BURSTY else (12, 0.03)
+        for i in range(0, len(text_out), size):
+            await event("message.delta", sid, {"text": text_out[i:i + size], "turn_id": turn})
+            await asyncio.sleep(pause)
         await event("message.complete", sid, {"text": text_out, "status": "complete"})
 
     await event("gateway.ready", "", {"skin": {"name": "default"}})
