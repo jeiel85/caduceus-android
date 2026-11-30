@@ -124,7 +124,7 @@ object UpdateNotifier {
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
     val n = NotificationCompat.Builder(context, CHANNEL_ID)
-      .setSmallIcon(R.drawable.ic_launcher_mono)
+      .setSmallIcon(R.drawable.ic_stat_notify)
       .setContentTitle(AppLocale.wrap(context).getString(R.string.upd_notif_available))
       .setContentText(AppLocale.wrap(context).getString(R.string.upd_notif_available_text))
       .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)

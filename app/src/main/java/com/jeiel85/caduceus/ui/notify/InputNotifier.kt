@@ -70,7 +70,7 @@ class InputNotifier(private val context: Context) : InputAlerts {
       PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
     return NotificationCompat.Builder(context, CHANNEL)
-      .setSmallIcon(R.drawable.ic_launcher_mono)
+      .setSmallIcon(R.drawable.ic_stat_notify)
       .setContentTitle(title)
       .setContentText(text)
       .setSubText(chatTitle.ifEmpty { null })
