@@ -421,7 +421,7 @@ private fun MessageRow(m: ChatMessage, haptics: Haptics, agentName: String, cron
                 IconButton(onClick = { haptics.tick(); clipboard.setText(AnnotatedString(m.text)) }, modifier = Modifier.size(32.dp).alpha(0.6f)) {
                   Icon(Icons.Filled.ContentCopy, stringResource(R.string.chat_copy), Modifier.size(16.dp))
                 }
-                IconButton(onClick = { haptics.tick(); onReply(ReplyQuote(m.text, fromAgent = true, cron = cron)) }, modifier = Modifier.size(32.dp).alpha(0.6f)) {
+                IconButton(onClick = { haptics.tick(); onReply(ReplyQuote(m.text, fromAgent = true, cron = cron || m.cronReport)) }, modifier = Modifier.size(32.dp).alpha(0.6f)) {
                   Icon(Icons.AutoMirrored.Filled.Reply, stringResource(R.string.chat_reply), Modifier.size(16.dp))
                 }
               }

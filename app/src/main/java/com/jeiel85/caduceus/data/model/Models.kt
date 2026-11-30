@@ -114,6 +114,8 @@ data class ChatMessage(
   val images: List<ByteArray> = emptyList(),
   /** The message this user message answers; [text] is then the user's own words only. */
   val reply: ReplyQuote? = null,
+  /** A scheduled run's report (the continued cron session's answer): a reply to it is framed as reference only (D-019). */
+  val cronReport: Boolean = false,
 )
 
 /**

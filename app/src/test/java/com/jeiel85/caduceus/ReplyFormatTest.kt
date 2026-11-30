@@ -1,5 +1,6 @@
 package com.jeiel85.caduceus
 
+import com.jeiel85.caduceus.data.model.ChatMessage
 import com.jeiel85.caduceus.data.model.ReplyQuote
 import com.jeiel85.caduceus.data.model.Role
 import com.jeiel85.caduceus.data.net.ReplyFormat
@@ -63,6 +64,17 @@ class ReplyFormatTest {
     )
     // snake_case stays as written.
     assertEquals("run cron_check now", com.jeiel85.caduceus.ui.chat.MarkdownParser.plain("run cron_check now"))
+  }
+
+  @Test fun aContinuedCronSessionMarksOnlyTheRunsAnswerAsAReport() {
+    val loaded = listOf(
+      ChatMessage("1", Role.USER, "cron prompt"),
+      ChatMessage("2", Role.ASSISTANT, "report: deploy now"),
+      ChatMessage("3", Role.USER, "why?"),
+      ChatMessage("4", Role.ASSISTANT, "because"),
+    )
+    val shown = ChatViewModel.cronReport(ChatViewModel.withoutPrompt(loaded))
+    assertEquals(listOf("2" to true, "3" to false, "4" to false), shown.map { it.key to it.cronReport })
   }
 
   @Test fun storedUserMessagesShowTheirQuote() {

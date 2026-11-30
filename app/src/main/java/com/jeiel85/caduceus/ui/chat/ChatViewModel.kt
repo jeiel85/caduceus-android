@@ -136,7 +136,7 @@ class ChatViewModel(
       val history = res.optJSONArray("messages")
       val msgs = if (history != null && (initial || _state.value.messages.isEmpty())) {
         (0 until history.length()).mapNotNull { i -> history.optJSONObject(i)?.let(::historyMessage) }
-          .let { if (hidePrompt) withoutPrompt(it) else it }
+          .let { if (hidePrompt) cronReport(withoutPrompt(it)) else it }
       } else _state.value.messages
       _state.update {
         it.copy(
@@ -381,6 +381,15 @@ class ChatViewModel(
     internal fun withoutPrompt(msgs: List<ChatMessage>): List<ChatMessage> {
       val i = msgs.indexOfFirst { it.role == Role.USER }
       return if (i < 0) msgs else msgs.filterIndexed { j, _ -> j != i }
+    }
+
+    /**
+     * A continued cron session's [msgs] (prompt already left out) with the run's own answer marked as a report:
+     * the bot's messages before anything the user wrote. Later answers are ordinary conversation.
+     */
+    internal fun cronReport(msgs: List<ChatMessage>): List<ChatMessage> {
+      val firstUser = msgs.indexOfFirst { it.role == Role.USER }.let { if (it < 0) msgs.size else it }
+      return msgs.mapIndexed { i, m -> if (i < firstUser && m.role == Role.ASSISTANT) m.copy(cronReport = true) else m }
     }
 
     /** 1 s, 2 s, 4 s … capped at 30 s, ±20 % so several clients do not retry in lockstep. */
