@@ -1,0 +1,1 @@
+Notifications now use the language chosen in the app, not the phone's. Cron results, replies, approvals and update notices followed the phone's language when Settings picked another one. A language change applies to the next notification right away.

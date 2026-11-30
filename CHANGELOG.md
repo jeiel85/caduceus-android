@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.5.1 - 2026-11-30
 
 - Fix: notifications (cron results, replies, approvals, update notices) and their channel names followed the phone's language even when Settings set another app language. They now use the app language, and a change applies to the next notification without restarting the app.
 
