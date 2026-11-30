@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.10.0 - 2026-11-30
+
+- New: bots show their profile pictures in the Chats list and on Home. The app asks the server for each profile's avatar (`profiles.get_asset`, the picture Hermes Desktop shows too); a bot without one keeps its coloured initial. Pictures are fetched again whenever the overview reloads, and are decoded at avatar size so a large picture cannot use up memory.
+- New: change or remove a bot's profile picture from the ⋮ menu of its conversation. The photo's centre is cut square (at most 640 px) and stored on your server as the bot's avatar (`profiles.set_asset`), so it works without Telegram. With hermes-setting's `bot-avatar-sync` timer the bot's Telegram picture follows within a few minutes, and a picture changed with @BotFather comes back to the app.
+
 ## v0.9.0 - 2026-11-30
 
 - New: reply to a message, as in Telegram. Tap the reply arrow under a bot message, or tap your own message and choose Reply; the quote shows above the message box (X cancels) and inside your bubble once sent. Hermes receives it the way it receives a Telegram reply (`[Replying to your previous message: "…"]` before your words, the whole message quoted), so "올려" under a draft now tells the agent which draft you mean. A reply to a cron result is marked as a past report, not a new instruction. Replies stored in the history, including ones made in Telegram, show as quotes too.

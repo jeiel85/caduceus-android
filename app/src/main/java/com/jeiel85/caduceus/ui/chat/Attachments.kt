@@ -50,6 +50,21 @@ object ImagePrep {
     return PreparedImage(jpeg, jpeg(thumb, THUMB_QUALITY))
   }
 
+  /** Edge of a bot's profile picture: Telegram shows them at 640 px at most. */
+  const val AVATAR_EDGE = 640
+
+  /**
+   * Blocking: [uri] as a square JPEG profile picture (the centre of the photo, at most [AVATAR_EDGE] px),
+   * or null when the file is not a readable image.
+   */
+  fun avatar(resolver: ContentResolver, uri: Uri): ByteArray? {
+    val src = decode(resolver, uri, AVATAR_EDGE * 2) ?: return null
+    val side = minOf(src.width, src.height)
+    val square = Bitmap.createBitmap(src, (src.width - side) / 2, (src.height - side) / 2, side, side)
+    val edge = minOf(side, AVATAR_EDGE)
+    return jpeg(if (edge == side) square else Bitmap.createScaledBitmap(square, edge, edge, true), QUALITY)
+  }
+
   /** A small preview of [uri] for the attachment chip; null when it cannot be read. */
   fun thumbnail(resolver: ContentResolver, uri: Uri): Bitmap? = decode(resolver, uri, THUMB_EDGE)
 

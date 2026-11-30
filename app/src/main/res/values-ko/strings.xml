@@ -331,4 +331,10 @@
   <string name="settings_alert_log_caption">서버의 스크립트가 텔레그램으로 바로 보내는 알림(메일 분류, 저장소 감시 등)은 Hermes를 거치지 않습니다. 그 알림을 이 폴더의 alerts-YYYY-MM-DD.log 파일에도 남기면, 15분 확인 때 보낸 봇 이름으로 알려 드립니다. 비워 두면 확인하지 않습니다.</string>
   <string name="settings_alert_log_save">저장</string>
   <string name="settings_alert_log_saved">저장했습니다</string>
+  <string name="avatar_change">프로필 사진 바꾸기</string>
+  <string name="avatar_remove">프로필 사진 지우기</string>
+  <string name="avatar_saved">프로필 사진을 바꿨습니다. 텔레그램 봇에는 몇 분 안에 반영됩니다.</string>
+  <string name="avatar_removed">프로필 사진을 지웠습니다.</string>
+  <string name="avatar_unreadable">사진을 읽을 수 없습니다.</string>
+  <string name="avatar_failed">프로필 사진을 바꾸지 못했습니다: %1$s</string>
 </resources>

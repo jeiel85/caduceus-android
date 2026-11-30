@@ -1,6 +1,7 @@
 package com.jeiel85.caduceus.ui
 
 import android.app.Application
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.jeiel85.caduceus.container
@@ -135,6 +136,10 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
   val toast: StateFlow<String?> = _toast.asStateFlow()
   private val seenPrefs = app.getSharedPreferences("bot_seen", android.content.Context.MODE_PRIVATE)
   private val _seenTick = MutableStateFlow(0)
+  private val _avatars = MutableStateFlow<Map<String, androidx.compose.ui.graphics.ImageBitmap>>(emptyMap())
+  /** Each bot's picture by profile name (`profiles.get_asset`); a bot without one is absent and shows its initial. */
+  val avatars: StateFlow<Map<String, androidx.compose.ui.graphics.ImageBitmap>> = _avatars.asStateFlow()
+  private var avatarServer: String? = null
   private var lastBots: List<com.jeiel85.caduceus.ui.chat.BotRow> = emptyList()
   /** The chat tab's bots (docs/DECISIONS.md D-016): one row per profile, from the recent sessions and host alerts. */
   val bots: StateFlow<List<com.jeiel85.caduceus.ui.chat.BotRow>> =
@@ -188,8 +193,51 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
       c.store.activeServerId?.let { c.botNames.put(it, profiles) }
       val cron = runCatching { withApi { it.cronJobs() } }.getOrDefault(emptyList())
       Overview(status, profiles.sortedByDescending { it.isDefault }, cron)
-    }.onSuccess { o -> _overview.value = o }
+    }.onSuccess { o -> _overview.value = o; loadAvatars(o.profiles.map { it.name }) }
       .onFailure { e -> _overview.update { it.copy(loading = false, error = e.message) } }
+  }
+
+  /**
+   * Fetches each bot's avatar over the gateway socket. Best effort: a failed call keeps the picture
+   * already shown, a `found: false` removes it, and another server's pictures are dropped first.
+   */
+  private fun loadAvatars(names: List<String>) = viewModelScope.launch {
+    val server = c.store.activeServerId
+    if (server != avatarServer) { avatarServer = server; _avatars.value = emptyMap() }
+    val socket = runCatching { c.connection.socket() }.getOrNull() ?: return@launch
+    val startedAt = avatarEdits
+    val next = _avatars.value.filterKeys { it in names }.toMutableMap()
+    for (name in names.filter { it.isNotEmpty() }) {
+      val res = runCatching {
+        socket.call("profiles.get_asset", org.json.JSONObject().put("name", name).put("asset", "avatar"), timeoutMs = 15_000)
+      }.getOrNull() ?: continue
+      val bytes = com.jeiel85.caduceus.data.net.ProfileAvatar.bytes(res)
+      if (bytes == null) { next.remove(name); continue }
+      withContext(Dispatchers.Default) { com.jeiel85.caduceus.data.net.ProfileAvatar.decode(bytes) }
+        ?.let { next[name] = it.asImageBitmap() }
+    }
+    if (c.store.activeServerId != server) return@launch
+    // A picture changed or removed in the app while this load ran is newer than what the load read.
+    _avatars.update { cur ->
+      editedAt.filterValues { it > startedAt }.keys.fold(next) { m, p -> m.also { cur[p]?.let { b -> it[p] = b } ?: it.remove(p) } }
+    }
+  }
+
+  /** Bumped by every successful [setAvatar]; [editedAt] keeps the value per profile, so a load that started earlier keeps the edit. */
+  private var avatarEdits = 0L
+  private val editedAt = HashMap<String, Long>()
+
+  /**
+   * Stores [jpeg] as [profile]'s avatar on the server (`profiles.set_asset`), or removes it when null.
+   * The server's bot-avatar sync passes it on to the bot's Telegram profile within a few minutes.
+   */
+  suspend fun setAvatar(profile: String, jpeg: ByteArray?): Result<Unit> = runCatching {
+    val socket = c.connection.socket()
+    socket.call("profiles.set_asset", com.jeiel85.caduceus.data.net.ProfileAvatar.setParams(profile, jpeg), timeoutMs = 30_000)
+    val shown = jpeg?.let { withContext(Dispatchers.Default) { com.jeiel85.caduceus.data.net.ProfileAvatar.decode(it) } }
+    editedAt[profile] = ++avatarEdits
+    _avatars.update { if (shown == null) it - profile else it + (profile to shown.asImageBitmap()) }
+    Unit
   }
 
   fun refreshSessions() = viewModelScope.launch {

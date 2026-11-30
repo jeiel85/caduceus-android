@@ -248,6 +248,7 @@ fun AppRoot(main: MainViewModel = viewModel(), dash: DashboardViewModel = viewMo
             titleOverride = r.label,
             history = ts.blocks, hasOlder = ts.hasOlder, loadingOlder = ts.loadingOlder, onLoadOlder = thread::loadOlder,
             onNewConversation = { route = Route.Thread(r.serverId, r.profile, r.label, fresh = true) },
+            avatar = rememberAvatarEdit(dash, r.profile),
           )
         }
       }
@@ -273,6 +274,7 @@ fun AppRoot(main: MainViewModel = viewModel(), dash: DashboardViewModel = viewMo
 @Composable
 private fun MainScaffold(main: MainViewModel, dash: DashboardViewModel, admin: AdminViewModel, link: LinkState, tab: Tab, onTab: (Tab) -> Unit, go: (Route) -> Unit) {
   val bots by dash.bots.collectAsStateWithLifecycle()
+  val avatars by dash.avatars.collectAsStateWithLifecycle()
   var byBot by rememberSaveable { mutableStateOf(true) }
   val servers by main.servers.collectAsStateWithLifecycle()
   val pairing by admin.pairing.collectAsStateWithLifecycle()
@@ -373,19 +375,23 @@ private fun MainScaffold(main: MainViewModel, dash: DashboardViewModel, admin: A
         return@Box
       }
       when (pageTab) {
-        Tab.HOME -> HomeScreen(
-          serverName = active?.name ?: "", version = (link as? LinkState.Online)?.version, overview = overview,
-          onRefresh = { dash.refreshOverview(); admin.loadPairing() }, onNewChat = { p -> main.activeId?.let { go(Route.Thread(it, p.name, p.label, fresh = true)) } }, onOpenCron = { select(Tab.CRON) },
-          pendingPairings = pendingPairings, onOpenPairing = { go(Route.Admin(AdminPage.MESSAGING)) },
-        )
-        Tab.CHATS -> SessionsScreen(
-          sessions, overview.profiles, bots, byBot, onByBot = { byBot = it },
-          onOpenBot = { b -> main.activeId?.let { go(Route.Thread(it, b.profile.name, b.profile.label)) } },
-          onQuery = dash::setQuery,
-          onRefresh = { dash.refreshOverview(); dash.refreshSessions() }, onOpen = { go(Route.Chat(it.id, it.profile, it.title)) },
-          onRename = { s, t -> dash.renameSession(s, t, renamed) }, onDelete = { dash.deleteSession(it, deleted) },
-          onLoadMore = dash::loadMoreSessions,
-        )
+        Tab.HOME -> androidx.compose.runtime.CompositionLocalProvider(com.jeiel85.caduceus.ui.home.LocalBotAvatars provides avatars) {
+          HomeScreen(
+            serverName = active?.name ?: "", version = (link as? LinkState.Online)?.version, overview = overview,
+            onRefresh = { dash.refreshOverview(); admin.loadPairing() }, onNewChat = { p -> main.activeId?.let { go(Route.Thread(it, p.name, p.label, fresh = true)) } }, onOpenCron = { select(Tab.CRON) },
+            pendingPairings = pendingPairings, onOpenPairing = { go(Route.Admin(AdminPage.MESSAGING)) },
+          )
+        }
+        Tab.CHATS -> androidx.compose.runtime.CompositionLocalProvider(com.jeiel85.caduceus.ui.home.LocalBotAvatars provides avatars) {
+          SessionsScreen(
+            sessions, overview.profiles, bots, byBot, onByBot = { byBot = it },
+            onOpenBot = { b -> main.activeId?.let { go(Route.Thread(it, b.profile.name, b.profile.label)) } },
+            onQuery = dash::setQuery,
+            onRefresh = { dash.refreshOverview(); dash.refreshSessions() }, onOpen = { go(Route.Chat(it.id, it.profile, it.title)) },
+            onRename = { s, t -> dash.renameSession(s, t, renamed) }, onDelete = { dash.deleteSession(it, deleted) },
+            onLoadMore = dash::loadMoreSessions,
+          )
+        }
         Tab.CRON -> {
           val started = stringResource(R.string.cron_triggered, "%s")
           CronScreen(
@@ -503,4 +509,30 @@ private fun LinkBanner(link: LinkState, onRetry: () -> Unit, onEdit: () -> Unit)
       else -> Button(onClick = onRetry) { Text(stringResource(R.string.action_connect)) }
     }
   }
+}
+
+/** Change or remove [profile]'s picture from its conversation; the outcome is a short toast. */
+@Composable
+private fun rememberAvatarEdit(dash: DashboardViewModel, profile: String): com.jeiel85.caduceus.ui.chat.AvatarEdit {
+  val avatars by dash.avatars.collectAsStateWithLifecycle()
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  fun toast(text: String) = android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_LONG).show()
+  fun apply(jpeg: ByteArray?, done: Int) = scope.launch {
+    dash.setAvatar(profile, jpeg)
+      .onSuccess { toast(context.getString(done)) }
+      .onFailure { e -> toast(context.getString(R.string.avatar_failed, e.message ?: e.javaClass.simpleName)) }
+  }
+  return com.jeiel85.caduceus.ui.chat.AvatarEdit(
+    hasPicture = profile in avatars,
+    onPick = { uri ->
+      scope.launch {
+        val jpeg = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+          com.jeiel85.caduceus.ui.chat.ImagePrep.avatar(context.contentResolver, uri)
+        }
+        if (jpeg == null) toast(context.getString(R.string.avatar_unreadable)) else apply(jpeg, R.string.avatar_saved)
+      }
+    },
+    onRemove = { apply(null, R.string.avatar_removed) },
+  )
 }

@@ -186,8 +186,13 @@ private fun ProfileCard(p: Profile, onNewChat: (Profile) -> Unit) {
   val src = remember { MutableInteractionSource() }
   GlassCard(Modifier.pressScale(src, 0.98f)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-      Box(Modifier.size(42.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
-        Icon(if (p.isDefault) Icons.Filled.Bolt else Icons.Filled.SmartToy, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+      val picture = LocalBotAvatars.current[p.name]
+      if (picture != null) {
+        androidx.compose.foundation.Image(picture, p.label, Modifier.size(42.dp).clip(CircleShape), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+      } else {
+        Box(Modifier.size(42.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
+          Icon(if (p.isDefault) Icons.Filled.Bolt else Icons.Filled.SmartToy, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+        }
       }
       Spacer(Modifier.size(12.dp))
       Column(Modifier.weight(1f)) {
@@ -356,9 +361,18 @@ private fun BotListRow(b: BotRow, onOpen: () -> Unit) {
   }
 }
 
-/** A bot's round avatar: the first letter of its name on a colour of its own. */
+/** Each bot's picture by profile name, provided where bots are listed (DashboardViewModel.avatars). */
+val LocalBotAvatars = androidx.compose.runtime.compositionLocalOf<Map<String, androidx.compose.ui.graphics.ImageBitmap>> { emptyMap() }
+
+/** A bot's round avatar: its picture when the server has one, else the first letter of its name on a colour of its own. */
 @Composable
 fun BotAvatar(p: Profile, size: androidx.compose.ui.unit.Dp) {
+  LocalBotAvatars.current[p.name]?.let { img ->
+    androidx.compose.foundation.Image(
+      img, p.label, Modifier.size(size).clip(CircleShape), contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+    )
+    return
+  }
   val palette = listOf(Color(0xFF5B6CC9), Color(0xFF2E8B7A), Color(0xFFC9624B), Color(0xFF3F7CB8), Color(0xFF8A5CB8), Color(0xFFB8863F))
   val bg = palette[Math.floorMod(p.name.hashCode(), palette.size)]
   Box(Modifier.size(size).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
