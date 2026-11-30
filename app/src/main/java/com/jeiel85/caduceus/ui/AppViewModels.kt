@@ -45,7 +45,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
   val activeId: String? get() = c.store.activeServerId
 
-  init { c.store.activeServerId?.let { id -> c.store.get(id)?.let { connect(it) } } }
+  init {
+    c.store.activeServerId?.let { id -> c.store.get(id)?.let { connect(it) } }
+    // Online to a server: ntfy delivery is turned on the first time, or brought in step (D-017).
+    viewModelScope.launch {
+      link.collect { st ->
+        val api = c.connection.api
+        if (st is LinkState.Online && api != null) {
+          try {
+            c.ntfySync.connected(app, st.server, api)
+          } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+          } catch (e: Exception) {
+            android.util.Log.w("MainViewModel", "ntfy setup skipped: ${e.javaClass.simpleName}")
+          }
+        }
+      }
+    }
+  }
 
   fun setTheme(mode: ThemeMode) {
     _theme.value = mode

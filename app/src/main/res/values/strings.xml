@@ -273,18 +273,27 @@
   <string name="settings_notif_open">Open notification settings</string>
   <string name="notif_push_title">Hermes</string>
   <string name="ntfy_title">Instant results through ntfy</string>
+  <string name="ntfy_switch">Every alert through ntfy</string>
   <string name="ntfy_register_description">Hermes cron results</string>
-  <string name="ntfy_missing">Install the ntfy app to get the cron results Hermes sends right away instead of within 15 minutes. Hermes needs ntfy delivery turned on.</string>
+  <string name="ntfy_missing">Install the ntfy app to get cron results the moment Hermes sends them instead of within 15 minutes. Then turn this on and the app sets up Hermes for you.</string>
   <string name="ntfy_install">How to install ntfy</string>
-  <string name="ntfy_off_caption">Creates a Caduceus topic in ntfy for Hermes to deliver cron results to. A run also found by the 15-minute check is notified once.</string>
-  <string name="ntfy_register">Receive with %1$s</string>
+  <string name="ntfy_off_caption">When on, the app signs in to each saved server and sets up Hermes itself: every profile gets ntfy settings (NTFY_SERVER_URL and a random NTFY_TOPIC), and every cron job also delivers to this phone, keeping the targets it has (Telegram and others). New jobs are added at the next check. Profiles that already have their own ntfy setup are left as they are. Turning it off removes only what the app added. Replies and approval requests in Telegram chats stay in Telegram; this path does not copy them.</string>
   <string name="ntfy_waiting">Waiting for ntfy to answer.</string>
-  <string name="ntfy_failed">ntfy refused the registration. Try again.</string>
-  <string name="ntfy_on">Connected to %1$s · topic %2$s</string>
-  <string name="ntfy_snippet"># Hermes profile .env (e.g. ~/.hermes/profiles/writer/.env)\nNTFY_SERVER_URL=%1$s\nNTFY_TOPIC=%2$s\n# Add the target to a cron job (keep its current targets)\nhermes -p writer cron edit &lt;job_id&gt; --deliver telegram,ntfy:%3$s\n# Restart the gateway\nhermes -p writer gateway restart</string>
-  <string name="ntfy_copy">Copy Hermes settings</string>
-  <string name="ntfy_off">Disconnect ntfy</string>
-  <string name="ntfy_on_caption">Apply this to Hermes on your server and cron results arrive at once. Anyone who knows the topic name can send these notifications, so keep it private. On ntfy.sh the content passes through the ntfy.sh server.</string>
+  <string name="ntfy_failed">ntfy refused the registration.</string>
+  <string name="ntfy_lost">ntfy dropped this phone\'s registration.</string>
+  <string name="ntfy_retry">Try again</string>
+  <string name="ntfy_receiving">Receiving with %1$s</string>
+  <string name="ntfy_applying">Setting up Hermes…</string>
+  <string name="ntfy_server_applied">%1$s: set up in %2$d profiles, %3$d cron jobs deliver here</string>
+  <string name="ntfy_server_skipped">%1$s: left alone with their jobs (own ntfy setup): %2$s</string>
+  <string name="ntfy_server_refused">%1$s: the server would not save ntfy settings in %2$s: %3$s</string>
+  <string name="ntfy_server_jobs_failed">%1$s: the server would not change the targets of %2$d cron jobs</string>
+  <string name="ntfy_server_removing">%1$s: still being put back on the server</string>
+  <string name="ntfy_server_error">%1$s: not finished (%2$s). Tried again later.</string>
+  <string name="ntfy_err_auth">sign-in needed</string>
+  <string name="ntfy_err_unreachable">not reachable</string>
+  <string name="ntfy_err_host_key">SSH host key changed</string>
+  <string name="ntfy_on_caption">Cron results also come to this phone through ntfy at once. Anyone who knows the topic name can send these notifications, so the app does not show it. On ntfy.sh the content passes through the ntfy.sh server as plain text. Replies and approval requests in Telegram chats are not copied here.</string>
   <!-- Notification center (ui/notify/NotificationCenterScreen.kt) -->
   <string name="center_title">Notifications</string>
   <string name="center_unread">Notifications, %1$d new</string>

@@ -156,6 +156,7 @@
 | 알림에 실행 결과 담기 | v0.4.2, v0.5 | 그 실행의 최신 행(`/runs?limit=1&profile=`)이 세션이면 마지막 답변, 출력 문서(`cron_output:`, 스크립트 전용·모니터)면 그 미리보기의 본문. 접힌 알림은 결과의 줄을 ` · `로 이어 한 줄에, 펼치면 상태와 결과 |
 | 조용한 실행은 알리지 않음 | v0.5 | Hermes가 아무것도 보내지 않은 실행(답이 `[SILENT]`, 모니터 출력 변화 없음, 스크립트 출력 없음)은 `last_status`가 `ok`일 때 알리지 않음. 2시간마다 도는 "GitHub CI 감시"가 매번 "완료"만 알리던 원인 |
 | ntfy(UnifiedPush)로 크론 결과 즉시 받기 | v0.3 | Hermes 내장 ntfy 플랫폼이 보내고 ntfy 앱이 전달(D-013). 15분 확인과 같은 실행은 한 번만 알림 |
+| ntfy 원터치 설정("모든 알림을 ntfy로") | v0.7 | 스위치 하나로 등록 → 서버마다 `PUT /api/env`(프로필별 `NTFY_SERVER_URL`·무작위 `NTFY_TOPIC`) → 모든 크론 `deliver`에 `ntfy:<up토픽>` 덧붙이기(`PUT /api/cron/jobs/{id}`). 새 작업은 15분 확인·연결 때 맞춤, 끄면 앱이 넣은 것만 되돌림. 자체 ntfy 설정이 있는 프로필은 건드리지 않고, 서버가 거절하면 이유를 화면에 표시. 게이트웨이 재시작 없음(크론 실행마다 `.env`를 다시 읽음). 처음 연결 때 ntfy가 설치돼 있으면 켜짐(D-017) |
 | Hermes를 거치지 않는 서버 알림(메일 분류·저장소 감시 등) | v0.6 | 설정의 "서버 알림 로그" 폴더(`alerts-YYYY-MM-DD.log`, 머리줄 `[프로필]`)를 15분 확인 때 `/api/fs/list`·`read-text`로 읽음. ntfy로 `caduceus.alert` JSON이 오면 즉시, 두 경로 중복은 한 번만(D-015) |
 | 알림을 봇 이름으로 | v0.6 | `profile.yaml`의 `bot_title`/`display_name`(D-016). 누르면 그 봇 대화방 |
 | FCM 푸시 | 보류 | 서버에 Firebase 키·중계가 필요(D-003, D-013) |
@@ -216,11 +217,11 @@ com.jeiel85.caduceus
 │   ├── notify/AlertHistory       알림 센터 목록(30일·200개, 이 휴대폰에만), 목록 규칙(AlertHistoryLog)
 │   ├── notify/NotificationCenterScreen 알림 센터 화면, 메인 화면의 종 아이콘(새 알림 수)
 │   ├── chat/ChatScreen, Markdown 대화 화면, 마크다운 파서·렌더러
-│   ├── settings/SettingsScreen   서버 관리, 테마, 정보
+│   ├── settings/SettingsScreen   서버 관리, 테마, 알림(크론·서버 알림 로그·ntfy 스위치와 서버별 적용 상태), 정보
 │   ├── components/               브랜드 마크, 상태 점·알약, 카드
 │   └── theme/                    색·글꼴·모양
 ├── watch/                        CronWatch(실행 비교 규칙), AlertLog(서버 알림 로그 해석·비교), ActivityCheck(저장된 서버 한 바퀴 확인), ActivityWorker(15분 WorkManager·설정)
-├── push/                         UnifiedPush(라이브러리 없는 등록·확인 응답), PushState, PushReceiver(토큰 확인), PushMessage(Hermes 크론 전달문 해석), RecentAlerts(중복 알림 막기)
+├── push/                         UnifiedPush(라이브러리 없는 등록·확인 응답), PushState, PushReceiver(토큰 확인), PushMessage(Hermes 크론 전달문 해석), RecentAlerts(중복 알림 막기), NtfySetup(한 서버에 ntfy 적용·되돌리기 규칙, `deliver` 편집, 앱이 바꾼 것의 기록 NtfyRecord), NtfySync(스위치·서버별 기록·오류, 저장된 서버 전체 맞추기, NtfySyncWorker 일회성 WorkManager)
 └── update/                       채널별 구현. play: StoreUpdates(Play In-App Updates로 묻기·등록정보 열기, D-014), UpdateWorker(12시간 확인·알림), UpdateSection(설정·배너). github: UpdateModel(update.json·상태·정책), GithubUpdates(확인·다운로드·검증·설치), UpdateWorker(12시간 확인·알림·설치 결과), UpdateSection(설정·배너)
 ```
 
@@ -234,6 +235,7 @@ com.jeiel85.caduceus
 | 네이티브 로그인 계약(쿠키·PKCE·코드 교환·만료) | MockWebServer로 v0.23.4 응답 재현 (`AuthFlowTest`) |
 | 마크다운 파서, 주소 정규화, 사설망 판정, 저장 형식 왕복, JSON-RPC 분배 | Robolectric 단위 테스트 (`CoreLogicTest`) |
 | 토큰 로그인, 프록시 헤더·진단, 키 분실, 세션 페이지, 백오프, clarify, 표 | MockWebServer + Robolectric (`RefinementTest`) |
+| ntfy 원터치(적용·되돌리기, 자체 설정 보존, 거절·중단 처리, 15분 확인의 새 작업) | MockWebServer로 `/api/env`·`PUT /api/cron/jobs` 재현 (`NtfySetupTest`) |
 | GitHub 채널 버전 비교 | 채널 전용 단위 테스트 |
 | 탭 스와이프(빠른 짧은 튕김·느린 드래그·가로 스크롤 자식), 하단 바 표시 위치 | Robolectric + Compose 터치 입력 (`TabPagerGestureTest`, `TabPagerTest`). 에뮬레이터 `input swipe`는 앱이 이벤트를 읽는 시점으로 시각이 찍혀 놓는 속도가 0으로 잡히므로 튕김 판정은 이 테스트로 확인 |
 | 화면·흐름 전체 | `tools/fake-hermes`(가짜 대시보드 + SSH 서버) + 에뮬레이터 |
@@ -285,7 +287,8 @@ com.jeiel85.caduceus
 | 상태 | `GET /api/status` |
 | 프로필 | `GET /api/profiles` |
 | 세션 목록·검색 | `GET /api/sessions?order=recent&limit=(≤100)&offset=&profile=` → `{sessions, total}`, `GET /api/sessions/search?q=`(페이지 없음) |
-| 크론 | `GET /api/cron/jobs`, `POST /api/cron/jobs/{id}/trigger|pause|resume` |
+| 크론 | `GET /api/cron/jobs`, `POST /api/cron/jobs/{id}/trigger|pause|resume`, `PUT /api/cron/jobs/{id}?profile=` `{"updates":{"deliver":…}}`(ntfy 원터치, D-017) |
+| 프로필 `.env` | `GET /api/env?profile=`(키별 `is_set`만 읽음), `PUT /api/env` `{key, value, profile}`, `DELETE /api/env` `{key, profile}`(없으면 404) — ntfy 원터치에서 `NTFY_SERVER_URL`·`NTFY_TOPIC`만 |
 | WS 티켓 | `POST /api/auth/ws-ticket` |
 
 ---
@@ -330,7 +333,7 @@ com.jeiel85.caduceus
 - **승인 표시:** 서버가 가린(redacted) 명령을 그대로 보여 주고, 앱이 따로 해석하지 않습니다.
 - **세션 토큰·프록시 헤더:** 비밀번호와 같이 Keystore로 암호화해 둡니다. 연결 화면은 저장된 헤더의 이름만 보여 줍니다.
 - **알림:** 승인·질문·답변·크론 알림은 기기 안에서 만듭니다. 크론 확인은 사용자가 저장한 서버에만 접속합니다(앱에 저장된 로그인 사용, SSH 터널 서버 제외). Android 13 이상에서는 앱을 처음 열 때(크론 알림이 켜져 있으면)나 첫 메시지를 보낼 때 한 번 알림 권한을 묻습니다.
-- **ntfy(선택):** 켜면 Hermes가 ntfy 서버의 토픽으로 크론 결과를 평문으로 보내고 ntfy 앱이 Caduceus에 넘깁니다. 내용이 그 ntfy 서버를 지나므로 ntfy.sh 대신 자체 서버를 쓸 수 있고, 토픽 이름이 유일한 비밀입니다. Caduceus는 자신이 등록한 토큰이 붙은 방송만 받습니다. Hermes가 받는 쪽 토픽(`NTFY_TOPIC`)은 푸시 토픽과 다른 무작위 이름이라, 폰에 오는 내용이 에이전트 입력으로 되돌아가지 않습니다.
+- **ntfy(선택):** 켜면 Hermes가 ntfy 서버의 토픽으로 크론 결과를 평문으로 보내고 ntfy 앱이 Caduceus에 넘깁니다. 내용이 그 ntfy 서버를 지나므로 ntfy.sh 대신 자체 서버를 쓸 수 있고, 토픽 이름이 유일한 비밀입니다. Caduceus는 자신이 등록한 토큰이 붙은 방송만 받습니다. Hermes가 받는 쪽 토픽(`NTFY_TOPIC`)은 푸시 토픽과 다른 무작위 이름이라, 폰에 오는 내용이 에이전트 입력으로 되돌아가지 않습니다. 원터치 설정(D-017)에서 앱은 이 토픽을 프로필마다 128비트 무작위로 만들어 서버에만 쓰고 휴대폰에는 남기지 않으며, 푸시 토픽도 화면에 보여 주지 않습니다. 앱이 서버에 쓰는 것은 `NTFY_SERVER_URL`·`NTFY_TOPIC`과 크론 `deliver`의 `ntfy:` 대상뿐이고, 무엇을 썼는지 기록해 끌 때 그것만 지웁니다.
 
 ---
 

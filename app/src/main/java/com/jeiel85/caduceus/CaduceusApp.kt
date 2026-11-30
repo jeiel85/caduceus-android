@@ -37,6 +37,13 @@ class AppContainer(context: Context) {
   val recentAlerts = com.jeiel85.caduceus.push.RecentAlerts(context.getSharedPreferences("recent_alerts", Context.MODE_PRIVATE))
   /** Bot names per server for notifications raised in the background. */
   val botNames = com.jeiel85.caduceus.data.store.BotNames(context.getSharedPreferences("bot_names", Context.MODE_PRIVATE))
+  /** "Every alert through ntfy": Hermes' ntfy settings and cron targets kept in step (docs/DECISIONS.md D-017). */
+  val ntfySync by lazy {
+    val app = context.applicationContext
+    com.jeiel85.caduceus.push.NtfySync(app.getSharedPreferences("ntfy_sync", Context.MODE_PRIVATE), store, http, connection) {
+      com.jeiel85.caduceus.push.PushState(app).endpoint?.let(com.jeiel85.caduceus.push.NtfyTarget::from)
+    }
+  }
   /** A chat to open from a tapped notification; consumed by AppRoot. */
   val openChat = kotlinx.coroutines.flow.MutableStateFlow<com.jeiel85.caduceus.ui.notify.OpenChat?>(null)
 }

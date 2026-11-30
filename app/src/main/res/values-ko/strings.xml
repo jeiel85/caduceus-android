@@ -268,18 +268,27 @@
   <string name="settings_notif_open">알림 설정 열기</string>
   <string name="notif_push_title">Hermes</string>
   <string name="ntfy_title">ntfy로 바로 받기</string>
+  <string name="ntfy_switch">모든 알림을 ntfy로</string>
   <string name="ntfy_register_description">Hermes 크론 결과</string>
-  <string name="ntfy_missing">ntfy 앱을 설치하면 Hermes가 보내는 크론 결과를 15분을 기다리지 않고 바로 받습니다. Hermes 쪽에서 ntfy 전달을 켜야 합니다.</string>
+  <string name="ntfy_missing">ntfy 앱을 설치하면 Hermes가 보내는 크론 결과를 15분을 기다리지 않고 바로 받습니다. 설치한 뒤 이 스위치를 켜면 앱이 Hermes 설정을 대신 바꿉니다.</string>
   <string name="ntfy_install">ntfy 설치 안내</string>
-  <string name="ntfy_off_caption">ntfy에 Caduceus용 토픽을 만들고, Hermes가 그 토픽으로 크론 결과를 보내게 합니다. 15분 확인과 같은 실행은 한 번만 알립니다.</string>
-  <string name="ntfy_register">%1$s로 받기</string>
+  <string name="ntfy_off_caption">켜면 앱이 저장된 서버마다 로그인해 Hermes를 직접 설정합니다. 프로필마다 ntfy 설정(NTFY_SERVER_URL, 무작위 NTFY_TOPIC)을 넣고, 모든 크론 작업의 전달 대상에 이 휴대폰을 덧붙입니다. 텔레그램 같은 기존 대상은 그대로 둡니다. 새로 생긴 작업은 다음 확인 때 덧붙입니다. 이미 자체 ntfy 설정이 있는 프로필은 건드리지 않습니다. 끄면 앱이 넣은 것만 지웁니다. 텔레그램 채팅에서 오가는 대화 답변과 승인 요청은 텔레그램 안에 있어 이 경로로 복제되지 않습니다.</string>
   <string name="ntfy_waiting">ntfy의 응답을 기다리는 중입니다.</string>
-  <string name="ntfy_failed">ntfy가 등록을 거절했습니다. 다시 시도하세요.</string>
-  <string name="ntfy_on">%1$s 연결됨 · 토픽 %2$s</string>
-  <string name="ntfy_snippet"># Hermes 프로필 .env (예: ~/.hermes/profiles/writer/.env)\nNTFY_SERVER_URL=%1$s\nNTFY_TOPIC=%2$s\n# 크론 작업에 전달 대상 추가 (기존 대상은 그대로 적기)\nhermes -p writer cron edit &lt;job_id&gt; --deliver telegram,ntfy:%3$s\n# 게이트웨이 다시 시작\nhermes -p writer gateway restart</string>
-  <string name="ntfy_copy">Hermes 설정 복사</string>
-  <string name="ntfy_off">ntfy 끊기</string>
-  <string name="ntfy_on_caption">위 내용을 서버의 Hermes에 적용하면 크론 결과가 바로 옵니다. 토픽 이름을 아는 사람은 이 알림을 보낼 수 있으니 공유하지 마세요. ntfy.sh를 쓰면 내용이 ntfy.sh 서버를 지나갑니다.</string>
+  <string name="ntfy_failed">ntfy가 등록을 거절했습니다.</string>
+  <string name="ntfy_lost">ntfy에서 이 휴대폰의 등록이 풀렸습니다.</string>
+  <string name="ntfy_retry">다시 시도</string>
+  <string name="ntfy_receiving">%1$s로 받는 중</string>
+  <string name="ntfy_applying">서버에 적용하는 중…</string>
+  <string name="ntfy_server_applied">%1$s: 프로필 %2$d개에 적용, 크론 작업 %3$d개가 이 휴대폰으로 전달</string>
+  <string name="ntfy_server_skipped">%1$s: %2$s 프로필은 자체 ntfy 설정이 있어 그대로 둠</string>
+  <string name="ntfy_server_refused">%1$s: 서버가 %2$s 프로필의 ntfy 설정 저장을 거부했습니다: %3$s</string>
+  <string name="ntfy_server_jobs_failed">%1$s: 서버가 크론 작업 %2$d개의 전달 대상을 바꾸지 않았습니다</string>
+  <string name="ntfy_server_removing">%1$s: 서버에서 되돌리는 중</string>
+  <string name="ntfy_server_error">%1$s: 마치지 못했습니다(%2$s). 나중에 다시 시도합니다.</string>
+  <string name="ntfy_err_auth">로그인 필요</string>
+  <string name="ntfy_err_unreachable">연결 안 됨</string>
+  <string name="ntfy_err_host_key">SSH 호스트 키가 바뀜</string>
+  <string name="ntfy_on_caption">크론 결과가 ntfy로 이 휴대폰에도 바로 옵니다. 토픽 이름을 아는 사람은 이 알림을 보낼 수 있어 앱은 토픽을 보여 주지 않습니다. ntfy.sh를 쓰면 내용이 평문으로 ntfy.sh 서버를 지나갑니다. 텔레그램 채팅의 대화 답변과 승인 요청은 여기로 복제되지 않습니다.</string>
   <!-- 알림 센터 (ui/notify/NotificationCenterScreen.kt) -->
   <string name="center_title">알림 센터</string>
   <string name="center_unread">알림 센터, 새 알림 %1$d개</string>

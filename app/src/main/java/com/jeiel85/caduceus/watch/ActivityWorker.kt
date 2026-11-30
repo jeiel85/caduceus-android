@@ -11,11 +11,18 @@ import androidx.work.WorkerParameters
 import com.jeiel85.caduceus.container
 import java.util.concurrent.TimeUnit
 
-/** Every 15 minutes on any network (Android may stretch it in Doze): notifies finished cron runs. */
+/**
+ * Every 15 minutes on any network (Android may stretch it in Doze): notifies finished cron runs, and
+ * keeps ntfy delivery in step (D-017) — the latter also when cron-result alerts are switched off.
+ */
 class ActivityWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
   override suspend fun doWork(): Result {
-    if (!WatchPrefs.cronAlerts(applicationContext)) return Result.success()
     val c = applicationContext.container
+    if (!WatchPrefs.cronAlerts(applicationContext)) {
+      if (c.ntfySync.needsUpkeep()) c.ntfySync.syncAll(upkeep = true) { isStopped }
+      ntfyCleanup()
+      return Result.success()
+    }
     ActivityCheck(
       c.http, c.store, c.connection, WatchPrefs.baselines(applicationContext),
       notify = { server, job, runSessionId, result ->
@@ -30,8 +37,18 @@ class ActivityWorker(context: Context, params: WorkerParameters) : CoroutineWork
         }
       },
       names = c.botNames::put,
+      ntfy = { server, api, jobs -> c.ntfySync.syncServer(server, api, jobs) },
     ).run { isStopped }
+    ntfyCleanup()
     return Result.success()
+  }
+
+  /** ntfy switched off and taken back everywhere: let the distributor go and drop the schedule if nothing else needs it. */
+  private fun ntfyCleanup() {
+    val sync = applicationContext.container.ntfySync
+    if (!sync.cleanedUp()) return
+    if (com.jeiel85.caduceus.push.PushState(applicationContext).token != null) com.jeiel85.caduceus.push.UnifiedPush.unregister(applicationContext)
+    ActivityScheduler.sync(applicationContext)
   }
 }
 
@@ -68,7 +85,8 @@ object ActivityScheduler {
   /** Idempotent: KEEP leaves an existing schedule alone, so opening the app does not postpone it. */
   fun sync(context: Context) {
     val wm = WorkManager.getInstance(context)
-    if (!WatchPrefs.cronAlerts(context)) {
+    // ntfy delivery needs the pass too: new jobs get the phone's topic, and turning it off is finished there.
+    if (!WatchPrefs.cronAlerts(context) && !context.container.ntfySync.needsUpkeep()) {
       wm.cancelUniqueWork(WORK_NAME)
       return
     }

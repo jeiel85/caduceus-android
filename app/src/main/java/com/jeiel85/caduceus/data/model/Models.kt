@@ -98,6 +98,8 @@ data class CronJob(
   val nextRunAt: String?,
   val lastError: String?,
   val prompt: String,
+  /** Hermes' comma-joined delivery targets (`telegram,ntfy:<topic>`); null when the server left it out. */
+  val deliver: String? = null,
 )
 
 enum class Role { USER, ASSISTANT, SYSTEM }
