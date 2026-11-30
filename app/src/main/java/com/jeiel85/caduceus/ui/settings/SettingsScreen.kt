@@ -53,7 +53,7 @@ import com.jeiel85.caduceus.ui.theme.ThemeMode
 import com.jeiel85.caduceus.ui.notify.notificationsAllowed
 import com.jeiel85.caduceus.ui.notify.openNotificationSettings
 import com.jeiel85.caduceus.ui.notify.rememberNotificationAsk
-import com.jeiel85.caduceus.push.NtfyTarget
+import com.jeiel85.caduceus.container
 import com.jeiel85.caduceus.push.PushState
 import com.jeiel85.caduceus.push.UnifiedPush
 import com.jeiel85.caduceus.update.UpdateSection
@@ -124,7 +124,7 @@ fun SettingsScreen(
     item { SectionTitle(stringResource(R.string.settings_notifications)) }
     item { GlassCard { NotificationSettings() } }
     item { GlassCard { AlertLogSettings() } }
-    item { GlassCard { NtfySettings() } }
+    item { GlassCard { NtfySettings(servers) } }
     item { SectionTitle(stringResource(R.string.settings_about)) }
     item {
       GlassCard {
@@ -195,55 +195,75 @@ private fun NotificationSettings() {
 }
 
 /**
- * Instant cron results through ntfy (UnifiedPush, docs/DECISIONS.md D-013): register with the
- * installed distributor, then hand Hermes the topic it should deliver to.
+ * "Every alert through ntfy" (docs/DECISIONS.md D-017): one switch. On, the app registers with the
+ * installed distributor and sets up Hermes on each saved server itself; off, it takes that back.
  */
 @Composable
-private fun NtfySettings() {
+private fun NtfySettings(servers: List<ServerConfig>) {
   val context = LocalContext.current
+  val sync = context.container.ntfySync
   val version by PushState.version.collectAsStateWithLifecycle()
+  val syncVersion by sync.version.collectAsStateWithLifecycle()
+  val busy by sync.busy.collectAsStateWithLifecycle()
   var distributors by remember { mutableStateOf(UnifiedPush.distributors(context)) }
   LifecycleResumeEffect(Unit) { distributors = UnifiedPush.distributors(context); onPauseOrDispose { } }
   val state = remember(version) { PushState(context) }
-  val endpoint = state.endpoint
-  val target = endpoint?.let(NtfyTarget::from)
+  val on = remember(syncVersion) { sync.enabled == true }
   val uri = LocalUriHandler.current
-  val description = stringResource(R.string.ntfy_register_description)
+  val ask = rememberNotificationAsk(always = true) { }
+  val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
-  Text(stringResource(R.string.ntfy_title), style = MaterialTheme.typography.bodyMedium)
+  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f)) {
+      Text(stringResource(R.string.ntfy_title), style = MaterialTheme.typography.bodyMedium)
+      Text(stringResource(R.string.ntfy_switch), style = MaterialTheme.typography.bodySmall, color = muted)
+    }
+    Switch(on, { want ->
+      if (want) { sync.turnOn(context); ask() } else sync.turnOff(context)
+    }, enabled = on || distributors.isNotEmpty())
+  }
+  val small = MaterialTheme.typography.bodySmall
   when {
-    target != null -> {
-      Text(stringResource(R.string.ntfy_on, state.distributor?.let { UnifiedPush.label(context, it) }.orEmpty(), target.topic),
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      val snippet = stringResource(R.string.ntfy_snippet, target.server, state.inboxTopic, target.topic)
-      Text(snippet, style = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
-        modifier = Modifier.padding(vertical = 6.dp))
-      Row {
-        TextButton(onClick = {
-          val cm = context.getSystemService(android.content.ClipboardManager::class.java)
-          cm.setPrimaryClip(android.content.ClipData.newPlainText("Hermes ntfy", snippet))
-        }) { Text(stringResource(R.string.ntfy_copy)) }
-        TextButton(onClick = { UnifiedPush.unregister(context) }) { Text(stringResource(R.string.ntfy_off)) }
-      }
-      Text(stringResource(R.string.ntfy_on_caption), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    state.token != null -> {
-      Text(stringResource(R.string.ntfy_waiting), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      TextButton(onClick = { UnifiedPush.unregister(context) }) { Text(stringResource(R.string.action_cancel)) }
-    }
-    distributors.isEmpty() -> {
-      Text(stringResource(R.string.ntfy_missing), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    !on && distributors.isEmpty() -> {
+      Text(stringResource(R.string.ntfy_missing), style = small, color = muted)
       TextButton(onClick = { uri.openUri(NTFY_GUIDE_URL) }) { Text(stringResource(R.string.ntfy_install)) }
     }
+    !on -> Unit
+    state.endpoint != null -> Text(
+      stringResource(R.string.ntfy_receiving, state.distributor?.let { UnifiedPush.label(context, it) }.orEmpty()), style = small, color = muted,
+    )
+    state.token != null -> Text(stringResource(R.string.ntfy_waiting), style = small, color = muted)
     else -> {
-      if (state.failed) Text(stringResource(R.string.ntfy_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-      Text(stringResource(R.string.ntfy_off_caption), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      val first = distributors.first()
-      TextButton(onClick = { UnifiedPush.register(context, first, description) }) {
-        Text(stringResource(R.string.ntfy_register, UnifiedPush.label(context, first)))
-      }
+      Text(stringResource(if (state.failed) R.string.ntfy_failed else R.string.ntfy_lost), style = small, color = MaterialTheme.colorScheme.error)
+      if (distributors.isNotEmpty()) TextButton(onClick = { sync.turnOn(context) }) { Text(stringResource(R.string.ntfy_retry)) }
     }
   }
+  if (busy) Text(stringResource(R.string.ntfy_applying), style = small, color = muted)
+  remember(syncVersion, servers) { servers.map { it to (sync.record(it.id) to sync.error(it.id)) } }.forEach { (server, info) ->
+    val (rec, err) = info
+    if (rec == null && err == null) return@forEach
+    // Each line with whether it is a problem the user should see (shown in the error color).
+    val lines = buildList {
+      if (on && rec != null) {
+        add(stringResource(R.string.ntfy_server_applied, server.name, rec.ready.size, rec.jobs) to false)
+        if (rec.skipped.isNotEmpty()) add(stringResource(R.string.ntfy_server_skipped, server.name, rec.skipped.sorted().joinToString()) to false)
+        if (rec.failedJobs > 0) add(stringResource(R.string.ntfy_server_jobs_failed, server.name, rec.failedJobs) to true)
+      }
+      if (!on && rec != null) add(stringResource(R.string.ntfy_server_removing, server.name) to false)
+      rec?.refused?.forEach { (p, why) -> add(stringResource(R.string.ntfy_server_refused, server.name, p, why) to true) }
+      if (err != null) add(stringResource(R.string.ntfy_server_error, server.name, ntfyErrorText(err)) to true)
+    }
+    lines.forEach { (text, problem) -> Text(text, style = small, color = if (problem) MaterialTheme.colorScheme.error else muted) }
+  }
+  Text(stringResource(if (on) R.string.ntfy_on_caption else R.string.ntfy_off_caption), style = small, color = muted, modifier = Modifier.padding(top = 4.dp))
+}
+
+@Composable
+private fun ntfyErrorText(code: String): String = when {
+  code == "auth" || code.startsWith("auth_") -> stringResource(R.string.ntfy_err_auth)
+  code == "unreachable" -> stringResource(R.string.ntfy_err_unreachable)
+  code == "host_key" -> stringResource(R.string.ntfy_err_host_key)
+  else -> code
 }
 
 private const val NTFY_GUIDE_URL = "https://docs.ntfy.sh/subscribe/phone/"

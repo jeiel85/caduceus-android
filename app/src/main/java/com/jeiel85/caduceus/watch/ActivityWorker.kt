@@ -30,6 +30,7 @@ class ActivityWorker(context: Context, params: WorkerParameters) : CoroutineWork
         }
       },
       names = c.botNames::put,
+      ntfy = { server, api, jobs -> c.ntfySync.syncServer(server, api, jobs) },
     ).run { isStopped }
     return Result.success()
   }

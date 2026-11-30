@@ -107,8 +107,36 @@ class HermesApi(private val http: OkHttpClient, private val origin: HttpUrl, pri
         lastStatus = it.optStringOrNull("last_status"), lastRunAt = it.optStringOrNull("last_run_at"),
         nextRunAt = it.optStringOrNull("next_run_at"), lastError = it.optStringOrNull("last_error"),
         prompt = it.optString("prompt"),
+        deliver = it.optStringOrNull("deliver"),
       )
     }
+  }
+
+  /** Replaces a job's delivery targets (`PUT /api/cron/jobs/{id}`, only the `deliver` field). [profile] owns the job. */
+  fun setCronDeliver(jobId: String, deliver: String, profile: String) {
+    put("/api/cron/jobs/" + enc(jobId) + "?profile=" + enc(profile), JSONObject().put("updates", JSONObject().put("deliver", deliver)))
+  }
+
+  /**
+   * Names set in a profile's `.env` (`GET /api/env?profile=`, `is_set`). Values never leave the
+   * server: the route sends only redacted previews, and they are not read here.
+   */
+  fun envKeysSet(profile: String): Set<String> {
+    val o = JSONObject(get("/api/env?profile=" + enc(profile)))
+    return o.keys().asSequence().filter { o.optJSONObject(it)?.optBoolean("is_set") == true }.toSet()
+  }
+
+  /** Writes one key to a profile's `.env` (`PUT /api/env`); a locked or denied key is a 400 with the reason. */
+  fun putEnv(key: String, value: String, profile: String) {
+    put("/api/env", JSONObject().put("key", key).put("value", value).put("profile", profile))
+  }
+
+  /** Removes one key from a profile's `.env` (`DELETE /api/env`); false when it was not there (404). */
+  fun deleteEnv(key: String, profile: String): Boolean = try {
+    call(Request.Builder().url(url("/api/env")).delete(JSONObject().put("key", key).put("profile", profile).toString().toRequestBody(json)))
+    true
+  } catch (e: ApiException) {
+    if (e.code == 404) false else throw e
   }
 
   fun cronAction(jobId: String, action: String) { post("/api/cron/jobs/$jobId/$action", JSONObject()) }

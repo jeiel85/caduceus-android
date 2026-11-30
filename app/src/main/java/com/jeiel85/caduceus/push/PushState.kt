@@ -15,16 +15,9 @@ class PushState(context: Context) {
   /** Whether the distributor refused the last registration (shown in Settings until the next attempt). */
   val failed: Boolean get() = prefs.getBoolean(KEY_FAILED, false)
 
-  /**
-   * A random topic for Hermes' own ntfy subscription (its platform needs one to start). Kept apart
-   * from the push topic so nothing the phone receives can be read back as a prompt to the agent.
-   */
-  val inboxTopic: String get() = prefs.getString(KEY_INBOX, null) ?: ("hermes-in-" + java.util.UUID.randomUUID().toString().replace("-", "").take(20)).also {
-    prefs.edit().putString(KEY_INBOX, it).apply()
-  }
-
   fun startRegistration(token: String, distributor: String) {
-    prefs.edit().putString(KEY_TOKEN, token).putString(KEY_DISTRIBUTOR, distributor).remove(KEY_ENDPOINT).remove(KEY_FAILED).commit()
+    // KEY_INBOX: the Hermes-side topic up to v0.6.0, shown for copying; now written to the server and not kept.
+    prefs.edit().putString(KEY_TOKEN, token).putString(KEY_DISTRIBUTOR, distributor).remove(KEY_ENDPOINT).remove(KEY_FAILED).remove(KEY_INBOX).commit()
     bump()
   }
 
@@ -39,7 +32,7 @@ class PushState(context: Context) {
   }
 
   fun clear() {
-    prefs.edit().remove(KEY_TOKEN).remove(KEY_DISTRIBUTOR).remove(KEY_ENDPOINT).remove(KEY_FAILED).commit()
+    prefs.edit().remove(KEY_TOKEN).remove(KEY_DISTRIBUTOR).remove(KEY_ENDPOINT).remove(KEY_FAILED).remove(KEY_INBOX).commit()
     bump()
   }
 

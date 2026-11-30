@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- New: Settings > Notifications > "Every alert through ntfy" is one switch. Turned on, the app registers with ntfy and sets up Hermes on each saved server itself through the dashboard: every profile gets `NTFY_SERVER_URL` and a random `NTFY_TOPIC`, and every cron job also delivers to this phone, keeping its Telegram and other targets. New jobs are added at the next 15-minute check. Turned off, it removes only what it added. Profiles with their own ntfy setup are left alone, and a server that refuses a change says why on the same screen. No gateway restart is needed. The first connect with ntfy installed turns it on. The copy-and-paste snippet is gone.
+
 ## v0.6.0 - 2026-11-30
 
 - New: Chats lists your bots, Telegram style: one row per bot with its name, latest message, time and unread count, newest first. The profile chips (and swiping between them) are gone; "Show every conversation separately" keeps the old list.

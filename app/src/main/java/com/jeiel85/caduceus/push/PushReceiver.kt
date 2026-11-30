@@ -27,7 +27,13 @@ class PushReceiver : BroadcastReceiver() {
       intent.getStringExtra(UnifiedPush.EXTRA_ID)?.let { id -> state.distributor?.let { UnifiedPush.ack(context, it, token, id) } }
     }
     when (intent.action) {
-      UnifiedPush.ACTION_NEW_ENDPOINT -> intent.getStringExtra(UnifiedPush.EXTRA_ENDPOINT)?.takeIf { it.isNotBlank() }?.let(state::setEndpoint)
+      UnifiedPush.ACTION_NEW_ENDPOINT -> intent.getStringExtra(UnifiedPush.EXTRA_ENDPOINT)?.takeIf { it.isNotBlank() }?.let { endpoint ->
+        val changed = endpoint != state.endpoint
+        state.setEndpoint(endpoint)
+        // A first or a new topic: Hermes on each server has to deliver there (D-017). The distributor's
+        // periodic repeat of the same endpoint changes nothing.
+        if (changed && context.container.ntfySync.enabled == true) NtfySync.request(context)
+      }
       UnifiedPush.ACTION_REGISTRATION_FAILED -> state.registrationFailed()
       UnifiedPush.ACTION_UNREGISTERED -> state.clear()
       UnifiedPush.ACTION_MESSAGE -> {
@@ -35,6 +41,8 @@ class PushReceiver : BroadcastReceiver() {
         val msg = PushMessage.parse(bytes.toString(Charsets.UTF_8))
         if (msg.body.isEmpty() && msg.title == null) return
         val c = context.container
+        // Switched off: what is still on its way while the servers are being put back is not shown.
+        if (c.ntfySync.enabled == false) return
         // A host alert copied to ntfy (D-015): under its bot, once even if the alert log shows it later.
         if (msg.profile != null) {
           if (!c.recentAlerts.claim(RecentAlerts.alertKey(msg.body))) return

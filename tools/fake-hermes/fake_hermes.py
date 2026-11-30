@@ -15,7 +15,10 @@ Options (environment): FAKE_LANG=ko (Korean content), FAKE_SESSION_TOKEN=<token>
 instead of a password), FAKE_PROXY_HEADER="Name: value" (an access proxy that wants that header),
 FAKE_EXTRA_SESSIONS=<n> (more chats, to page the list), FAKE_ALERTS=<dir> (the host alert log folder
 the app can watch, default /opt/alerts; add one with `curl -X POST "localhost:9119/fake/alert?profile=mail&text=hi"`), FAKE_PORT=<n> (dashboard port when Windows reserves 9119;
-keep the app on 9119 with `adb reverse tcp:9119 tcp:<n>`). A prompt containing "ask" / "질문" gets a
+keep the app on 9119 with `adb reverse tcp:9119 tcp:<n>`), FAKE_NTFY_OWN=<profile> (that profile already has
+its own NTFY_SERVER_URL/NTFY_TOPIC, which the app must leave alone), FAKE_ENV_LOCKED=<KEY> (`PUT /api/env`
+refuses that key with 400, as a managed install does). `GET /fake/ntfy` shows every profile's NTFY_* keys
+and each cron job's `deliver`; `POST /fake/cron?profile=writer&name=New` adds a job. A prompt containing "ask" / "질문" gets a
 `clarify` request; "rm " / "delete" / "삭제" an `approval`. Running a cron job from the app
 marks it finished right away, so the background cron check (every 15 min, or forced with
 `adb shell cmd jobscheduler run -f com.jeiel85.caduceus <job id>`) has a run to notify.
@@ -26,6 +29,7 @@ import hashlib
 import json
 import secrets
 import time
+import os
 import urllib.parse
 
 from aiohttp import WSMsgType, web
@@ -62,16 +66,20 @@ HISTORY = {
 }
 CRON = [
     {"id": "e05e26f6f3b2", "name": "Morning briefing", "schedule_display": "30 7 * * *", "enabled": True, "paused_at": None, "profile_name": "default",
-     "last_status": "ok", "last_run_at": "2026-11-28T07:30:04+09:00", "next_run_at": "2026-11-29T07:30:00+09:00", "last_error": None, "prompt": "..."},
+     "last_status": "ok", "last_run_at": "2026-11-28T07:30:04+09:00", "next_run_at": "2026-11-29T07:30:00+09:00", "last_error": None, "prompt": "...", "deliver": "telegram"},
     {"id": "a1b2c3d4e5f6", "name": "GitHub CI watch", "schedule_display": "every 30m", "enabled": True, "paused_at": None, "profile_name": "dev",
-     "last_status": "error", "last_run_at": "2026-11-28T00:30:00+09:00", "next_run_at": "2026-11-28T01:00:00+09:00", "last_error": "gh: HTTP 403 (Actions read)", "prompt": "..."},
+     "last_status": "error", "last_run_at": "2026-11-28T00:30:00+09:00", "next_run_at": "2026-11-28T01:00:00+09:00", "last_error": "gh: HTTP 403 (Actions read)", "prompt": "...", "deliver": "origin"},
     {"id": "0f9e8d7c6b5a", "name": "Weekly issue triage", "schedule_display": "0 9 * * 1", "enabled": True, "paused_at": "2026-11-20T10:00:00+09:00", "profile_name": "dev",
-     "last_status": "ok", "last_run_at": "2026-11-17T09:00:00+09:00", "next_run_at": None, "last_error": None, "prompt": "..."},
+     "last_status": "ok", "last_run_at": "2026-11-17T09:00:00+09:00", "next_run_at": None, "last_error": None, "prompt": "...", "deliver": "local"},
 ]
+# Each profile's .env as `PUT /api/env` writes it (hermes_cli/web_routers/config_env.py, v0.23.4).
+ENV = {p["name"]: {} for p in PROFILES}
+if os.environ.get("FAKE_NTFY_OWN") in ENV:
+    ENV[os.environ["FAKE_NTFY_OWN"]].update({"NTFY_SERVER_URL": "https://ntfy.example.org", "NTFY_TOPIC": "users-own-topic"})
+ENV_LOCKED = os.environ.get("FAKE_ENV_LOCKED")
 
 
 # Korean canned content for screenshots: FAKE_LANG=ko python fake_hermes.py
-import os
 if os.environ.get("FAKE_LANG") == "ko":
     PROFILES[1]["description"] = "도구 릴리스 감시와 웹 조사"
     PROFILES[2]["description"] = "공지·게시글 초안 작성"
@@ -278,6 +286,81 @@ async def profiles_sessions(req):
 
 async def cron_jobs(_):
     return web.json_response(CRON)
+
+
+# The cronjob tool's editable fields (hermes_cli/web_routers/cron.py _DASHBOARD_UPDATABLE_FIELDS, abridged).
+CRON_UPDATABLE = {"name", "prompt", "schedule", "deliver", "failure_deliver", "enabled"}
+
+
+async def cron_update(req):
+    job = next((j for j in CRON if j["id"] == req.match_info["id"]), None)
+    if not job:
+        return web.json_response({"detail": "Job not found"}, status=404)
+    updates = (await req.json()).get("updates")
+    if not isinstance(updates, dict):
+        return web.json_response({"detail": "updates must be an object"}, status=422)
+    bad = sorted(set(updates) - CRON_UPDATABLE)
+    if bad:
+        return web.json_response({"detail": "Cron job field(s) cannot be updated: " + ", ".join(bad)}, status=400)
+    if "deliver" in updates:
+        # cron/job_args.py _normalize_deliver_param, then `or "local"`.
+        d = updates["deliver"]
+        d = ",".join(x.strip() for x in d if str(x).strip()) if isinstance(d, list) else str(d or "").strip()
+        updates["deliver"] = d or "local"
+    job.update(updates)
+    return web.json_response(job)
+
+
+def env_profile(req, body=None):
+    name = (body or {}).get("profile") or req.query.get("profile") or "default"
+    return name if name in ENV else None
+
+
+async def env_get(req):
+    profile = env_profile(req)
+    if profile is None:
+        return web.json_response({"detail": "Profile not found"}, status=404)
+    # Every catalog key is listed with is_set; NTFY_* come from the ntfy plugin manifest.
+    keys = {"OPENROUTER_API_KEY", "NTFY_TOPIC", "NTFY_SERVER_URL", "NTFY_TOKEN"} | set(ENV[profile])
+    return web.json_response({k: {"is_set": bool(ENV[profile].get(k)), "redacted_value": ("..." + ENV[profile][k][-2:]) if ENV[profile].get(k) else None}
+                              for k in sorted(keys)})
+
+
+async def env_put(req):
+    body = await req.json()
+    profile, key = env_profile(req, body), str(body.get("key", ""))
+    if profile is None:
+        return web.json_response({"detail": "Profile not found"}, status=404)
+    if not key.replace("_", "").isalnum() or key[:1].isdigit():
+        return web.json_response({"detail": f"Invalid environment variable name: {key!r}"}, status=400)
+    if key == ENV_LOCKED:
+        return web.json_response({"detail": f"{key} is managed by your administrator and cannot be changed here."}, status=400)
+    ENV[profile][key] = str(body.get("value", "")).replace(chr(10), "")
+    return web.json_response({"ok": True, "key": key})
+
+
+async def env_delete(req):
+    body = await req.json()
+    profile, key = env_profile(req, body), str(body.get("key", ""))
+    if profile is None:
+        return web.json_response({"detail": "Profile not found"}, status=404)
+    if key not in ENV[profile]:
+        return web.json_response({"detail": f"{key} not found in .env"}, status=404)
+    del ENV[profile][key]
+    return web.json_response({"ok": True, "key": key, "removed": True, "found": True})
+
+
+async def fake_ntfy(_):
+    return web.json_response({"env": {p: {k: v for k, v in e.items() if k.startswith("NTFY_")} for p, e in ENV.items()},
+                              "deliver": {j["id"]: [j["profile_name"], j.get("deliver")] for j in CRON}})
+
+
+async def fake_cron(req):
+    job = {"id": secrets.token_hex(6), "name": req.query.get("name") or "New job", "schedule_display": "0 8 * * *", "enabled": True,
+           "paused_at": None, "profile_name": req.query.get("profile") or "default", "last_status": None, "last_run_at": None,
+           "next_run_at": None, "last_error": None, "prompt": "...", "deliver": req.query.get("deliver") or "telegram"}
+    CRON.append(job)
+    return web.json_response(job)
 
 
 async def cron_action(req):
@@ -592,6 +675,8 @@ MANAGE_ROUTES = [
     ("PUT", "/api/skills/toggle", skill_toggle), ("GET", "/api/mcp/servers", mcp_servers), ("PUT", "/api/mcp/servers/{name}/enabled", mcp_enabled),
     ("GET", "/api/logs", logs), ("PATCH", "/api/sessions/{id}", session_patch), ("DELETE", "/api/sessions/{id}", session_delete),
     ("GET", "/api/cron/jobs/{id}/runs", cron_runs), ("GET", "/api/sessions/{id}/messages", session_messages),
+    ("PUT", "/api/cron/jobs/{id}", cron_update), ("GET", "/api/env", env_get), ("PUT", "/api/env", env_put),
+    ("DELETE", "/api/env", env_delete), ("GET", "/fake/ntfy", fake_ntfy), ("POST", "/fake/cron", fake_cron),
 ]
 
 

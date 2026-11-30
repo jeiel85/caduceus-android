@@ -32,6 +32,8 @@ class ActivityCheck(
   private val alert: (server: ServerConfig, entry: AlertLog.Entry) -> Unit = { _, _ -> },
   /** The server's profiles as just read, for the bot names alerts are shown under. */
   private val names: (serverId: String, profiles: List<com.jeiel85.caduceus.data.model.Profile>) -> Unit = { _, _ -> },
+  /** Keeps ntfy delivery in step with the jobs just read (new jobs get the phone's topic, D-017). */
+  private val ntfy: (suspend (server: ServerConfig, api: HermesApi, jobs: List<CronJob>) -> Unit)? = null,
 ) {
   suspend fun run(stopped: () -> Boolean = { false }) {
     val servers = store.servers.value
@@ -84,6 +86,7 @@ class ActivityCheck(
       }
       prefs.edit().putString(key, CronWatch.encode(outcome.baseline)).apply()
       alertDir?.let { dir -> optional("alert log") { checkAlertLog(api, server, dir) } }
+      ntfy?.invoke(server, api, jobs)
     } finally {
       own?.disconnect()
     }
