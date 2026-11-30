@@ -101,6 +101,30 @@ class AlertHistoryTest {
     assertEquals("no result: the status alone", app.getString(com.jeiel85.caduceus.watch.CronWatch.statusText("ok")), h.entries.value.first().body)
   }
 
+  @Test fun alertsFollowTheInAppLanguageNotTheSystems() {
+    val prefs = app.getSharedPreferences("alert_history_lang", Context.MODE_PRIVATE).also { it.edit().clear().commit() }
+    val h = AlertHistory(prefs)
+    shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+    val system = java.util.Locale.getDefault()
+    assertEquals("the test runs with an English system", "Run finished", app.getString(com.jeiel85.caduceus.R.string.watch_cron_done))
+    try {
+      com.jeiel85.caduceus.AppLocale.set(app, "ko")
+      val job = CronJob("jl", "아침 브리핑", "", enabled = true, paused = false, profile = "default",
+        lastStatus = "ok", lastRunAt = "t", nextRunAt = null, lastError = null, prompt = "")
+      ActivityNotifier(app, h).cronFinished(ServerConfig(id = "s", name = "a1", baseUrl = "http://x/", username = ""), job, null, null)
+      assertEquals("실행을 마쳤습니다", h.entries.value.first().body)
+      ActivityNotifier(app, h).replied(null, "chat", "done", failed = false)
+      assertEquals("Hermes가 답했습니다", h.entries.value.first().title)
+
+      com.jeiel85.caduceus.AppLocale.set(app, "")
+      ActivityNotifier(app, h).replied(null, "chat", "done again", failed = false)
+      assertEquals("following the system again, without a restart", "Hermes replied", h.entries.value.first().title)
+    } finally {
+      com.jeiel85.caduceus.AppLocale.set(app, "")
+      java.util.Locale.setDefault(system)
+    }
+  }
+
   @Test fun alertsAreKeptEvenWhenAndroidShowsNothing() {
     val prefs = app.getSharedPreferences("alert_history_test2", Context.MODE_PRIVATE).also { it.edit().clear().commit() }
     val h = AlertHistory(prefs)

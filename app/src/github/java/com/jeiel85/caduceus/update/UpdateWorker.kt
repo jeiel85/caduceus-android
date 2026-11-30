@@ -23,6 +23,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.jeiel85.caduceus.MainActivity
+import com.jeiel85.caduceus.AppLocale
 import com.jeiel85.caduceus.R
 import java.util.concurrent.TimeUnit
 
@@ -75,8 +76,8 @@ object UpdateNotifier {
     val nm = context.getSystemService(NotificationManager::class.java)
     if (nm.getNotificationChannel(CHANNEL_ID) == null) {
       nm.createNotificationChannel(
-        NotificationChannel(CHANNEL_ID, context.getString(R.string.upd_channel), NotificationManager.IMPORTANCE_DEFAULT)
-          .apply { description = context.getString(R.string.upd_channel_desc) },
+        NotificationChannel(CHANNEL_ID, AppLocale.wrap(context).getString(R.string.upd_channel), NotificationManager.IMPORTANCE_DEFAULT)
+          .apply { description = AppLocale.wrap(context).getString(R.string.upd_channel_desc) },
       )
     }
     // Android drops posts to a channel the user turned off without an error; those do not count as shown.
@@ -84,10 +85,10 @@ object UpdateNotifier {
   }
 
   fun showAvailable(context: Context, versionName: String): Boolean =
-    post(context, context.getString(R.string.upd_notif_available, versionName), context.getString(R.string.upd_notif_available_text), silent = false)
+    post(context, AppLocale.wrap(context).getString(R.string.upd_notif_available, versionName), AppLocale.wrap(context).getString(R.string.upd_notif_available_text), silent = false)
 
   fun showUpdated(context: Context, versionName: String): Boolean =
-    post(context, context.getString(R.string.upd_notif_updated, versionName), context.getString(R.string.upd_notif_updated_text), silent = true)
+    post(context, AppLocale.wrap(context).getString(R.string.upd_notif_updated, versionName), AppLocale.wrap(context).getString(R.string.upd_notif_updated_text), silent = true)
 
   fun cancel(context: Context) = NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
 

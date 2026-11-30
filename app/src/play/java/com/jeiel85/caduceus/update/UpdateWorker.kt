@@ -18,6 +18,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.jeiel85.caduceus.AppLocale
 import com.jeiel85.caduceus.R
 import java.util.concurrent.TimeUnit
 
@@ -108,8 +109,8 @@ object UpdateNotifier {
     val nm = context.getSystemService(NotificationManager::class.java)
     if (nm.getNotificationChannel(CHANNEL_ID) == null) {
       nm.createNotificationChannel(
-        NotificationChannel(CHANNEL_ID, context.getString(R.string.upd_channel), NotificationManager.IMPORTANCE_LOW)
-          .apply { description = context.getString(R.string.upd_channel_desc) },
+        NotificationChannel(CHANNEL_ID, AppLocale.wrap(context).getString(R.string.upd_channel), NotificationManager.IMPORTANCE_LOW)
+          .apply { description = AppLocale.wrap(context).getString(R.string.upd_channel_desc) },
       )
     }
     return nm.getNotificationChannel(CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE
@@ -124,8 +125,8 @@ object UpdateNotifier {
     )
     val n = NotificationCompat.Builder(context, CHANNEL_ID)
       .setSmallIcon(R.drawable.ic_launcher_mono)
-      .setContentTitle(context.getString(R.string.upd_notif_available))
-      .setContentText(context.getString(R.string.upd_notif_available_text))
+      .setContentTitle(AppLocale.wrap(context).getString(R.string.upd_notif_available))
+      .setContentText(AppLocale.wrap(context).getString(R.string.upd_notif_available_text))
       .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
       .setPriority(NotificationCompat.PRIORITY_LOW)
       .setOnlyAlertOnce(true)

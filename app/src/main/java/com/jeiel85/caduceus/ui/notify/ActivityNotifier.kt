@@ -12,6 +12,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.jeiel85.caduceus.MainActivity
+import com.jeiel85.caduceus.AppLocale
 import com.jeiel85.caduceus.R
 import com.jeiel85.caduceus.data.model.CronJob
 import com.jeiel85.caduceus.data.model.ServerConfig
@@ -51,14 +52,14 @@ class ActivityNotifier(private val context: Context, private val history: AlertH
 
   init {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      val ch = NotificationChannel(CHANNEL, context.getString(R.string.notif_activity_channel), NotificationManager.IMPORTANCE_DEFAULT)
-      ch.description = context.getString(R.string.notif_activity_channel_desc)
+      val ch = NotificationChannel(CHANNEL, AppLocale.wrap(context).getString(R.string.notif_activity_channel), NotificationManager.IMPORTANCE_DEFAULT)
+      ch.description = AppLocale.wrap(context).getString(R.string.notif_activity_channel_desc)
       context.getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
     }
   }
 
   fun replied(open: OpenChat?, chatTitle: String, text: String, failed: Boolean) {
-    val title = if (failed) context.getString(R.string.notif_reply_failed) else context.getString(R.string.notif_reply_title)
+    val title = if (failed) AppLocale.wrap(context).getString(R.string.notif_reply_failed) else AppLocale.wrap(context).getString(R.string.notif_reply_title)
     val body = plainText(text).ifEmpty { return }
     history.record(
       AlertEntry(
@@ -78,7 +79,7 @@ class ActivityNotifier(private val context: Context, private val history: AlertH
   fun cronFinished(server: ServerConfig, job: CronJob, runSessionId: String?, result: String? = null) {
     val open = runSessionId?.let { OpenChat(server.id, it, job.profile, job.name) }
     val id = (server.id + "/" + CronWatch.key(job)).hashCode()
-    val status = context.getString(CronWatch.statusText(job.lastStatus))
+    val status = AppLocale.wrap(context).getString(CronWatch.statusText(job.lastStatus))
     val head = if (job.lastStatus == "error" && !job.lastError.isNullOrBlank()) "$status · ${job.lastError}" else status
     val title = job.name.ifEmpty { job.id }
     // A result that opens with the job's own name as a heading starts after it: the title already says it.
@@ -103,8 +104,8 @@ class ActivityNotifier(private val context: Context, private val history: AlertH
   /** A message Hermes sent through ntfy (usually a cron delivery). Tapping opens the notification center. */
   fun pushed(msg: com.jeiel85.caduceus.push.PushMessage) {
     val id = (msg.jobId ?: (msg.title.orEmpty() + msg.body)).hashCode()
-    val title = msg.title ?: context.getString(R.string.notif_push_title)
-    val body = plainText(msg.body).ifEmpty { context.getString(R.string.watch_cron_done) }
+    val title = msg.title ?: AppLocale.wrap(context).getString(R.string.notif_push_title)
+    val body = plainText(msg.body).ifEmpty { AppLocale.wrap(context).getString(R.string.watch_cron_done) }
     history.record(AlertEntry(newId(), AlertEntry.KIND_PUSH, title, body, "", System.currentTimeMillis()))
     val b = builder(null, id, title, body).setStyle(NotificationCompat.BigTextStyle().bigText(body.take(MAX_TEXT)))
     post(TAG_PUSH, id, b)
