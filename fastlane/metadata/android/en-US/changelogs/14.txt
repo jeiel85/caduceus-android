@@ -1,0 +1,1 @@
+Fix: in Automations, a run that never woke the agent (an unchanged watch, a script-only job) opened an empty chat. Such runs now show "Nothing delivered", or "Output only" with the output.
