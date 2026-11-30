@@ -205,6 +205,7 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     val server = c.store.activeServerId
     if (server != avatarServer) { avatarServer = server; _avatars.value = emptyMap() }
     val socket = runCatching { c.connection.socket() }.getOrNull() ?: return@launch
+    val startedAt = avatarEdits
     val next = _avatars.value.filterKeys { it in names }.toMutableMap()
     for (name in names.filter { it.isNotEmpty() }) {
       val res = runCatching {
@@ -215,8 +216,16 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
       withContext(Dispatchers.Default) { com.jeiel85.caduceus.data.net.ProfileAvatar.decode(bytes) }
         ?.let { next[name] = it.asImageBitmap() }
     }
-    if (c.store.activeServerId == server) _avatars.value = next
+    if (c.store.activeServerId != server) return@launch
+    // A picture changed or removed in the app while this load ran is newer than what the load read.
+    _avatars.update { cur ->
+      editedAt.filterValues { it > startedAt }.keys.fold(next) { m, p -> m.also { cur[p]?.let { b -> it[p] = b } ?: it.remove(p) } }
+    }
   }
+
+  /** Bumped by every successful [setAvatar]; [editedAt] keeps the value per profile, so a load that started earlier keeps the edit. */
+  private var avatarEdits = 0L
+  private val editedAt = HashMap<String, Long>()
 
   /**
    * Stores [jpeg] as [profile]'s avatar on the server (`profiles.set_asset`), or removes it when null.
@@ -226,6 +235,7 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     val socket = c.connection.socket()
     socket.call("profiles.set_asset", com.jeiel85.caduceus.data.net.ProfileAvatar.setParams(profile, jpeg), timeoutMs = 30_000)
     val shown = jpeg?.let { withContext(Dispatchers.Default) { com.jeiel85.caduceus.data.net.ProfileAvatar.decode(it) } }
+    editedAt[profile] = ++avatarEdits
     _avatars.update { if (shown == null) it - profile else it + (profile to shown.asImageBitmap()) }
     Unit
   }
