@@ -2,6 +2,10 @@
 
 ## v0.7.0 - 2026-11-30
 
+- New: chat alerts while the app is closed. Settings > Notifications > "Chat alerts" (off until chosen, needs "Every alert through ntfy") adds a webhook entry named `caduceus` to each profile's Hermes config. A finished answer ("Hermes replied", with the answer read from your server) and an approval or question waiting for you (with the command to approve) then reach the phone through ntfy even when the app is not running; tapping opens that bot's conversation, where the approval card appears. Nothing is shown for Telegram or cron sessions or while the app is in front. Approvals still wait only as long as the server's `approvals.timeout` (5 minutes by default). Turning it off removes only that entry. The event (bot, chat id, the command) passes through the ntfy server as plain text; the answer does not.
+- New: a long cron result that ntfy cut at 4096 characters is replaced, in the same notification and notification-center entry, by the full result read from your server.
+- New: send photos (up to 4, from the photo picker) and voice messages. The attach button is left of the message box; with nothing typed the send button becomes a microphone: record, tap the check, and the server turns it into text in the box for you to fix and send. Needs speech-to-text set up in Hermes. The app now declares the microphone permission, asked only when you first record.
+- Change: a notification that replaces another with the same id no longer rings again.
 - New: Settings > Notifications > "Every alert through ntfy" is one switch. Turned on, the app registers with ntfy and sets up Hermes on each saved server itself through the dashboard: every profile gets `NTFY_SERVER_URL` and a random `NTFY_TOPIC`, and every cron job also delivers to this phone, keeping its Telegram and other targets. New jobs are added at the next 15-minute check. Turned off, it removes only what it added. Profiles with their own ntfy setup are left alone, and a server that refuses a change says why on the same screen. No gateway restart is needed. The first connect with ntfy installed turns it on. The copy-and-paste snippet is gone.
 
 ## v0.6.1 - 2026-11-30

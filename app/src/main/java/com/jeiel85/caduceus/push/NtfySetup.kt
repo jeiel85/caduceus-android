@@ -33,6 +33,14 @@ data class NtfyRecord(
   val jobs: Int = 0,
   /** Jobs whose `deliver` the server would not change in the last pass. */
   val failedJobs: Int = 0,
+  /** Profiles that carry the app's `hooks.outbound` entry (D-018), all pointing at [hookUrl]. */
+  val hooks: Set<String> = emptySet(),
+  /** The webhook address [hooks] carry; null while no pass has finished with the hooks on. */
+  val hookUrl: String? = null,
+  /** The "chat alerts" switch as the last pass saw it. */
+  val hooksOn: Boolean = false,
+  /** Profiles whose config write the server refused for the hooks, with its reason. */
+  val hookRefused: Map<String, String> = emptyMap(),
 ) {
   /** Profiles whose cron jobs get the target: the env is in place (ours or the user's own). */
   val ready: Set<String> get() = written.keys - refused.keys - unfinished - moving
@@ -45,6 +53,8 @@ data class NtfyRecord(
     .put("unfinished", JSONArray(unfinished.toList()))
     .put("moving", JSONArray(moving.toList()))
     .put("jobs", jobs).put("failedJobs", failedJobs)
+    .put("hooks", JSONArray(hooks.toList())).put("hookUrl", hookUrl ?: "").put("hooksOn", hooksOn)
+    .put("hookRefused", JSONObject(hookRefused))
     .toString()
 
   companion object {
@@ -61,6 +71,9 @@ data class NtfyRecord(
           unfinished = o.optJSONArray("unfinished").strings().toSet(),
           moving = o.optJSONArray("moving").strings().toSet(),
           jobs = o.optInt("jobs"), failedJobs = o.optInt("failedJobs"),
+          hooks = o.optJSONArray("hooks").strings().toSet(), hookUrl = o.optString("hookUrl").ifEmpty { null },
+          hooksOn = o.optBoolean("hooksOn"),
+          hookRefused = (o.optJSONObject("hookRefused") ?: JSONObject()).let { h -> h.keys().asSequence().associateWith { k -> h.optString(k) } },
         )
       }.getOrNull()
     }
@@ -99,19 +112,25 @@ class NtfySetup(private val api: HermesApi, private val random: () -> String = {
    * as well. [jobs] the caller just read, if any. A refused write is recorded in the result; a
    * network failure is thrown as [Partial] carrying what was already changed, so it is not lost.
    */
-  fun apply(target: NtfyTarget, before: NtfyRecord?, jobs: List<CronJob>? = null): NtfyRecord {
+  fun apply(target: NtfyTarget, before: NtfyRecord?, jobs: List<CronJob>? = null, hooks: Boolean = false): NtfyRecord {
     val written = before?.written.orEmpty().mapValues { it.value.toMutableList() }.toMutableMap()
     val skipped = before?.skipped.orEmpty().toMutableSet()
     val refused = before?.refused.orEmpty().toMutableMap()
     val unfinished = before?.unfinished.orEmpty().toMutableSet()
     val moving = before?.moving.orEmpty().toMutableSet()
     val old = (before?.oldTopics.orEmpty() + listOfNotNull(before?.topic)).filter { it != target.topic }.toSet()
-    fun record(oldLeft: Set<String>, count: Int, failed: Int, server: String = target.server) = NtfyRecord(
+    val hookSet = before?.hooks.orEmpty().toMutableSet()
+    val hookRefused = before?.hookRefused.orEmpty().toMutableMap()
+    val hookUrl = "${target.server}/${target.topic}"
+    fun record(oldLeft: Set<String>, count: Int, failed: Int, server: String = target.server, hooksDone: Boolean = true) = NtfyRecord(
       server = server, topic = target.topic, oldTopics = oldLeft,
       written = written, skipped = skipped, refused = refused, unfinished = unfinished, moving = moving, jobs = count, failedJobs = failed,
+      hooks = hookSet, hookUrl = if (hooks && hooksDone) hookUrl else before?.hookUrl.takeIf { hookSet.isNotEmpty() },
+      hooksOn = hooks && hooksDone, hookRefused = hookRefused,
     )
     try {
-      for (p in api.profiles().map { it.name }.filter { it.isNotEmpty() }) {
+      val names = api.profiles().map { it.name }.filter { it.isNotEmpty() }
+      for (p in names) {
         // A move this pass, or one the server refused before: the record's server is already the new one then.
         val serverMoved = NTFY_SERVER in written[p].orEmpty() && (p in moving || (before != null && before.server != target.server))
         if (p in skipped || (p in written && p !in refused && p !in unfinished && !serverMoved)) continue
@@ -174,11 +193,47 @@ class NtfySetup(private val api: HermesApi, private val random: () -> String = {
         }
         count++
       }
+      hookPass(names, hooks, hookUrl, before?.hookUrl, hookSet, hookRefused)
       return record(leftover, count, failed)
     } catch (e: Exception) {
       // Unreachable, signed out, a proxy: keep what is already on the server, old topics included.
       // A server move not finished everywhere is redone next time (the writes repeat harmlessly).
-      throw Partial(record(old, before?.jobs ?: 0, before?.failedJobs ?: 0, before?.server ?: target.server), e)
+      throw Partial(record(old, before?.jobs ?: 0, before?.failedJobs ?: 0, before?.server ?: target.server, hooksDone = false), e)
+    }
+  }
+
+  /**
+   * The chat alerts (D-018): every profile of the server carries the app's `hooks.outbound` entry
+   * pointing at [url], or none does when [on] is false. [done] are the profiles already in place at
+   * [doneUrl]; a profile the server refuses is listed in [refused] and left alone.
+   */
+  private fun hookPass(names: List<String>, on: Boolean, url: String, doneUrl: String?, done: MutableSet<String>, refused: MutableMap<String, String>) {
+    if (on) {
+      for (p in names) {
+        if (p in done && doneUrl == url) continue
+        refused.remove(p)
+        try {
+          api.setOutboundHooks(p, OutboundHooks.edit(api.outboundHooks(p), url))
+          done += p
+        } catch (e: ApiException) {
+          if (!refusal(e)) throw e
+          refused[p] = e.message.orEmpty()
+        }
+      }
+      // A profile that is gone from the server has nothing left to change.
+      done.retainAll(names.toSet())
+      refused.keys.retainAll(names.toSet())
+    } else {
+      for (p in done.toList()) {
+        try {
+          if (p in names) api.setOutboundHooks(p, OutboundHooks.edit(api.outboundHooks(p), null))
+          done -= p
+        } catch (e: ApiException) {
+          if (!refusal(e)) throw e
+          refused[p] = e.message.orEmpty()
+        }
+      }
+      if (done.isEmpty()) refused.clear()
     }
   }
 
@@ -202,10 +257,16 @@ class NtfySetup(private val api: HermesApi, private val random: () -> String = {
       }
     }
     if (failed > 0) return record.copy(failedJobs = failed)
+    val hooksLeft = record.hooks.toMutableSet()
+    val hookRefused = mutableMapOf<String, String>()
+    hookPass(api.profiles().map { it.name }, false, "", record.hookUrl, hooksLeft, hookRefused)
     val left = record.written.mapValues { it.value.toMutableList() }.toMutableMap()
     val refused = mutableMapOf<String, String>()
     val unfinished = record.unfinished.toMutableSet()
-    fun progress() = record.copy(written = left.toMap(), refused = refused, unfinished = unfinished, failedJobs = 0)
+    fun progress() = record.copy(
+      written = left.toMap(), refused = refused, unfinished = unfinished, failedJobs = 0,
+      hooks = hooksLeft, hooksOn = false, hookRefused = hookRefused,
+    )
     for ((p, keys) in record.written) {
       val rest = left.getValue(p)
       try {
@@ -224,7 +285,7 @@ class NtfySetup(private val api: HermesApi, private val random: () -> String = {
         refused[p] = e.message.orEmpty()
       }
     }
-    return if (left.isEmpty()) null else progress()
+    return if (left.isEmpty() && hooksLeft.isEmpty()) null else progress()
   }
 
   /** Thrown by [apply] or [remove] when the server stopped answering midway; [record] holds what was changed by then. */

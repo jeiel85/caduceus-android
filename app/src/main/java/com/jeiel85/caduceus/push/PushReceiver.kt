@@ -38,9 +38,12 @@ class PushReceiver : BroadcastReceiver() {
       UnifiedPush.ACTION_UNREGISTERED -> state.clear()
       UnifiedPush.ACTION_MESSAGE -> {
         val bytes = intent.getByteArrayExtra(UnifiedPush.EXTRA_BYTES_MESSAGE) ?: return
-        val msg = PushMessage.parse(bytes.toString(Charsets.UTF_8))
-        if (msg.body.isEmpty() && msg.title == null) return
+        val text = bytes.toString(Charsets.UTF_8)
         val c = context.container
+        // A Hermes lifecycle event (a chat answer done, an approval waiting), not text to show (D-018).
+        HookEvent.parse(text)?.let { c.hookAlerts.handle(it); return }
+        val msg = PushMessage.parse(text)
+        if (msg.body.isEmpty() && msg.title == null) return
         // Switched off: what is still on its way while the servers are being put back is not shown.
         if (c.ntfySync.enabled == false) return
         // A host alert copied to ntfy (D-015): under its bot, once even if the alert log shows it later.
@@ -53,6 +56,8 @@ class PushReceiver : BroadcastReceiver() {
         // Already told by the 15-minute check (or a repeated push): do not ring twice.
         if (msg.jobId != null && !c.recentAlerts.claim(msg.jobId)) return
         c.activityNotifier.pushed(msg)
+        // ntfy cuts long results at 4096 characters and drops files: the app reads the whole result itself.
+        if (msg.jobId != null) PushDetailWorker.fillCron(context, msg.jobId, msg.title, msg.body)
       }
     }
   }

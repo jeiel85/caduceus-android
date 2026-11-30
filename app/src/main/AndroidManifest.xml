@@ -5,6 +5,9 @@
   <uses-permission android:name="android.permission.INTERNET" />
   <!-- Approval / question alerts while the app is in the background (docs/DECISIONS.md D-010). -->
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <!-- Voice messages (docs/DECISIONS.md D-018): asked for only when the user taps the microphone in a chat. -->
+  <uses-permission android:name="android.permission.RECORD_AUDIO" />
+  <uses-feature android:name="android.hardware.microphone" android:required="false" />
   <!-- WorkManager (background cron check, D-013) never runs as a foreground service here: drop its
        foreground-service entry and permission so the Play build declares no foreground service (D-010). -->
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />

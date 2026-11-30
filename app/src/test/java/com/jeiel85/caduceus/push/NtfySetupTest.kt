@@ -49,7 +49,11 @@ class NtfySetupTest {
   /** The n-th `DELETE /api/env` (1-based) answers 503. */
   @Volatile private var failDeleteNo = 0
   private var deletes = 0
-  /** Writes seen: "env PUT writer NTFY_TOPIC", "cron w2 origin,ntfy:…". */
+  /** Each profile's saved `hooks.outbound`. */
+  private val outbound = ConcurrentHashMap<String, JSONArray>()
+  /** Profiles whose `PUT /api/config` the server refuses (a managed install). */
+  @Volatile private var lockedConfig = emptySet<String>()
+  /** Writes seen: "env PUT writer NTFY_TOPIC", "cron w2 origin,ntfy:…", "config writer". */
   private val writes = java.util.Collections.synchronizedList(mutableListOf<String>())
 
   private fun json(body: String, code: Int = 200) = MockResponse().setResponseCode(code).addHeader("Content-Type", "application/json").setBody(body)
@@ -92,6 +96,20 @@ class NtfySetupTest {
             val e = env.getValue(body!!.getString("profile"))
             if (e.remove(body.getString("key")) == null) return json("""{"detail":"not found in .env"}""", 404)
             writes += "env DELETE ${body.getString("profile")} ${body.getString("key")}"
+            json("""{"ok":true}""")
+          }
+          url.encodedPath == "/api/config" && request.method == "GET" -> {
+            val p = url.queryParameter("profile")
+            if (env[p] == null) return json("""{"detail":"Profile not found"}""", 404)
+            assertEquals("saved values, no defaults", "false", url.queryParameter("include_defaults"))
+            json(JSONObject().put("model", "claude").put("hooks", JSONObject().apply { outbound[p]?.let { put("outbound", it) } }).toString())
+          }
+          url.encodedPath == "/api/config" && request.method == "PUT" -> {
+            val p = body!!.getString("profile")
+            assertEquals(p, url.queryParameter("profile"))
+            if (p in lockedConfig) return json("""{"detail":"config is managed by your administrator"}""", 400)
+            outbound[p] = body.getJSONObject("config").getJSONObject("hooks").getJSONArray("outbound")
+            writes += "config $p"
             json("""{"ok":true}""")
           }
           url.encodedPath == "/api/cron/jobs" -> json(JSONArray(jobs.map { (id, v) ->
@@ -359,6 +377,58 @@ class NtfySetupTest {
     sync.syncAll(upkeep = true)
     assertEquals("telegram", deliver("w9"))
     assertFalse("nothing left: the 15-minute pass is not kept for ntfy", sync.needsUpkeep())
+  }
+
+  private fun ours(profile: String): List<JSONObject> =
+    (0 until (outbound[profile]?.length() ?: 0)).mapNotNull { outbound.getValue(profile).optJSONObject(it) }.filter { it.optString("name") == OutboundHooks.NAME }
+
+  @Test fun chatAlertsAddOurHookToEveryProfileAndKeepTheUsersOwn() {
+    val theirs = JSONObject().put("url", "https://example.org/hook").put("events", JSONArray(listOf("pre_tool_call"))).put("secret", "keep-me")
+    outbound["writer"] = JSONArray().put(theirs)
+    val rec = setup().apply(t1, null, hooks = true)
+    assertEquals(setOf("default", "writer"), rec.hooks)
+    assertTrue(rec.hooksOn)
+    assertEquals("https://ntfy.sh/upAAA", rec.hookUrl)
+    assertEquals(OutboundHooks.EVENTS, (0 until ours("default").single().getJSONArray("events").length()).map { ours("default").single().getJSONArray("events").getString(it) })
+    assertEquals("https://ntfy.sh/upAAA", ours("writer").single().getString("url"))
+    assertEquals("the user's own entry is untouched, ours is added after it", 2, outbound.getValue("writer").length())
+    assertEquals(theirs.toString(), outbound.getValue("writer").getJSONObject(0).toString())
+
+    writes.clear()
+    val again = setup().apply(t1, NtfyRecord.decode(rec.encode()), hooks = true)
+    assertTrue("nothing to write the second time: $writes", writes.none { it.startsWith("config") })
+    assertEquals(rec, again)
+
+    // Switched off: only our entry goes, the profile's own stays.
+    val off = setup().apply(t1, again, hooks = false)
+    assertTrue(off.hooks.isEmpty() && !off.hooksOn)
+    assertTrue(ours("default").isEmpty() && ours("writer").isEmpty())
+    assertEquals(theirs.toString(), outbound.getValue("writer").getJSONObject(0).toString())
+    assertEquals(1, outbound.getValue("writer").length())
+  }
+
+  @Test fun aNewEndpointMovesTheHooksAndTurningOffRemovesThem() {
+    val rec = setup().apply(t1, null, hooks = true)
+    val moved = setup().apply(NtfyTarget("https://ntfy.sh", "upBBB"), rec, hooks = true)
+    assertEquals("https://ntfy.sh/upBBB", ours("writer").single().getString("url"))
+    assertEquals("replaced in place, not added twice", 1, outbound.getValue("writer").length())
+    assertEquals("https://ntfy.sh/upBBB", moved.hookUrl)
+
+    assertNull("all of it is gone", setup().remove(moved))
+    assertTrue(ours("default").isEmpty() && ours("writer").isEmpty())
+  }
+
+  @Test fun aServerThatRefusesTheConfigIsReportedAndRetried() {
+    lockedConfig = setOf("writer")
+    val rec = setup().apply(t1, null, hooks = true)
+    assertEquals(setOf("default"), rec.hooks)
+    assertTrue(rec.hookRefused.getValue("writer").contains("managed by your administrator"))
+    assertTrue("the cron setup went on", rec.jobs > 0)
+
+    lockedConfig = emptySet()
+    val next = setup().apply(t1, rec, hooks = true)
+    assertEquals(setOf("default", "writer"), next.hooks)
+    assertTrue(next.hookRefused.isEmpty())
   }
 
   @Test fun endpointHostsAreSplitIntoServerAndTopic() {

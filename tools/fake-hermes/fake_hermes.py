@@ -17,8 +17,9 @@ FAKE_EXTRA_SESSIONS=<n> (more chats, to page the list), FAKE_ALERTS=<dir> (the h
 the app can watch, default /opt/alerts; add one with `curl -X POST "localhost:9119/fake/alert?profile=mail&text=hi"`), FAKE_PORT=<n> (dashboard port when Windows reserves 9119;
 keep the app on 9119 with `adb reverse tcp:9119 tcp:<n>`), FAKE_NTFY_OWN=<profile> (that profile already has
 its own NTFY_SERVER_URL/NTFY_TOPIC, which the app must leave alone), FAKE_ENV_LOCKED=<KEY> (`PUT /api/env`
-refuses that key with 400, as a managed install does). `GET /fake/ntfy` shows every profile's NTFY_* keys
-and each cron job's `deliver`; `POST /fake/cron?profile=writer&name=New` adds a job. A prompt containing "ask" / "질문" gets a
+refuses that key with 400, as a managed install does), FAKE_CONFIG_LOCKED=<profile> (`PUT /api/config` refuses that profile).
+`GET /fake/ntfy` shows every profile's NTFY_* keys, `hooks.outbound` and each cron job's `deliver`; `image.attach_bytes` and
+`POST /api/audio/transcribe` are answered (a photo is counted in the next reply, a recording becomes a fixed sentence); `POST /fake/cron?profile=writer&name=New` adds a job. A prompt containing "ask" / "질문" gets a
 `clarify` request; "rm " / "delete" / "삭제" an `approval`. Running a cron job from the app
 marks it finished right away, so the background cron check (every 15 min, or forced with
 `adb shell cmd jobscheduler run -f com.jeiel85.caduceus <job id>`) has a run to notify.
@@ -77,6 +78,10 @@ ENV = {p["name"]: {} for p in PROFILES}
 if os.environ.get("FAKE_NTFY_OWN") in ENV:
     ENV[os.environ["FAKE_NTFY_OWN"]].update({"NTFY_SERVER_URL": "https://ntfy.example.org", "NTFY_TOPIC": "users-own-topic"})
 ENV_LOCKED = os.environ.get("FAKE_ENV_LOCKED")
+# A profile whose `PUT /api/config` is refused, as a managed install does.
+CONFIG_LOCKED = os.environ.get("FAKE_CONFIG_LOCKED")
+# Photos queued per live session by `image.attach_bytes` until the next prompt.
+ATTACHED = {}
 
 
 # Korean canned content for screenshots: FAKE_LANG=ko python fake_hermes.py
@@ -350,9 +355,44 @@ async def env_delete(req):
     return web.json_response({"ok": True, "key": key, "removed": True, "found": True})
 
 
+# Each profile's saved config as `PUT /api/config` leaves it (only what the app writes: hooks.outbound).
+CONFIG = {}
+
+
+async def config_get(req):
+    profile = env_profile(req)
+    if profile is None:
+        return web.json_response({"detail": "Profile not found"}, status=404)
+    return web.json_response({"model": "claude-haiku-5-5", **CONFIG.get(profile, {})})
+
+
+async def config_put(req):
+    body = await req.json()
+    profile = env_profile(req, body)
+    if profile is None:
+        return web.json_response({"detail": "Profile not found"}, status=404)
+    if profile == CONFIG_LOCKED:
+        return web.json_response({"detail": "config is managed by your administrator and cannot be changed here."}, status=400)
+    # deep merge, a list replaces the old list (hermes_cli/config.py _deep_merge)
+    for key, value in (body.get("config") or {}).items():
+        if isinstance(value, dict) and isinstance(CONFIG.setdefault(profile, {}).get(key), dict):
+            CONFIG[profile][key].update(value)
+        else:
+            CONFIG.setdefault(profile, {})[key] = value
+    return web.json_response({"ok": True})
+
+
+async def audio_transcribe(req):
+    body = await req.json()
+    if not str(body.get("data_url", "")).startswith("data:audio/"):
+        return web.json_response({"detail": "Invalid audio payload"}, status=400)
+    return web.json_response({"ok": True, "transcript": "내일 일정 알려줘" if ANSWER_KO else "what is on my schedule tomorrow", "provider": "fake"})
+
+
 async def fake_ntfy(_):
     return web.json_response({"env": {p: {k: v for k, v in e.items() if k.startswith("NTFY_")} for p, e in ENV.items()},
-                              "deliver": {j["id"]: [j["profile_name"], j.get("deliver")] for j in CRON}})
+                              "deliver": {j["id"]: [j["profile_name"], j.get("deliver")] for j in CRON},
+                              "hooks": {p: c.get("hooks", {}).get("outbound", []) for p, c in CONFIG.items()}})
 
 
 async def fake_cron(req):
@@ -483,9 +523,15 @@ async def gateway_ws(req):
                                         if sid and sid.startswith("cron_") else [])
             await send({"jsonrpc": "2.0", "id": mid, "result": {"session_id": secrets.token_hex(4), "resumed": sid, "messages": msgs,
                                                                  "info": {"model": "claude-sonnet-5-5", "profile_name": "default"}, "running": False}})
+        elif method == "image.attach_bytes":
+            raw = base64.b64decode(p.get("content_base64") or "", validate=True)
+            ATTACHED.setdefault(p.get("session_id"), []).append(len(raw))
+            await send({"jsonrpc": "2.0", "id": mid, "result": {"attached": True, "count": len(ATTACHED[p.get("session_id")]), "bytes": len(raw),
+                                                                 "text": "[User attached image: upload_%d.jpg]" % len(raw)}})
         elif method == "prompt.submit":
             await send({"jsonrpc": "2.0", "id": mid, "result": {"status": "streaming"}})
-            asyncio.create_task(run_turn(p["session_id"], p.get("text", "")))
+            sent = ATTACHED.pop(p["session_id"], [])
+            asyncio.create_task(run_turn(p["session_id"], p.get("text", "") + ((" [%d photo(s), %d bytes]" % (len(sent), sum(sent))) if sent else "")))
         elif method in ("session.interrupt", "session.close"):
             await send({"jsonrpc": "2.0", "id": mid, "result": {"ok": True}})
         else:
@@ -676,7 +722,7 @@ MANAGE_ROUTES = [
     ("GET", "/api/logs", logs), ("PATCH", "/api/sessions/{id}", session_patch), ("DELETE", "/api/sessions/{id}", session_delete),
     ("GET", "/api/cron/jobs/{id}/runs", cron_runs), ("GET", "/api/sessions/{id}/messages", session_messages),
     ("PUT", "/api/cron/jobs/{id}", cron_update), ("GET", "/api/env", env_get), ("PUT", "/api/env", env_put),
-    ("DELETE", "/api/env", env_delete), ("GET", "/fake/ntfy", fake_ntfy), ("POST", "/fake/cron", fake_cron),
+    ("DELETE", "/api/env", env_delete), ("GET", "/api/config", config_get), ("PUT", "/api/config", config_put), ("POST", "/api/audio/transcribe", audio_transcribe), ("GET", "/fake/ntfy", fake_ntfy), ("POST", "/fake/cron", fake_cron),
 ]
 
 

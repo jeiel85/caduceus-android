@@ -44,6 +44,20 @@ class AppContainer(context: Context) {
       com.jeiel85.caduceus.push.PushState(app).endpoint?.let(com.jeiel85.caduceus.push.NtfyTarget::from)
     }
   }
+  /** Hermes lifecycle events that came through ntfy: a finished answer, an approval or a question waiting (D-018). */
+  val hookAlerts by lazy {
+    val app = context.applicationContext
+    com.jeiel85.caduceus.push.HookAlerts(
+      wanted = { ntfySync.enabled == true && ntfySync.hooks },
+      foreground = foreground,
+      server = { store.activeServerId?.let(store::get) },
+      names = botNames,
+      notifier = activityNotifier,
+      fillReply = { server, e, bot ->
+        com.jeiel85.caduceus.push.PushDetailWorker.fillReply(app, server.id, e.sessionId, e.profile, bot, e.failed)
+      },
+    )
+  }
   /** A chat to open from a tapped notification; consumed by AppRoot. */
   val openChat = kotlinx.coroutines.flow.MutableStateFlow<com.jeiel85.caduceus.ui.notify.OpenChat?>(null)
 }

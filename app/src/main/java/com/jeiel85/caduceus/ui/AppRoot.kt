@@ -136,6 +136,7 @@ internal sealed interface Route {
 @Composable
 fun AppRoot(main: MainViewModel = viewModel(), dash: DashboardViewModel = viewModel(), admin: AdminViewModel = viewModel()) {
   val nav: NavViewModel = viewModel()
+  val photoOnly = stringResource(R.string.chat_photo_only)
   val servers by main.servers.collectAsStateWithLifecycle()
   val link by main.link.collectAsStateWithLifecycle()
   var route by nav.route
@@ -209,8 +210,8 @@ fun AppRoot(main: MainViewModel = viewModel(), dash: DashboardViewModel = viewMo
         val st by vm.state.collectAsStateWithLifecycle()
         LaunchedEffect(st.storedId) { st.storedId?.let { nav.storedIds[r.nonce] = it } }
         ChatScreen(
-          st, onBack = { route = Route.Main; dash.refreshSessions() }, onSend = vm::send, onStop = vm::stop, onApproval = vm::answerApproval,
-          onClarify = vm::answerClarify, onSkipClarify = vm::skipClarify, onRetry = vm::retryNow,
+          st, onBack = { route = Route.Main; dash.refreshSessions() }, onSend = { t, i -> vm.send(t, i, photoOnly) }, onStop = vm::stop, onApproval = vm::answerApproval,
+          onClarify = vm::answerClarify, onSkipClarify = vm::skipClarify, onRetry = vm::retryNow, onTranscribe = vm::transcribe,
         )
       }
       is Route.Thread -> {
@@ -242,8 +243,8 @@ fun AppRoot(main: MainViewModel = viewModel(), dash: DashboardViewModel = viewMo
           val st by vm.state.collectAsStateWithLifecycle()
           LaunchedEffect(st.storedId) { st.storedId?.let { nav.storedIds[r.nonce] = it } }
           ChatScreen(
-            st, onBack = leave, onSend = vm::send, onStop = vm::stop, onApproval = vm::answerApproval,
-            onClarify = vm::answerClarify, onSkipClarify = vm::skipClarify, onRetry = vm::retryNow,
+            st, onBack = leave, onSend = { t, i -> vm.send(t, i, photoOnly) }, onStop = vm::stop, onApproval = vm::answerApproval,
+            onClarify = vm::answerClarify, onSkipClarify = vm::skipClarify, onRetry = vm::retryNow, onTranscribe = vm::transcribe,
             titleOverride = r.label,
             history = ts.blocks, hasOlder = ts.hasOlder, loadingOlder = ts.loadingOlder, onLoadOlder = thread::loadOlder,
             onNewConversation = { route = Route.Thread(r.serverId, r.profile, r.label, fresh = true) },

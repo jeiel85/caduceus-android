@@ -89,6 +89,22 @@ import com.jeiel85.caduceus.ui.components.StreamingCaret
 import com.jeiel85.caduceus.ui.components.pressScale
 import com.jeiel85.caduceus.ui.components.rememberHaptics
 import kotlinx.coroutines.launch
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.jeiel85.caduceus.R
 import com.jeiel85.caduceus.data.model.ApprovalRequest
 import com.jeiel85.caduceus.data.model.ChatMessage
@@ -105,9 +121,12 @@ import com.jeiel85.caduceus.ui.theme.Mono
 fun ChatScreen(
   state: ChatUiState,
   onBack: () -> Unit,
-  onSend: (String) -> Unit,
+  /** The words and the photos attached to them (docs/DECISIONS.md D-018). */
+  onSend: (String, List<PreparedImage>) -> Unit,
   onStop: () -> Unit,
   onApproval: (String) -> Unit,
+  /** A recorded voice message to text, by the server. */
+  onTranscribe: suspend (ByteArray) -> Result<String> = { Result.failure(UnsupportedOperationException()) },
   onClarify: (Map<String, Any>) -> Unit = {},
   onSkipClarify: () -> Unit = {},
   onRetry: () -> Unit = {},
@@ -172,7 +191,7 @@ fun ChatScreen(
       Box(Modifier.weight(1f).fillMaxWidth()) {
         when {
           state.connecting -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-          state.messages.isEmpty() && !hasHistory -> EmptyChat(Modifier.align(Alignment.Center)) { haptics.confirm(); askNotifications(); onSend(it) }
+          state.messages.isEmpty() && !hasHistory -> EmptyChat(Modifier.align(Alignment.Center)) { haptics.confirm(); askNotifications(); onSend(it, emptyList()) }
           else -> LazyColumn(
             state = list,
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -225,10 +244,29 @@ fun ChatScreen(
           if (state.errorCode != null) androidx.compose.material3.TextButton(onClick = { haptics.tick(); onRetry() }) { Text(stringResource(R.string.action_retry)) }
         }
       }
+      val context = LocalContext.current
+      var photos by rememberSaveable(stateSaver = uriListSaver) { mutableStateOf(emptyList<Uri>()) }
+      val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(ImagePrep.MAX_PHOTOS)) { picked ->
+        photos = (photos + picked).distinct().take(ImagePrep.MAX_PHOTOS)
+      }
+      val voice = rememberVoiceInput(onTranscribe, onWords = { draft = if (draft.isBlank()) it else draft.trimEnd() + " " + it })
       Composer(
         // No sending into a dead socket: while reconnecting or after a refused upgrade, Retry comes first.
         draft = draft, onDraft = { draft = it }, busy = state.busy, enabled = !state.connecting && !state.reconnecting && state.errorCode == null,
-        onSend = { haptics.confirm(); askNotifications(); onSend(draft); draft = "" }, onStop = { haptics.confirm(); onStop() },
+        photos = photos, onPickPhotos = { haptics.tick(); pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+        onRemovePhoto = { photos = photos - it }, voice = voice,
+        onSend = {
+          haptics.confirm(); askNotifications()
+          val words = draft
+          val chosen = photos
+          draft = ""; photos = emptyList()
+          // Scaling a photo takes a moment: off the main thread, then the message goes out.
+          scope.launch {
+            val ready = withContext(Dispatchers.IO) { chosen.mapNotNull { ImagePrep.prepare(context.contentResolver, it) } }
+            onSend(words, ready)
+          }
+        },
+        onStop = { haptics.confirm(); onStop() },
       )
     }
   }
@@ -289,7 +327,13 @@ private fun MessageRow(m: ChatMessage, haptics: Haptics) {
         modifier = Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(22.dp, 22.dp, 6.dp, 22.dp))
           .combinedClickable(onClick = {}, onLongClick = { haptics.confirm(); clipboard.setText(AnnotatedString(m.text)) }),
       ) {
-        Text(m.text, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodyLarge)
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          m.images.forEach { jpeg ->
+            val bmp = remember(jpeg) { android.graphics.BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)?.asImageBitmap() }
+            bmp?.let { Image(it, null, Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.FillWidth) }
+          }
+          Text(m.text, color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodyLarge)
+        }
       }
     }
   } else {
@@ -445,34 +489,85 @@ private fun ClarifyCard(req: ClarifyRequest, onSubmit: (Map<String, Any>) -> Uni
 }
 
 @Composable
-private fun Composer(draft: String, onDraft: (String) -> Unit, busy: Boolean, enabled: Boolean, onSend: () -> Unit, onStop: () -> Unit) {
+private fun Composer(
+  draft: String, onDraft: (String) -> Unit, busy: Boolean, enabled: Boolean, onSend: () -> Unit, onStop: () -> Unit,
+  photos: List<Uri>, onPickPhotos: () -> Unit, onRemovePhoto: (Uri) -> Unit, voice: VoiceInput,
+) {
+  val ready = enabled && voice.phase == VoicePhase.IDLE
   Surface(color = MaterialTheme.colorScheme.background) {
-    Row(
-      Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
-      verticalAlignment = Alignment.Bottom,
-    ) {
-      TextField(
-        value = draft, onValueChange = onDraft, enabled = enabled,
-        placeholder = { Text(stringResource(R.string.chat_input)) },
-        modifier = Modifier.weight(1f),
-        maxLines = 6,
-        shape = RoundedCornerShape(26.dp),
-        colors = TextFieldDefaults.colors(
-          focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent,
-          focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ),
-      )
-      Spacer(Modifier.size(8.dp))
-      AnimatedVisibility(busy, enter = fadeIn(), exit = fadeOut()) {
-        FilledIconButton(onClick = onStop, modifier = Modifier.size(52.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
-          Icon(Icons.Filled.Stop, stringResource(R.string.chat_stop), tint = MaterialTheme.colorScheme.onErrorContainer)
+    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
+      voice.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 8.dp, bottom = 4.dp)) }
+      if (photos.isNotEmpty()) {
+        androidx.compose.foundation.lazy.LazyRow(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          items(photos, key = { it.toString() }) { PhotoChip(it) { onRemovePhoto(it) } }
         }
       }
-      AnimatedVisibility(!busy, enter = fadeIn(), exit = fadeOut()) {
-        FilledIconButton(onClick = onSend, enabled = enabled && draft.isNotBlank(), modifier = Modifier.size(52.dp)) {
-          Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.chat_send))
+      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+        if (voice.phase == VoicePhase.IDLE) {
+          IconButton(onClick = onPickPhotos, enabled = enabled && photos.size < ImagePrep.MAX_PHOTOS, modifier = Modifier.size(48.dp)) {
+            Icon(Icons.Filled.AddPhotoAlternate, stringResource(R.string.chat_attach_photo))
+          }
+          TextField(
+            value = draft, onValueChange = onDraft, enabled = enabled,
+            placeholder = { Text(stringResource(R.string.chat_input)) },
+            modifier = Modifier.weight(1f),
+            maxLines = 6,
+            shape = RoundedCornerShape(26.dp),
+            colors = TextFieldDefaults.colors(
+              focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent,
+              focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ),
+          )
+        } else {
+          RecordingBar(voice, Modifier.weight(1f))
+        }
+        Spacer(Modifier.size(8.dp))
+        val send = draft.isNotBlank() || photos.isNotEmpty()
+        when {
+          voice.phase == VoicePhase.RECORDING ->
+            FilledIconButton(onClick = voice.finish, modifier = Modifier.size(52.dp)) { Icon(Icons.Filled.Check, stringResource(R.string.chat_voice_done)) }
+          voice.phase == VoicePhase.TRANSCRIBING -> Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) }
+          busy -> FilledIconButton(onClick = onStop, modifier = Modifier.size(52.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+            Icon(Icons.Filled.Stop, stringResource(R.string.chat_stop), tint = MaterialTheme.colorScheme.onErrorContainer)
+          }
+          // Nothing typed: the same place starts a voice message, as in Telegram.
+          !send -> FilledIconButton(onClick = voice.start, enabled = ready, modifier = Modifier.size(52.dp)) { Icon(Icons.Filled.Mic, stringResource(R.string.chat_voice)) }
+          else -> FilledIconButton(onClick = onSend, enabled = ready, modifier = Modifier.size(52.dp)) { Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.chat_send)) }
         }
       }
+    }
+  }
+}
+
+/** A photo waiting to be sent: its preview with a button to take it off. */
+@Composable
+private fun PhotoChip(uri: Uri, onRemove: () -> Unit) {
+  val resolver = LocalContext.current.contentResolver
+  val bitmap by produceState<android.graphics.Bitmap?>(null, uri) { value = withContext(Dispatchers.IO) { ImagePrep.thumbnail(resolver, uri) } }
+  Box(Modifier.size(72.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+    bitmap?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+    IconButton(onClick = onRemove, modifier = Modifier.align(Alignment.TopEnd).size(28.dp)) {
+      Icon(Icons.Filled.Close, stringResource(R.string.chat_photo_remove), Modifier.size(18.dp), tint = Color.White)
+    }
+  }
+}
+
+/** While a voice message is recorded: a pulsing dot, the time, and a way to throw it away. */
+@Composable
+private fun RecordingBar(voice: VoiceInput, modifier: Modifier) {
+  val pulse by rememberInfiniteTransition(label = "rec").animateFloat(0.35f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "dot")
+  Row(
+    modifier.height(52.dp).clip(RoundedCornerShape(26.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 16.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Box(Modifier.size(10.dp).alpha(if (voice.phase == VoicePhase.RECORDING) pulse else 1f).clip(CircleShape).background(MaterialTheme.colorScheme.error))
+    Spacer(Modifier.size(10.dp))
+    Text(
+      if (voice.phase == VoicePhase.RECORDING) "%d:%02d".format(voice.seconds / 60, voice.seconds % 60) else stringResource(R.string.chat_voice_transcribing),
+      style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f),
+    )
+    if (voice.phase == VoicePhase.RECORDING) {
+      androidx.compose.material3.TextButton(onClick = voice.cancel) { Text(stringResource(R.string.action_cancel)) }
     }
   }
 }

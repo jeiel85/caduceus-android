@@ -13,6 +13,7 @@ import com.jeiel85.caduceus.data.net.HermesSocket
 import com.jeiel85.caduceus.data.net.RpcEvent
 import com.jeiel85.caduceus.data.net.ServerRequest
 import com.jeiel85.caduceus.data.net.UpgradeRefused
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -190,16 +191,34 @@ class ChatViewModel(
     }
   }
 
-  fun send(text: String) {
+  /**
+   * Sends [text] with [images] (docs/DECISIONS.md D-018): each photo is queued on the live session
+   * (`image.attach_bytes`), then the prompt takes everything queued. A photo alone goes with
+   * [photoOnlyText], since a prompt needs words.
+   */
+  fun send(text: String, images: List<PreparedImage> = emptyList(), photoOnlyText: String = "") {
     val sid = liveSid ?: return
-    val trimmed = text.trim().ifEmpty { return }
+    val trimmed = text.trim().ifEmpty { if (images.isEmpty()) return else photoOnlyText.ifEmpty { "(photo)" } }
     _state.update {
-      it.copy(messages = it.messages + ChatMessage("u-${System.nanoTime()}", Role.USER, trimmed), busy = true, error = null)
+      it.copy(
+        messages = it.messages + ChatMessage("u-${System.nanoTime()}", Role.USER, trimmed, images = images.map(PreparedImage::thumb)),
+        busy = true, error = null,
+      )
     }
     viewModelScope.launch {
-      runCatching { socket?.call("prompt.submit", JSONObject().put("session_id", sid).put("text", trimmed)) }
-        .onFailure { e -> _state.update { it.copy(busy = false, error = e.message) } }
+      runCatching {
+        images.forEach { img ->
+          socket?.call("image.attach_bytes", JSONObject().put("session_id", sid).put("filename", "photo.jpg").put("ext", ".jpg").put("content_base64", base64(img.jpeg)), ATTACH_TIMEOUT_MS)
+        }
+        socket?.call("prompt.submit", JSONObject().put("session_id", sid).put("text", trimmed))
+      }.onFailure { e -> _state.update { it.copy(busy = false, error = e.message) } }
     }
+  }
+
+  /** A recording turned into text by the server (`/api/audio/transcribe`); the words, or why not. */
+  suspend fun transcribe(audio: ByteArray): Result<String> = runCatching {
+    val api = connection.api ?: throw IllegalStateException("Not connected")
+    withContext(Dispatchers.IO) { api.transcribe(audio, VoiceRecorder.MIME, _state.value.profile ?: profile) }
   }
 
   fun stop() {
@@ -342,9 +361,14 @@ class ChatViewModel(
   }
 
   companion object {
+    /** Hermes takes up to 25 MB per photo; reading and writing one over a slow link needs more than a chat message's wait. */
+    private const val ATTACH_TIMEOUT_MS = 60_000L
+
+    private fun base64(b: ByteArray) = android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP)
+
     internal fun historyMessage(o: JSONObject): ChatMessage? {
       val role = when (o.optString("role")) { "user" -> Role.USER; "assistant" -> Role.ASSISTANT; else -> return null }
-      val text = o.optString("text").ifEmpty { o.optString("content") }
+      val text = com.jeiel85.caduceus.data.net.userVisible(o.optString("text").ifEmpty { o.optString("content") }, role == Role.USER)
       if (text.isBlank()) return null
       return ChatMessage("h-" + o.optString("row_id", System.nanoTime().toString()), role, text)
     }
