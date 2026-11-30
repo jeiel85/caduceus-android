@@ -1,0 +1,1 @@
+Change: swiping between tabs now follows your finger without a jump. The next tab is already drawn while you drag; a quick flick moves on, a slow release goes to the tab that shows more, and the bottom bar highlight slides along.
