@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.5.3 - 2026-11-30
+
+- Fix: the white Caduceus icon in the status bar and notifications was about half its intended size, because it reused the launcher's themed-icon layer with its wide margins. Notifications now use their own icon that fills the slot like other apps' icons.
+
 ## v0.5.2 - 2026-11-30
 
 - Fix: in Automations > a job's recent runs, a run that never woke the agent (an unchanged watch tick, a script-only job) opened an empty chat that does not exist. It now opens nothing and says what happened: "Nothing delivered", or "Output only" with the script's output.
