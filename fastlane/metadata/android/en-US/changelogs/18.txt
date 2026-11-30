@@ -1,0 +1,1 @@
+New: "Every alert through ntfy" is one switch. Turned on, the app registers with ntfy and sets up Hermes on each saved server itself, so every cron result also reaches this phone at once, next to Telegram. New jobs are added at the next check, and turning it off removes only what the app added. Profiles with their own ntfy setup are left alone.
