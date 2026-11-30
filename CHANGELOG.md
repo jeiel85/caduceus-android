@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.5.2 - 2026-11-30
+
+- Fix: in Automations > a job's recent runs, a run that never woke the agent (an unchanged watch tick, a script-only job) opened an empty chat that does not exist. It now opens nothing and says what happened: "Nothing delivered", or "Output only" with the script's output.
+
 ## v0.5.1 - 2026-11-30
 
 - Fix: notifications (cron results, replies, approvals, update notices) and their channel names followed the phone's language even when Settings set another app language. They now use the app language, and a change applies to the next notification without restarting the app.

@@ -184,6 +184,8 @@
   <string name="cron_prompt">프롬프트</string>
   <string name="cron_runs">최근 실행</string>
   <string name="cron_runs_empty">아직 실행 기록이 없습니다</string>
+  <string name="cron_run_quiet">보낸 내용 없음</string>
+  <string name="cron_run_output">출력만 남김</string>
   <string name="cron_details">자세히</string>
   <string name="home_pairing_waiting">페어링 요청 %1$d건이 기다리고 있습니다</string>
   <string name="auth_bad_credentials">아이디 또는 비밀번호가 틀립니다.</string>

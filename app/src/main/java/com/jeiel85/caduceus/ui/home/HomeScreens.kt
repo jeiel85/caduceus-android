@@ -347,11 +347,27 @@ fun CronScreen(
         if (r == null) item { CircularProgressIndicator(Modifier.padding(8.dp)) }
         else if (r.isEmpty()) item { Text(stringResource(R.string.cron_runs_empty), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         else items(r, key = { "run-" + it.sessionId }) { run ->
-          Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { detail = null; onOpenRun(run, j) }) {
-            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-              Text(relativeTime(run.startedAt), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-              Text(stringResource(R.string.chats_messages, run.messageCount), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          // A run that never woke the agent (unchanged monitor tick, script-only job) is an output
+          // doc, not a conversation: it shows what the doc says and opens nothing.
+          val quiet = !run.isSession && com.jeiel85.caduceus.watch.CronWatch.isSilentDoc(run.preview)
+          val output = if (run.isSession || quiet) null
+            else com.jeiel85.caduceus.watch.CronWatch.docText(run.preview)?.let(com.jeiel85.caduceus.ui.notify.ActivityNotifier::plainText)
+          val shape = RoundedCornerShape(14.dp)
+          Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = shape,
+            modifier = Modifier.fillMaxWidth().clip(shape).then(if (run.isSession) Modifier.clickable { detail = null; onOpenRun(run, j) } else Modifier)) {
+            Column(Modifier.padding(12.dp)) {
+              Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(relativeTime(run.startedAt), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                Text(
+                  when {
+                    run.isSession -> stringResource(R.string.chats_messages, run.messageCount)
+                    quiet -> stringResource(R.string.cron_run_quiet)
+                    else -> stringResource(R.string.cron_run_output)
+                  },
+                  style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+              output?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)) }
             }
           }
         }

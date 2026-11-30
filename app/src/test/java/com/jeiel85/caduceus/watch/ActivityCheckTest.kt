@@ -214,6 +214,15 @@ class ActivityCheckTest {
     assertEquals("Script-only run", CronWatch.docText("Script-only run"))
   }
 
+  @Test fun onlySessionRowsAreConversations() {
+    // Automations > run history opens a row only when it is a session (v0.5.2).
+    assertTrue(com.jeiel85.caduceus.data.model.CronRun("cron_w1_20261129", 1.0, "completed", 2, source = "cron").isSession)
+    assertTrue("older servers send no source", com.jeiel85.caduceus.data.model.CronRun("20261128_073000_r1", 1.0, "completed", 2).isSession)
+    assertFalse(com.jeiel85.caduceus.data.model.CronRun("cron_output:w1:2026-11-29_10-00-00", 2.0, "", 0, source = "cron_output").isSession)
+    assertFalse("the id alone marks a doc", com.jeiel85.caduceus.data.model.CronRun("cron_output:w1:latest", 2.0, "", 0).isSession)
+    assertFalse(com.jeiel85.caduceus.data.model.CronRun("", 2.0, "", 0).isSession)
+  }
+
   @Test fun collapsedLineJoinsTheResult() {
     assertEquals("🔴 CI 실패 · markleaf | CI | main — 테스트 2건 실패 · caduceus | release | v0.4.2",
       com.jeiel85.caduceus.ui.notify.ActivityNotifier.oneLine("🔴 CI 실패\n\n- markleaf | CI | main — 테스트 2건 실패\n1. caduceus | release | v0.4.2"))
