@@ -59,6 +59,10 @@ object BotThread {
     }
   }
 
+  /** The host alerts of [profile]'s bot on [serverId] (two servers may both have a "default"). */
+  fun alertsOf(alerts: List<AlertEntry>, serverId: String, profile: String): List<AlertEntry> =
+    alerts.filter { it.kind == AlertEntry.KIND_ALERT && it.serverId == serverId && it.profile == profile }
+
   fun alertBlock(a: AlertEntry): ThreadBlock =
     ThreadBlock("a-" + a.id, a.atMs / 1000.0, ThreadBlock.Kind.ALERT, "", listOf(StoredMessage(Role.ASSISTANT, a.body, a.atMs / 1000.0)))
 
@@ -112,38 +116,50 @@ data class ThreadState(
 )
 
 /**
- * The older part of one bot's conversation: its stored sessions, newest first in pages of [PAGE],
- * turned into [ThreadBlock]s and merged with the bot's host alerts. The session being continued is
+ * The older part of one bot's conversation on one server: its stored sessions, newest first in
+ * pages of [PAGE], turned into [ThreadBlock]s and merged with that bot's host alerts from that
+ * server, including alerts recorded while the conversation is open. The session being continued is
  * left out; its live [ChatViewModel] shows it below.
  */
 class ThreadViewModel(
   private val connection: Connection,
+  private val serverId: String,
   private val profile: String,
-  private val alerts: () -> List<AlertEntry>,
+  private val alerts: StateFlow<List<AlertEntry>>,
   /** A new conversation was asked for: nothing is continued, every session is history. */
   private val fresh: Boolean = false,
   private val now: () -> Double = { System.currentTimeMillis() / 1000.0 },
+  /** How long to wait for this server's link before showing what is known. */
+  private val linkWaitMs: Long = 20_000L,
 ) : ViewModel() {
   private val _state = MutableStateFlow(ThreadState())
   val state: StateFlow<ThreadState> = _state.asStateFlow()
   private val loaded = mutableListOf<ThreadBlock>()
   private var offset = 0
   private var total: Int? = null
+  /** All older sessions are loaded, so every alert has its place. */
+  private var complete = false
 
-  init { viewModelScope.launch { firstPage() } }
+  init {
+    viewModelScope.launch { firstPage() }
+    // An alert that arrives while the conversation is open joins it at once.
+    viewModelScope.launch { alerts.collect { if (_state.value.resolved) remerge() } }
+  }
 
   private suspend fun firstPage() {
-    // A tapped notification may arrive while the app is still signing in (or switching servers):
-    // wait for the link, so the run it announced is continued rather than a new chat started.
-    withTimeoutOrNull(LINK_WAIT_MS) { connection.state.first { it is LinkState.Online } }
-    val api = connection.api
+    // A tapped notification may arrive while the app is still signing in (or switching to this
+    // bot's server): wait for that link, so the run it announced is continued, not a new chat.
+    withTimeoutOrNull(linkWaitMs) { connection.state.first { it is LinkState.Online && it.server.id == serverId } }
+    val api = connection.api?.takeIf { (connection.state.value as? LinkState.Online)?.server?.id == serverId }
     if (api == null) {
       // Offline: continue nothing; the chat below retries the connection itself.
       _state.value = ThreadState(resolved = true)
+      remerge()
       return
     }
     val page = runCatching { withContext(Dispatchers.IO) { api.sessions(profile, PAGE) } }.getOrElse { e ->
       _state.value = ThreadState(resolved = true, error = e.message)
+      remerge()
       return
     }
     val target = if (fresh) null else BotThread.target(page.items, now())
@@ -177,13 +193,18 @@ class ThreadViewModel(
     offset += rows
     loaded += blocks
     val more = total?.let { offset < it } ?: (rows >= PAGE)
-    val mine = alerts().filter { it.kind == AlertEntry.KIND_ALERT && it.profile == profile }
-    _state.update { it.copy(blocks = BotThread.merge(loaded.distinctBy { b -> b.key }, mine, complete = !more), hasOlder = more, loadingOlder = false) }
+    complete = !more
+    _state.update { it.copy(hasOlder = more, loadingOlder = false) }
+    remerge()
+  }
+
+  private fun remerge() {
+    val mine = BotThread.alertsOf(alerts.value, serverId, profile)
+    _state.update { it.copy(blocks = BotThread.merge(loaded.distinctBy { b -> b.key }, mine, complete)) }
   }
 
   private companion object {
     const val PAGE = 8
-    const val LINK_WAIT_MS = 20_000L
     /** Messages read per older session: a long chat shows its end, as a scrolled-up Telegram chat would. */
     const val MESSAGES = 40
   }

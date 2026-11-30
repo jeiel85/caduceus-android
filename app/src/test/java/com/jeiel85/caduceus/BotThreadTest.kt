@@ -64,6 +64,28 @@ class BotThreadTest {
     assertEquals(listOf("a-a1", "s", "a-a2"), BotThread.merge(listOf(s), listOf(old, new), complete = true).map { it.key })
   }
 
+  @Test fun threadAlertsStayOnTheirServerAndArriveLive() {
+    val mine = AlertEntry("a1", AlertEntry.KIND_ALERT, "뵈뵈", "mine", "", 1_000L, serverId = "s1", profile = "mail")
+    val other = AlertEntry("a2", AlertEntry.KIND_ALERT, "뵈뵈", "other server", "", 2_000L, serverId = "s2", profile = "mail")
+    assertEquals(listOf("a1"), BotThread.alertsOf(listOf(mine, other), "s1", "mail").map { it.id })
+
+    val app = org.robolectric.RuntimeEnvironment.getApplication()
+    val store = com.jeiel85.caduceus.data.store.ServerStore(app.getSharedPreferences("thread_vm", android.content.Context.MODE_PRIVATE), object : com.jeiel85.caduceus.data.store.SecretBox {
+      override fun seal(plain: String) = plain
+      override fun open(sealed: String) = sealed
+    })
+    val alerts = kotlinx.coroutines.flow.MutableStateFlow(listOf(mine, other))
+    // Offline (no link): nothing to continue, but the bot's alerts from this server are shown...
+    val vm = com.jeiel85.caduceus.ui.chat.ThreadViewModel(com.jeiel85.caduceus.data.Connection(okhttp3.OkHttpClient(), store), "s1", "mail", alerts, linkWaitMs = 0)
+    org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+    assertTrue(vm.state.value.resolved)
+    assertEquals(listOf("a-a1"), vm.state.value.blocks.map { it.key })
+    // ...and one recorded while the conversation is open joins it.
+    alerts.value = alerts.value + mine.copy(id = "a3", atMs = 3_000L)
+    org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+    assertEquals(listOf("a-a1", "a-a3"), vm.state.value.blocks.map { it.key })
+  }
+
   @Test fun rowsPerBotNewestFirstWithUnread() {
     val profiles = listOf(profile("default", "드보라 · 종합 비서"), profile("dev", "브살렐 · 개발"), profile("mail", "뵈뵈 · 메일"))
     val sessions = listOf(

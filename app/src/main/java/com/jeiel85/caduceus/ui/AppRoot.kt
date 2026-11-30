@@ -106,8 +106,11 @@ internal class NavViewModel : androidx.lifecycle.ViewModel() {
 internal sealed interface Route {
   data object Main : Route
   data class Chat(val storedId: String?, val profile: String?, val title: String = "", val nonce: Long = System.nanoTime()) : Route
-  /** A bot's whole conversation (docs/DECISIONS.md D-016); [fresh] starts a new session instead of continuing the latest. */
-  data class Thread(val profile: String, val label: String, val fresh: Boolean = false, val nonce: Long = System.nanoTime()) : Route
+  /**
+   * A bot's whole conversation on one server (docs/DECISIONS.md D-016): two servers can both have a
+   * "default" bot. [fresh] starts a new session instead of continuing the latest.
+   */
+  data class Thread(val serverId: String, val profile: String, val label: String, val fresh: Boolean = false, val nonce: Long = System.nanoTime()) : Route
   data class Connect(val editId: String?, val prefill: com.jeiel85.caduceus.data.ConnectLink? = null) : Route
   data class Admin(val page: AdminPage) : Route
   data object Center : Route
@@ -136,7 +139,9 @@ fun AppRoot(main: MainViewModel = viewModel(), dash: DashboardViewModel = viewMo
     val current = route
     if (o.profile != null) {
       // Telegram style: an alert opens its bot's conversation, where the run or reply is the latest part.
-      if ((current as? Route.Thread)?.profile != o.profile) route = Route.Thread(o.profile, botNames.label(o.serverId, o.profile))
+      // Same bot on another server is another conversation: its route (and view models) are recreated.
+      val open = current as? Route.Thread
+      if (open?.serverId != o.serverId || open.profile != o.profile) route = Route.Thread(o.serverId, o.profile, botNames.label(o.serverId, o.profile))
     } else if (o.sessionId != null) {
       val openId = (current as? Route.Chat)?.let { it.storedId ?: nav.storedIds[it.nonce] }
       if (openId != o.sessionId) route = Route.Chat(o.sessionId, null, o.title)
@@ -204,7 +209,7 @@ fun AppRoot(main: MainViewModel = viewModel(), dash: DashboardViewModel = viewMo
         }
         val thread: com.jeiel85.caduceus.ui.chat.ThreadViewModel = viewModel(
           viewModelStoreOwner = owner, key = "thread-${r.nonce}",
-          factory = viewModelFactory { initializer { com.jeiel85.caduceus.ui.chat.ThreadViewModel(c.connection, r.profile, { c.alertHistory.entries.value }, fresh = r.fresh) } },
+          factory = viewModelFactory { initializer { com.jeiel85.caduceus.ui.chat.ThreadViewModel(c.connection, r.serverId, r.profile, c.alertHistory.entries, fresh = r.fresh) } },
         )
         val ts by thread.state.collectAsStateWithLifecycle()
         if (!ts.resolved) {
@@ -225,7 +230,7 @@ fun AppRoot(main: MainViewModel = viewModel(), dash: DashboardViewModel = viewMo
             onClarify = vm::answerClarify, onSkipClarify = vm::skipClarify, onRetry = vm::retryNow,
             titleOverride = r.label,
             history = ts.blocks, hasOlder = ts.hasOlder, loadingOlder = ts.loadingOlder, onLoadOlder = thread::loadOlder,
-            onNewConversation = { route = Route.Thread(r.profile, r.label, fresh = true) },
+            onNewConversation = { route = Route.Thread(r.serverId, r.profile, r.label, fresh = true) },
           )
         }
       }
@@ -322,12 +327,12 @@ private fun MainScaffold(main: MainViewModel, dash: DashboardViewModel, admin: A
       when (shown) {
         Tab.HOME -> HomeScreen(
           serverName = active?.name ?: "", version = (link as? LinkState.Online)?.version, overview = overview,
-          onRefresh = { dash.refreshOverview(); admin.loadPairing() }, onNewChat = { go(Route.Thread(it.name, it.label, fresh = true)) }, onOpenCron = { onTab(Tab.CRON) },
+          onRefresh = { dash.refreshOverview(); admin.loadPairing() }, onNewChat = { p -> main.activeId?.let { go(Route.Thread(it, p.name, p.label, fresh = true)) } }, onOpenCron = { onTab(Tab.CRON) },
           pendingPairings = pendingPairings, onOpenPairing = { go(Route.Admin(AdminPage.MESSAGING)) },
         )
         Tab.CHATS -> SessionsScreen(
           sessions, overview.profiles, bots, byBot, onByBot = { byBot = it },
-          onOpenBot = { go(Route.Thread(it.profile.name, it.profile.label)) },
+          onOpenBot = { b -> main.activeId?.let { go(Route.Thread(it, b.profile.name, b.profile.label)) } },
           onQuery = dash::setQuery,
           onRefresh = { dash.refreshOverview(); dash.refreshSessions() }, onOpen = { go(Route.Chat(it.id, it.profile, it.title)) },
           onRename = { s, t -> dash.renameSession(s, t, renamed) }, onDelete = { dash.deleteSession(it, deleted) },
