@@ -123,6 +123,7 @@
   <string name="source_cron">cron</string>
   <string name="source_terminal">terminal</string>
   <string name="source_telegram">Telegram</string>
+  <string name="source_kanban">task</string>
   <string name="status_ok">ok</string>
   <string name="status_error">failed</string>
   <string name="gateway_state_stopped">stopped</string>
@@ -256,6 +257,7 @@
   <string name="err_old_version">This server runs Hermes %1$s. Caduceus needs v0.23 or later.</string>
   <string name="err_ws_blocked">The chat connection was blocked. If a reverse proxy is in front of Hermes, let it pass WebSocket upgrades for /api/ws.</string>
   <string name="err_ws_auth">The server refused the chat connection. Go back and reconnect, or sign in again.</string>
+  <string name="err_kanban_owned">This is the run of a Tasks card, so it cannot be continued here. Answer or rerun the card in the Tasks tab, or start a new conversation.</string>
   <string name="chat_reconnect_attempt">Connection lost. Reconnecting… (attempt %1$d)</string>
   <string name="action_retry_now">Retry now</string>
   <!-- clarify -->
@@ -335,6 +337,7 @@
   <string name="thread_cron">Cron · %1$s</string>
   <string name="thread_alert">Alert</string>
   <string name="thread_chat">Conversation</string>
+  <string name="thread_task">Task · %1$s</string>
   <string name="settings_alert_log">Server alert log</string>
   <string name="settings_alert_log_hint">Folder on the Hermes host, e.g. /opt/alerts</string>
   <string name="settings_alert_log_caption">Alerts that scripts on the server send to Telegram directly (mail sorting, repo watchers…) never pass through Hermes. If they are also written to alerts-YYYY-MM-DD.log files in this folder, the 15-minute check shows them under the bot that sent them. Leave empty to skip.</string>

@@ -45,6 +45,19 @@ class BotThreadTest {
     assertNull("idle too long: start a new one", BotThread.target(listOf(session("old", "tui", now - BotThread.CONTINUE_WINDOW_SEC - 1)), now))
   }
 
+  @Test fun kanbanWorkerRunIsNeverContinuedButStaysInTheTimeline() {
+    val now = 100_000.0
+    // A Tasks card ran on this bot a minute ago; Hermes refuses to resume its transcript (error 4132).
+    val worker = session("local-8fd9", "kanban", now - 60, title = "앱 R8 검사 실패 정리")
+    val app = session("a", "tui", now - 3600)
+    assertEquals("the user's own chat is continued past the card's run", "a", BotThread.target(listOf(worker, app), now)?.id)
+    assertNull("only a card's run: start a new conversation", BotThread.target(listOf(worker), now))
+    val b = BotThread.block(worker, listOf(StoredMessage(Role.USER, "작업 지시", 1.0), StoredMessage(Role.ASSISTANT, "검사 2건 실패", 2.0)))!!
+    assertEquals(ThreadBlock.Kind.TASK, b.kind)
+    assertEquals("앱 R8 검사 실패 정리", b.label)
+    assertEquals(2, b.messages.size)
+  }
+
   @Test fun cronRunShowsOnlyItsAnswerAndSilentRunsVanish() {
     val s = session("c", "cron", 1000.0, title = "GitHub CI 감시 · Nov 30 09:00")
     val msgs = listOf(StoredMessage(Role.USER, "[IMPORTANT: You are running as a scheduled cron job]", 1.0), StoredMessage(Role.ASSISTANT, "CI 2건 실패", 2.0))

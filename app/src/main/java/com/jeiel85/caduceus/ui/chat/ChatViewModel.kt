@@ -12,6 +12,7 @@ import com.jeiel85.caduceus.data.model.Role
 import com.jeiel85.caduceus.data.net.ReplyFormat
 import com.jeiel85.caduceus.data.model.ToolCall
 import com.jeiel85.caduceus.data.net.HermesSocket
+import com.jeiel85.caduceus.data.net.RpcException
 import com.jeiel85.caduceus.data.net.RpcEvent
 import com.jeiel85.caduceus.data.net.ServerRequest
 import com.jeiel85.caduceus.data.net.UpgradeRefused
@@ -50,7 +51,12 @@ data class ChatUiState(
   /** Failed reconnect attempts in a row (shown so a long outage does not look stuck). */
   val reconnectAttempt: Int = 0,
   val error: String? = null,
-  /** `ws_blocked` / `ws_auth` when the gateway upgrade itself was refused; the UI explains these. */
+  /**
+   * Set when trying again would only fail the same way, so the chat stops reconnecting by itself:
+   * `ws_blocked` / `ws_auth` (the gateway upgrade was refused), [ChatViewModel.KANBAN_OWNED] (the
+   * session is a kanban worker's run, shown read-only), [ChatViewModel.RESUME_REFUSED] (Hermes
+   * refused to resume it, e.g. too long; [error] holds its reason). The UI explains these.
+   */
   val errorCode: String? = null,
 )
 
@@ -153,12 +159,28 @@ class ChatViewModel(
       attempt = 0
     }
     result.onFailure { e ->
-      val code = (e as? UpgradeRefused)?.takeIf { it.isFinal }?.let { if (it.isAuth) "ws_auth" else "ws_blocked" }
+      val code = finalCode(e)
+      // Its transcript can still be read: shown without a live session (nothing can be sent into it).
+      val readOnly = if (code == KANBAN_OWNED && _state.value.messages.isEmpty()) storedTranscript() else null
       _state.update {
-        it.copy(connecting = false, reconnecting = false, error = e.message, errorCode = code, reconnectAttempt = attempt)
+        it.copy(
+          connecting = false, reconnecting = false, error = e.message, errorCode = code, reconnectAttempt = attempt,
+          messages = readOnly ?: it.messages,
+        )
       }
       scheduleReconnect()
     }
+  }
+
+  /** The stored session's messages over REST, or null when they cannot be read. */
+  private suspend fun storedTranscript(): List<ChatMessage>? {
+    val id = storedSessionId ?: return null
+    val api = connection.api ?: return null
+    return runCatching { withContext(Dispatchers.IO) { api.sessionMessages(id, profile, TRANSCRIPT_MESSAGES) } }.getOrNull()
+      ?.mapIndexed { i, m ->
+        val (reply, words) = if (m.role == Role.USER) ReplyFormat.parse(m.text) else null to m.text
+        ChatMessage("r-$i", m.role, words, reply = reply)
+      }
   }
 
   /** Tries again after [backoffMs]; a refused upgrade is not retried by itself (it would only fail the same way). */
@@ -364,6 +386,24 @@ class ChatViewModel(
   }
 
   companion object {
+    /** Hermes refused to resume a kanban worker's transcript (`session.resume` error 4132). */
+    const val KANBAN_OWNED = "kanban_owned"
+    /** Hermes refused to resume the session for another lasting reason (error 4130: too long to resume). */
+    const val RESUME_REFUSED = "resume_refused"
+    /** `tui_gateway/methods_session.py` `_resume_guard`: refusals that a retry cannot change. */
+    private const val RPC_KANBAN_OWNED = 4132
+    private const val RPC_RESUME_TOO_LARGE = 4130
+    /** Messages read for a kanban run shown read-only: its end, as an older block in a bot's conversation shows. */
+    private const val TRANSCRIPT_MESSAGES = 60
+
+    /** The [ChatUiState.errorCode] for a failure that retrying cannot fix; null = reconnect as usual. */
+    internal fun finalCode(e: Throwable): String? = when {
+      e is UpgradeRefused && e.isFinal -> if (e.isAuth) "ws_auth" else "ws_blocked"
+      e is RpcException && e.code == RPC_KANBAN_OWNED -> KANBAN_OWNED
+      e is RpcException && e.code == RPC_RESUME_TOO_LARGE -> RESUME_REFUSED
+      else -> null
+    }
+
     /** Hermes takes up to 25 MB per photo; reading and writing one over a slow link needs more than a chat message's wait. */
     private const val ATTACH_TIMEOUT_MS = 60_000L
 

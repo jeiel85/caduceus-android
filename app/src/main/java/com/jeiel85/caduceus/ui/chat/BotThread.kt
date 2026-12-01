@@ -27,7 +27,7 @@ import kotlinx.coroutines.withContext
  * D-016): a stored session (a cron run shows only its answer), or a host alert kept on the phone.
  */
 data class ThreadBlock(val key: String, val atEpochSec: Double, val kind: Kind, val label: String, val messages: List<StoredMessage>) {
-  enum class Kind { CRON, TELEGRAM, CHAT, ALERT }
+  enum class Kind { CRON, TELEGRAM, CHAT, ALERT, TASK }
 }
 
 /** A bot (profile) in the chat list, Telegram style: its latest activity and what is new since it was last opened. */
@@ -39,12 +39,20 @@ object BotThread {
   const val CONTINUE_WINDOW_SEC = 12 * 3600.0
 
   /**
+   * Sources whose sessions are never continued here. `kanban`: a card's worker run; Hermes'
+   * `session.resume` refuses it (error 4132, hermes_cli/kanban_resume_guard.py) so the dispatcher
+   * stays its only writer. It is answered from the Tasks tab instead.
+   */
+  val NOT_CONTINUED = setOf("telegram", "kanban")
+
+  /**
    * Where a message typed in the bot's conversation goes: its newest session active within
    * [CONTINUE_WINDOW_SEC], so a reply to a cron result is read with that run's context. Telegram
-   * chats are left to the Telegram gateway, which owns them. Null = start a new session.
+   * chats are left to the Telegram gateway, which owns them, and a kanban worker's run to the board's
+   * dispatcher: Hermes refuses to resume it ([NOT_CONTINUED]). Null = start a new session.
    */
   fun target(sessions: List<SessionSummary>, nowSec: Double): SessionSummary? =
-    sessions.filter { it.source != "telegram" }.maxByOrNull { it.lastActiveEpochSec }
+    sessions.filter { it.source !in NOT_CONTINUED }.maxByOrNull { it.lastActiveEpochSec }
       ?.takeIf { nowSec - it.lastActiveEpochSec <= CONTINUE_WINDOW_SEC }
 
   /** A session as the timeline shows it; null when nothing is left to show (a silent cron run). */
@@ -55,6 +63,7 @@ object BotThread {
       "cron" -> msgs.lastOrNull { it.role == Role.ASSISTANT }?.takeUnless { CronWatch.isSilence(it.text) }
         ?.let { ThreadBlock("s-" + s.key, at, ThreadBlock.Kind.CRON, cronName(s.title), listOf(it)) }
       "telegram" -> msgs.takeIf { it.isNotEmpty() }?.let { ThreadBlock("s-" + s.key, at, ThreadBlock.Kind.TELEGRAM, s.title, it) }
+      "kanban" -> msgs.takeIf { it.isNotEmpty() }?.let { ThreadBlock("s-" + s.key, at, ThreadBlock.Kind.TASK, s.title, it) }
       else -> msgs.takeIf { it.isNotEmpty() }?.let { ThreadBlock("s-" + s.key, at, ThreadBlock.Kind.CHAT, s.title, it) }
     }
   }

@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.14.1 - 2026-12-01
+
+- Fix: after a bot ran a Kanban task, opening that bot's conversation showed "Session … is a Kanban worker transcript" and kept reconnecting. The conversation no longer continues a task's run (Hermes only lets the board resume it): it continues your own chat or starts a new one, and the run stays above as "Task · <title>".
+- Fix: when Hermes refuses to resume a session (a task's run, or one too long to resume), the chat stops retrying. A task's run opened from the chat list is shown read-only, with a pointer to the Tasks tab and, in a bot's conversation, a New conversation button.
+
 ## v0.14.0 - 2026-12-01
 
 - New: task alerts. When a bot asks a question on a Kanban task, a task stops, or a bot finishes one, the bot tells you, in the same message style as its other alerts: the task's title in bold, then the question, the reason it stopped, or the result. Tapping opens the task. Your own to-dos are not announced when you finish them.

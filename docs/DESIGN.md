@@ -304,6 +304,7 @@ com.jeiel85.caduceus
   - 처리하지 않는 요청(`sudo`, `secret` 등)에는 `-32601` 오류로 답해 에이전트가 기다리지 않게 합니다.
   - 재연결: `session.resume` 결과의 `open_requests`(아직 답하지 않은 승인·질문)를 방금 받은 것처럼 다시 띄웁니다.
   - 업그레이드가 101이 아닌 4xx(408·429 제외)를 받으면 401/403은 `ws_auth`, 그 밖은 프록시가 WebSocket을 막은 것(`ws_blocked`)으로 보고 자동 재시도하지 않습니다. 5xx·408·429는 백엔드 재시작 중으로 보고 백오프로 다시 시도합니다.
+  - `session.resume` 거절(`tui_gateway/methods_session.py` `_resume_guard`)도 다시 시도하지 않습니다. `4132`는 kanban 워커 세션(목록의 `source: "kanban"`, 작업 탭 카드의 실행 기록)이라 디스패처만 이어 갈 수 있다는 뜻이고, 앱은 REST로 읽은 기록을 읽기 전용으로 보이며 새 대화를 권합니다. `4130`(너무 길어 이어 갈 수 없음)은 서버 문구를 그대로 보입니다. 봇 대화는 처음부터 `kanban` 세션을 이어 갈 대상으로 고르지 않습니다(기록에는 "작업 · 제목"으로 남김).
 - `session.create`는 실시간 id(`session_id`)와 저장 id(`stored_session_id`)를 따로 줍니다. 목록·이어하기에는 저장 id를 씁니다.
 
 ### 5.3 SSH 터널
