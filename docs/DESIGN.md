@@ -156,12 +156,13 @@
 | 알림에서 바로 이번만 허용/거부 | v0.2, D | |
 | 백그라운드에서 끝난 답변 알림(누르면 그 대화) | v0.3 | 소켓이 살아 있는 동안(D-010과 같음) |
 | 크론 작업 결과 알림 | v0.3 | 15분마다 `/api/cron/jobs`의 `last_run_at` 비교(WorkManager, D-013). SSH 터널 서버 제외. 설정에서 끔 |
-| 알림에 실행 결과 담기 | v0.4.2, v0.5 | 그 실행의 최신 행(`/runs?limit=1&profile=`)이 세션이면 마지막 답변, 출력 문서(`cron_output:`, 스크립트 전용·모니터)면 그 미리보기의 본문. 접힌 알림은 결과의 줄을 ` · `로 이어 한 줄에, 펼치면 상태와 결과 |
+| 알림에 실행 결과 담기 | v0.4.2, v0.5 | 그 실행의 최신 행(`/runs?limit=1&profile=`)이 세션이면 마지막 답변, 출력 문서(`cron_output:`, 스크립트 전용·모니터)면 그 미리보기의 본문. 알림은 작업 이름(굵게) 다음 결과, 성공한 실행의 상태 줄은 결과가 없을 때만(v0.13, D-021. 전에는 접힌 알림에 결과의 줄을 ` · `로 이어 한 줄) |
 | 조용한 실행은 알리지 않음 | v0.5 | Hermes가 아무것도 보내지 않은 실행(답이 `[SILENT]`, 모니터 출력 변화 없음, 스크립트 출력 없음)은 `last_status`가 `ok`일 때 알리지 않음. 2시간마다 도는 "GitHub CI 감시"가 매번 "완료"만 알리던 원인 |
 | ntfy(UnifiedPush)로 크론 결과 즉시 받기 | v0.3 | Hermes 내장 ntfy 플랫폼이 보내고 ntfy 앱이 전달(D-013). 15분 확인과 같은 실행은 한 번만 알림 |
 | ntfy 원터치 설정("모든 알림을 ntfy로") | v0.7 | 스위치 하나로 등록 → 서버마다 `PUT /api/env`(프로필별 `NTFY_SERVER_URL`·무작위 `NTFY_TOPIC`) → 모든 크론 `deliver`에 `ntfy:<up토픽>` 덧붙이기(`PUT /api/cron/jobs/{id}`). 새 작업은 15분 확인·연결 때 맞춤, 끄면 앱이 넣은 것만 되돌림. 자체 ntfy 설정이 있는 프로필은 건드리지 않고, 서버가 거절하면 이유를 화면에 표시. 게이트웨이 재시작 없음(크론 실행마다 `.env`를 다시 읽음). 처음 연결 때 ntfy가 설치돼 있으면 켜짐(D-017) |
 | Hermes를 거치지 않는 서버 알림(메일 분류·저장소 감시 등) | v0.6 | 설정의 "서버 알림 로그" 폴더(`alerts-YYYY-MM-DD.log`, 머리줄 `[프로필]`)를 15분 확인 때 `/api/fs/list`·`read-text`로 읽음. ntfy로 `caduceus.alert` JSON이 오면 즉시, 두 경로 중복은 한 번만(D-015) |
 | 알림을 봇 이름으로 | v0.6 | `profile.yaml`의 `bot_title`/`display_name`(D-016). 누르면 그 봇 대화방 |
+| 텔레그램처럼 봇이 보낸 대화 알림 | v0.13 | 봇 사진(없으면 첫 글자)·봇 이름이 제목, 크론은 작업 이름 굵게 + 결과. Android 11+ 대화 구역(봇별 장기 바로가기). 사진은 이 휴대폰에 캐시(D-021) |
 | 앱을 닫은 동안 대화 알림(답변 끝남·승인·질문) | v0.8 | 서버 셸 훅(`on_session_end`, `on_human_input_request`)이 ntfy 토픽으로 이벤트(본문 없음)를 보냄. 훅은 hermes-setting `scripts/setup-chat-alerts.sh`가 서버에 설치하고, 앱은 "모든 알림을 ntfy로"가 켜져 있으면 받아 알림으로 보여 줌(D-018). `hooks.outbound`는 앱 대화에서 발화하지 않아 쓰지 않음 |
 | ntfy 크론 결과를 전체 본문으로 | v0.8 | ntfy가 자른 본문을 앱이 서버에서 읽어 같은 알림에 채움(D-018) |
 | FCM 푸시 | 보류 | 서버에 Firebase 키·중계가 필요(D-003, D-013) |
@@ -226,6 +227,7 @@ com.jeiel85.caduceus
 │   ├── store/SecretBox.kt        Android Keystore AES-GCM 암호화
 │   ├── store/ServerStore.kt      서버 목록(JSON)과 암호화된 비밀값 보관
 │   ├── store/BotNames.kt         서버별 봇 이름(백그라운드 알림용, 이 휴대폰에만)
+│   ├── store/BotAvatars.kt       서버별 봇 사진 192px PNG(백그라운드 알림용, 이 휴대폰에만, D-021)
 │   └── Connection.kt             활성 서버와의 링크: 터널 → 로그인 → API/소켓 수명 관리
 ├── ui/                           ── 화면과 상태 ──
 │   ├── AppViewModels.kt          MainViewModel(서버·연결·테마), DashboardViewModel(홈·목록·크론)
@@ -236,7 +238,7 @@ com.jeiel85.caduceus
 │   ├── chat/ChatViewModel        한 대화의 소켓 이벤트 → 화면 상태, 재연결 백오프, 승인·질문 응답
 │   ├── chat/BotThread            봇 목록·봇 대화방 규칙(이어 쓸 세션, 크론은 답만, 알림 합치기), ThreadViewModel(이전 세션 페이지 읽기)
 │   ├── notify/InputNotifier      백그라운드 승인·질문 알림, 알림 버튼 수신기
-│   ├── notify/ActivityNotifier   끝난 답변·크론 결과·ntfy 메시지 알림, 누르면 열 대화(OpenChat)
+│   ├── notify/ActivityNotifier   끝난 답변·크론 결과·ntfy 메시지 알림(봇이 보낸 MessagingStyle·봇별 대화 바로가기, D-021), 누르면 열 대화(OpenChat)
 │   ├── notify/NotificationAsk    알림 권한 요청·상태·시스템 설정 열기
 │   ├── notify/AlertHistory       알림 센터 목록(30일·200개, 이 휴대폰에만), 목록 규칙(AlertHistoryLog)
 │   ├── notify/NotificationCenterScreen 알림 센터 화면, 메인 화면의 종 아이콘(새 알림 수)

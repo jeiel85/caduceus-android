@@ -89,13 +89,12 @@ class AlertHistoryTest {
     assertTrue(body, body.startsWith(app.getString(com.jeiel85.caduceus.watch.CronWatch.statusText("ok"))))
     assertTrue("result under the status, as plain text: $body", body.endsWith("CI\n\n- markleaf: passing"))
     val n = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.single()
-    assertTrue("collapsed text starts with the result", n.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString().startsWith("CI"))
+    assertEquals("the job's name, then the result without \"Run finished\" (D-021)", "GitHub CI 감시\nCI\n\n- markleaf: passing", n.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString())
 
     ActivityNotifier(app, h, names).cronFinished(server, job.copy(id = "j3"), "cron_j3", "## GitHub CI 감시\n\n- all green")
     val third = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications
       .first { it.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString() != n.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString() }
-    // Collapsed, the result is one line with list bullets dropped (v0.5); the center keeps them.
-    assertEquals("a heading repeating the title is skipped", "all green", third.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString())
+    assertEquals("a heading repeating the title is skipped", "GitHub CI 감시\n- all green", third.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString())
     assertEquals("the center keeps status, then the result", app.getString(com.jeiel85.caduceus.watch.CronWatch.statusText("ok")) + "\n- all green", h.entries.value.first().body)
 
     ActivityNotifier(app, h, names).cronFinished(server, job.copy(id = "j2"), null, null)

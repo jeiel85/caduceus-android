@@ -376,10 +376,9 @@ fun BotAvatar(p: Profile, size: androidx.compose.ui.unit.Dp) {
     )
     return
   }
-  val palette = listOf(Color(0xFF5B6CC9), Color(0xFF2E8B7A), Color(0xFFC9624B), Color(0xFF3F7CB8), Color(0xFF8A5CB8), Color(0xFFB8863F))
-  val bg = palette[Math.floorMod(p.name.hashCode(), palette.size)]
+  val bg = Color(com.jeiel85.caduceus.ui.BotLook.color(p.name))
   Box(Modifier.size(size).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
-    val initial = p.label.trim().firstOrNull()?.toString()?.uppercase() ?: "?"
+    val initial = com.jeiel85.caduceus.ui.BotLook.initial(p.label)
     Text(initial, color = Color.White, style = if (size >= 48.dp) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleSmall)
   }
 }

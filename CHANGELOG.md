@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.13.0 - 2026-12-01
+
+- New: alerts now come from the bot, as in Telegram. A cron result, a server alert, a finished answer or an approval shows the bot's name as the title and its profile picture (or its coloured initial) beside it; on Android 11 and later it sits in the "Conversations" section with the picture large and the app as a small badge. The server name moves to the header. Pictures are kept on the phone, so alerts that arrive while the app is closed show them too.
+- New: each bot gets a conversation shortcut: long-press the app icon to open a bot's chat directly.
+- Changed: a cron alert opens with the job's name in bold, then the result. "Run finished" only shows when the run returned nothing; failed runs keep their status line. The alert's time is when the run ended.
+- Fix: approvals and questions that arrive through ntfy while the app is closed now pop up like the in-app ones (the "Approvals and questions" channel) instead of arriving silently in the shade.
+- Removing a server also removes its bots' pictures, names and shortcuts from the phone.
+
 ## v0.12.0 - 2026-12-01
 
 - New: a Tasks tab between Chats and Automations shows the server's Hermes Kanban board (the `kanban` dashboard plugin; nothing to install). The eight server columns are folded into four groups: Needs you (a bot's question, a card stopped after failures, your own to-dos), In progress, Queued and Done. A board view shows one column at a time with chips to jump between them. The tab badge and a Home card count what waits on you.
