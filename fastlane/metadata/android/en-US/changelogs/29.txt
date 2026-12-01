@@ -1,0 +1,1 @@
+A bot's conversation now updates while it is open. Cron results, task runs and server alerts that reach the bot appear at the end of the chat with their label, without leaving and reopening it. The app checks every 20 seconds while in front, and at once when an alert arrives. If you scrolled up to read, it does not pull you down.
