@@ -197,11 +197,14 @@ data class McpServer(val name: String, val enabled: Boolean, val transport: Stri
 /**
  * One row of a job's run history. An agent run is a session; a run that never woke the agent (a
  * script-only job, an unchanged monitor tick) is its output doc (`cron_output:` id, [preview] = the
- * doc's start, whitespace collapsed), which has no conversation to open.
+ * doc's start, whitespace collapsed), which has no conversation to open. Newer Hermes records such a
+ * tick as an empty session ended `cron_suppressed` instead ([suppressed]): no conversation either.
  */
 data class CronRun(
   val sessionId: String, val startedAt: Double, val endReason: String, val messageCount: Int,
   val source: String = "", val preview: String = "",
 ) {
-  val isSession: Boolean get() = sessionId.isNotEmpty() && source != "cron_output" && !sessionId.startsWith("cron_output:")
+  /** A run whose gate never woke the agent (an unchanged monitor tick): Hermes delivered nothing. */
+  val suppressed: Boolean get() = endReason == "cron_suppressed"
+  val isSession: Boolean get() = sessionId.isNotEmpty() && source != "cron_output" && !sessionId.startsWith("cron_output:") && !suppressed
 }

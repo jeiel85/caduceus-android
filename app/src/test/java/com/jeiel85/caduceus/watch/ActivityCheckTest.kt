@@ -213,6 +213,17 @@ class ActivityCheckTest {
     assertTrue(oneRun().isEmpty())
   }
 
+  @Test fun suppressedSessionTickIsNotTold() {
+    // Newer Hermes (cron/scheduler_session_cleanup._end_suppressed_cron_session): the unchanged
+    // monitor tick is an empty session ended "cron_suppressed", and it wins over the no_change doc.
+    runs = """{"runs":[{"id":"local-a14495b2","source":"cron","started_at":2.0,"title":"GitHub CI 감시 · Dec 01 08:48",
+        "preview":"","end_reason":"cron_suppressed","message_count":0},
+        {"id":"cron_w1_20261129","started_at":1.0,"end_reason":"cron_complete","message_count":2}]}"""
+    assertTrue("no '실행을 마쳤습니다' for a tick Hermes delivered nothing for", oneRun().isEmpty())
+    lastStatus = "error"
+    assertEquals("a failed run is always told", 1, oneRun().size)
+  }
+
   @Test fun silentAnswerIsNotToldButAFailureIs() {
     answer = "[SILENT]"
     assertTrue(oneRun().isEmpty())
@@ -248,6 +259,9 @@ class ActivityCheckTest {
     assertFalse(com.jeiel85.caduceus.data.model.CronRun("cron_output:w1:2026-11-29_10-00-00", 2.0, "", 0, source = "cron_output").isSession)
     assertFalse("the id alone marks a doc", com.jeiel85.caduceus.data.model.CronRun("cron_output:w1:latest", 2.0, "", 0).isSession)
     assertFalse(com.jeiel85.caduceus.data.model.CronRun("", 2.0, "", 0).isSession)
+    val tick = com.jeiel85.caduceus.data.model.CronRun("local-a14495b2", 2.0, "cron_suppressed", 0, source = "cron")
+    assertFalse("a suppressed tick has no conversation", tick.isSession)
+    assertTrue(tick.suppressed)
   }
 
   @Test fun collapsedLineJoinsTheResult() {

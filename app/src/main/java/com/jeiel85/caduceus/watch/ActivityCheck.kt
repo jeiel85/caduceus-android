@@ -80,8 +80,8 @@ class ActivityCheck(
         }
         // Nothing was delivered for it (an unchanged monitor tick, a [SILENT] answer): no alert either,
         // or a watch job every 2 h alerts "finished" with nothing to read.
-        val silent = run != null && job.lastStatus == "ok" &&
-          (if (sessionId != null) result?.let(CronWatch::isSilence) == true else CronWatch.isSilentDoc(run.preview))
+        val silent = run != null && job.lastStatus == "ok" && (run.suppressed ||
+          (if (sessionId != null) result?.let(CronWatch::isSilence) == true else CronWatch.isSilentDoc(run.preview)))
         if (!silent) notify(server, job, sessionId, result)
       }
       prefs.edit().putString(key, CronWatch.encode(outcome.baseline)).apply()

@@ -414,9 +414,10 @@ async def cron_action(req):
         job["last_run_at"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
         job["last_status"], job["last_error"] = "ok", None
         if job["id"] == CI_ID:
-            # A monitor job, as on hermes-a1: fires alternate between a new failure (an agent run
-            # with a session) and an unchanged tick (no agent run, only its output doc).
-            CI_FIRES.append(("session" if len(CI_FIRES) % 2 == 0 else "doc", time.time()))
+            # A monitor job, as on hermes-a1: fires cycle through a new failure (an agent run with a
+            # session), an unchanged tick as older Hermes lists it (only its output doc), and the same
+            # tick as current Hermes lists it (an empty session ended "cron_suppressed").
+            CI_FIRES.append((("session", "doc", "suppressed")[len(CI_FIRES) % 3], time.time()))
     return web.json_response({"ok": True})
 
 
@@ -713,6 +714,11 @@ def ci_runs():
     for n, (kind, t) in reversed(list(enumerate(CI_FIRES))):
         if kind == "session":
             rows.append({"id": f"cron_{CI_ID}_{n}", "source": "cron", "started_at": t, "end_reason": "completed", "message_count": 4})
+        elif kind == "suppressed":
+            # cron/scheduler_session_cleanup._end_suppressed_cron_session: the session wins over the doc.
+            title = f"{CRON[1]['name']} · {time.strftime('%b %d %H:%M', time.localtime(t))}"
+            rows.append({"id": f"local-{CI_ID}{n:04d}", "source": "cron", "title": title, "preview": "",
+                         "started_at": t, "ended_at": t, "end_reason": "cron_suppressed", "message_count": 0})
         else:
             # Hermes v0.23.4 cron/scheduler._apply_monitor_gate doc, as the runs list previews it (180 chars, one line).
             when = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t))

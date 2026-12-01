@@ -1,11 +1,21 @@
 # Changelog
 
-## v0.11.0 - 2026-12-01
+## v0.12.0 - 2026-12-01
 
 - New: a Tasks tab between Chats and Automations shows the server's Hermes Kanban board (the `kanban` dashboard plugin; nothing to install). The eight server columns are folded into four groups: Needs you (a bot's question, a card stopped after failures, your own to-dos), In progress, Queued and Done. A board view shows one column at a time with chips to jump between them. The tab badge and a Home card count what waits on you.
 - New: a card's page shows its result, the request, earlier and sub-tasks, and its history as one timeline (created, started, the bot's question, comments, resumed, finished, failed). On a blocked card the message box answers the bot and "Send and resume" puts it back to work; elsewhere it adds a comment the running bot also reads. The ⋮ menu changes the bot, marks it done (one line is kept as the result, as the server asks), holds, archives or deletes it.
 - New: New task needs a title and a bot. "Start now" runs it within a minute; "Hold" parks it until you start it; "Only me" keeps it as your own to-do that no bot takes. Held cards and to-dos sit in the server's Scheduled column, the one the dispatcher never picks up (a plain Todo card would start at the next tick).
 - The board refreshes live through the plugin's event socket while the tab or a card is open. Alerts for finished or blocked tasks come in a later version.
+
+## v0.11.0 - 2026-12-01
+
+- New: drag a message to the left to reply, as in Telegram and WhatsApp. A reply arrow slides in from the right and fills in with a firm tick at the trigger point; let go there to reply, or come back before letting go to cancel. Works on your messages and the bot's (once an answer has finished), in older sessions too. The reply arrow and the tap menu stay; screen readers get the same "Reply" action.
+- New: tap a quote, in a sent bubble or in the bar above the message box, to scroll to the quoted message; it flashes briefly. A quote whose message is not loaded (an older session not opened yet, or a Telegram message) says so.
+- New: Share a message to another app, from the share icon under a bot message or the menu of your own message.
+
+## v0.10.1 - 2026-12-01
+
+- Fix: a cron run that Hermes skipped because nothing changed (for example an unchanged "GitHub CI 감시" monitor tick) no longer raises a "Run finished" alert with nothing in it. Newer Hermes records such a tick as an empty session ended `cron_suppressed` instead of a `no_change` output doc, and the app did not recognise it as quiet. In the job's run history the tick now shows as "Nothing delivered" and no longer opens an empty conversation. Runs that report something, and failed runs, are alerted as before.
 
 ## v0.10.0 - 2026-11-30
 
