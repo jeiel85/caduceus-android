@@ -255,13 +255,18 @@ class ThreadViewModel(
     val api = connection.api?.takeIf { (connection.state.value as? LinkState.Online)?.server?.id == serverId } ?: return
     val page = withContext(Dispatchers.IO) { api.sessions(profile, PAGE) }
     val found = BotThread.arrivals(page.items, seen, arrived.keys, live)
-    page.items.forEach { if (it.id !in seen || it.id in arrived) seen[it.id] = BotThread.mark(it) }
     if (found.isEmpty()) return
     val nowMs = (now() * 1000).toLong()
-    val blocks = withContext(Dispatchers.IO) {
-      found.map { s -> async { s to runCatching { BotThread.block(s, api.sessionMessages(s.id, s.profile ?: profile, MESSAGES)) }.getOrNull() } }.awaitAll()
+    val read = withContext(Dispatchers.IO) {
+      found.map { s -> async { s to runCatching { api.sessionMessages(s.id, s.profile ?: profile, MESSAGES) } } }.awaitAll()
     }
-    blocks.forEach { (s, b) -> arrived[s.id] = (arrived[s.id]?.first ?: nowMs) to (b ?: arrived[s.id]?.second) }
+    // A session is marked seen only once its messages were read, so a failed read is tried again next time.
+    read.forEach { (s, msgs) ->
+      msgs.onSuccess { m ->
+        seen[s.id] = BotThread.mark(s)
+        arrived[s.id] = (arrived[s.id]?.first ?: nowMs) to (BotThread.block(s, m) ?: arrived[s.id]?.second)
+      }
+    }
     remerge()
   }
 

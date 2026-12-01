@@ -173,7 +173,8 @@ fun ChatScreen(
   var follow by remember { mutableStateOf(true) }
   LaunchedEffect(state.messages.size, state.approval, state.clarify, hasHistory) {
     // Something arriving from the bot (D-023) does not pull a user who scrolled up to read; their own message does.
-    val own = state.messages.lastOrNull()?.role == Role.USER
+    // Sent from this screen ("u-"), not a user turn inside an arrived run ("x-").
+    val own = state.messages.lastOrNull()?.let { it.role == Role.USER && it.key.startsWith("u-") } == true
     if ((state.messages.isNotEmpty() || hasHistory) && (follow || own)) list.animateScrollToItem(tailIndex)
   }
   val tail by rememberUpdatedState(tailIndex)

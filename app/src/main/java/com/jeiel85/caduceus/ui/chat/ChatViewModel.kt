@@ -96,6 +96,8 @@ class ChatViewModel(
   private var socket: HermesSocket? = null
   private var liveSid: String? = null
   private var arrivals: List<ThreadBlock> = emptyList()
+  /** The session's own transcript was read (arrival rows alone do not count). */
+  private var transcriptLoaded = false
   private var listeners: Job? = null
   private var retryJob: Job? = null
   private var attempt = 0
@@ -143,7 +145,8 @@ class ChatViewModel(
       res.optString("stored_session_id").ifEmpty { res.optString("resumed") }.ifEmpty { null }?.let { storedSessionId = it }
       val info = res.optJSONObject("info")
       val history = res.optJSONArray("messages")
-      val msgs = if (history != null && (initial || _state.value.messages.isEmpty())) {
+      // Arrivals (D-023) may already fill the list: whether the transcript itself was read is tracked apart.
+      val msgs = if (history != null && (initial || !transcriptLoaded)) {
         (0 until history.length()).mapNotNull { i -> history.optJSONObject(i)?.let(::historyMessage) }
           .let { if (hidePrompt) cronReport(withoutPrompt(it)) else it }
       } else _state.value.messages
@@ -159,12 +162,13 @@ class ChatViewModel(
       res.optJSONArray("open_requests").objectsOrEmpty().forEach { r ->
         onServerRequest(ServerRequest(r.opt("id").toString(), r.optString("method"), r.optJSONObject("params") ?: JSONObject()))
       }
+      if (history != null) transcriptLoaded = true
       attempt = 0
     }
     result.onFailure { e ->
       val code = finalCode(e)
       // Its transcript can still be read: shown without a live session (nothing can be sent into it).
-      val readOnly = if (code == KANBAN_OWNED && _state.value.messages.isEmpty()) storedTranscript() else null
+      val readOnly = if (code == KANBAN_OWNED && !transcriptLoaded) storedTranscript()?.let { BotThread.placeArrivals(it, arrivals) } else null
       _state.update {
         it.copy(
           connecting = false, reconnecting = false, error = e.message, errorCode = code, reconnectAttempt = attempt,
