@@ -132,6 +132,29 @@ class Connection(private val baseHttp: OkHttpClient, private val store: ServerSt
     }
   }
 
+  /**
+   * Opens another dashboard WebSocket (a plugin's, e.g. `/api/plugins/kanban/events`) with the same
+   * credential, proxy headers and no-redirect rule as `/api/ws`. The caller owns the socket.
+   */
+  suspend fun openWebSocket(path: String, query: Map<String, String>, listener: okhttp3.WebSocketListener): okhttp3.WebSocket {
+    val (api, origin, headers, token, client) = lock.withLock {
+      val a = api ?: throw IllegalStateException("Not connected")
+      Quint(a, origin!!, proxyHeaders, sessionToken, http)
+    }
+    return withContext(Dispatchers.IO) {
+      val credential = token?.let { "token" to it }
+        ?: try { "ticket" to api.wsTicket() } catch (e: ApiException) { if (e.code in 400..499) null else throw e }
+      val url = origin.newBuilder().encodedPath(path).apply {
+        credential?.let { addQueryParameter(it.first, it.second) }
+        query.forEach { (k, v) -> addQueryParameter(k, v) }
+      }.build().toString().replaceFirst("http", "ws")
+      val request = okhttp3.Request.Builder().url(url).apply { headers.forEach { (k, v) -> header(k, v) } }.build()
+      client.newBuilder().followRedirects(false).followSslRedirects(false).build().newWebSocket(request, listener)
+    }
+  }
+
+  private data class Quint(val api: HermesApi, val origin: HttpUrl, val headers: Map<String, String>, val token: String?, val http: OkHttpClient)
+
   fun disconnect() {
     teardown()
     _state.value = LinkState.Idle

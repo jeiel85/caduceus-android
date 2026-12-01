@@ -1,0 +1,211 @@
+{
+ "columns": [
+  {
+   "name": "triage",
+   "tasks": []
+  },
+  {
+   "name": "todo",
+   "tasks": []
+  },
+  {
+   "name": "scheduled",
+   "tasks": []
+  },
+  {
+   "name": "ready",
+   "tasks": []
+  },
+  {
+   "name": "running",
+   "tasks": []
+  },
+  {
+   "name": "blocked",
+   "tasks": []
+  },
+  {
+   "name": "review",
+   "tasks": []
+  },
+  {
+   "name": "done",
+   "tasks": [
+    {
+     "id": "t_b1b1541d",
+     "title": "Caduceus v0.10.0 새 기능 문구 초안",
+     "body": "Play 스토어 '새로운 기능' 칸에 넣을 Caduceus v0.10.0 문구 초안을 써 주세요. 이번 버전의 변화: 대화 목록과 홈에서 봇 프로필 사진이 보이고, 봇 대화방 메뉴에서 사진을 바꾸거나 지울 수 있음. 쓰기 전에 반드시 먼저 사람에게 '한국어만 쓸지, 영어도 같이 쓸지'를 물어보고(kanban_block, needs_input) 답을 받은 뒤에 쓰세요. 초안은 결과 칸에만 남기고 어디에도 게시하지 마세요.",
+     "assignee": "writer",
+     "status": "done",
+     "priority": 0,
+     "created_by": "caduceus-test",
+     "created_at": 1796087449,
+     "started_at": 1796087470,
+     "completed_at": 1796087669,
+     "workspace_kind": "scratch",
+     "workspace_path": "/opt/data/kanban/boards/caduceus-test/workspaces/t_b1b1541d",
+     "claim_lock": null,
+     "claim_expires": null,
+     "tenant": null,
+     "branch_name": null,
+     "project_id": null,
+     "result": "[한국어]\nv0.10.0 새로운 기능\n\n• 대화 목록과 홈 화면에서 봇의 프로필 사진이 표시됩니다.\n• 봇 대화방 메뉴에서 프로필 사진을 바꾸거나 지울 수 있습니다.\n\n[English]\nWhat's new in v0.10.0\n\n• Bot profile photos now appear in the conversation list and on Home.\n• From a bot's chat menu, you can change or remove its profile photo.",
+     "idempotency_key": null,
+     "consecutive_failures": 0,
+     "worker_pid": null,
+     "last_failure_error": null,
+     "max_runtime_seconds": 900,
+     "last_heartbeat_at": 1796087662,
+     "current_run_id": null,
+     "workflow_template_id": null,
+     "current_step_key": null,
+     "skills": null,
+     "model_override": null,
+     "provider_override": null,
+     "reasoning_effort": null,
+     "max_retries": null,
+     "goal_mode": false,
+     "goal_max_turns": null,
+     "session_id": null,
+     "block_kind": null,
+     "block_recurrences": 0,
+     "completion_contract": "local-only",
+     "age": {
+      "created_age_seconds": 487,
+      "started_age_seconds": 466,
+      "time_to_complete_seconds": 199
+     },
+     "latest_summary": "Caduceus v0.10.0 Play 스토어 '새로운 기능' 초안(한국어+영어, 각 500자 이내, 담백한 톤)을 결과 칸에 남김. 어디에도 게시하지 않음.",
+     "current_run_started_at": null,
+     "link_counts": {
+      "parents": 0,
+      "children": 0
+     },
+     "comment_count": 1,
+     "progress": null
+    },
+    {
+     "id": "t_e3144ade",
+     "title": "오늘의 서버 메모 한 문장",
+     "body": "선행 작업(서버 상태 3줄 요약)의 결과를 읽고, 한 문장짜리 '오늘의 서버 상태' 메모를 결과로 남겨 주세요. 파일이나 다른 곳에 저장하지 말고 결과 칸에만 쓰세요.",
+     "assignee": "memo",
+     "status": "done",
+     "priority": 0,
+     "created_by": "caduceus-test",
+     "created_at": 1796087446,
+     "started_at": 1796087530,
+     "completed_at": 1796087548,
+     "workspace_kind": "scratch",
+     "workspace_path": "/opt/data/kanban/boards/caduceus-test/workspaces/t_e3144ade",
+     "claim_lock": null,
+     "claim_expires": null,
+     "tenant": null,
+     "branch_name": null,
+     "project_id": null,
+     "result": null,
+     "idempotency_key": null,
+     "consecutive_failures": 0,
+     "worker_pid": null,
+     "last_failure_error": null,
+     "max_runtime_seconds": 600,
+     "last_heartbeat_at": 1796087544,
+     "current_run_id": null,
+     "workflow_template_id": null,
+     "current_step_key": null,
+     "skills": null,
+     "model_override": null,
+     "provider_override": null,
+     "reasoning_effort": null,
+     "max_retries": null,
+     "goal_mode": false,
+     "goal_max_turns": null,
+     "session_id": null,
+     "block_kind": null,
+     "block_recurrences": 0,
+     "completion_contract": "local-only",
+     "age": {
+      "created_age_seconds": 490,
+      "started_age_seconds": 406,
+      "time_to_complete_seconds": 18
+     },
+     "latest_summary": "2026-12-01 기준 서버는 디스크 58% 사용(19G 여유), 메모리 여유 8.5Gi/11Gi, 6일 10시간 넘게 무중단으로 안정적이며, 1분 로드 평균 1.48은 다소 높지만 스왑은 40KiB만 쓰고 있다.",
+     "current_run_started_at": null,
+     "link_counts": {
+      "parents": 1,
+      "children": 0
+     },
+     "comment_count": 0,
+     "progress": null
+    },
+    {
+     "id": "t_d8643cc7",
+     "title": "서버 상태 3줄 요약",
+     "body": "이 서버(hermes-a1)의 디스크·메모리·가동 시간을 읽기 전용 명령(df -h, free -h, uptime)으로만 확인하고, 한국어 3줄로 요약해 결과로 남겨 주세요. 아무것도 설치·수정·삭제하지 마세요.",
+     "assignee": "research",
+     "status": "done",
+     "priority": 0,
+     "created_by": "caduceus-test",
+     "created_at": 1796087444,
+     "started_at": 1796087470,
+     "completed_at": 1796087495,
+     "workspace_kind": "scratch",
+     "workspace_path": "/opt/data/kanban/boards/caduceus-test/workspaces/t_d8643cc7",
+     "claim_lock": null,
+     "claim_expires": null,
+     "tenant": null,
+     "branch_name": null,
+     "project_id": null,
+     "result": null,
+     "idempotency_key": null,
+     "consecutive_failures": 0,
+     "worker_pid": null,
+     "last_failure_error": null,
+     "max_runtime_seconds": 600,
+     "last_heartbeat_at": 1796087489,
+     "current_run_id": null,
+     "workflow_template_id": null,
+     "current_step_key": null,
+     "skills": null,
+     "model_override": null,
+     "provider_override": null,
+     "reasoning_effort": null,
+     "max_retries": null,
+     "goal_mode": false,
+     "goal_max_turns": null,
+     "session_id": null,
+     "block_kind": null,
+     "block_recurrences": 0,
+     "completion_contract": "local-only",
+     "age": {
+      "created_age_seconds": 492,
+      "started_age_seconds": 466,
+      "time_to_complete_seconds": 25
+     },
+     "latest_summary": "디스크: /opt/data 기준 45G 중 26G 사용(58%), 19G 여유. 메모리: 전체 11Gi 중 실사용 3.1Gi, 사용 가능 8.5Gi(버퍼/캐시 포함), 스왑 2GiB 중 40KiB 사용. 가동: 6일 10시간 51분째, 로드 평균 1.48 / 0.51 / 0.28(1·5·15분).",
+     "current_run_started_at": null,
+     "link_counts": {
+      "parents": 0,
+      "children": 1
+     },
+     "comment_count": 0,
+     "progress": {
+      "done": 1,
+      "total": 1
+     }
+    }
+   ]
+  }
+ ],
+ "tenants": [],
+ "assignees": [
+  "default",
+  "dev",
+  "mail",
+  "markleaf",
+  "memo",
+  "research",
+  "writer"
+ ],
+ "latest_event_id": 36,
+ "now": 1796087936
+}

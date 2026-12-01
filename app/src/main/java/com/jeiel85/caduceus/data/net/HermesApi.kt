@@ -280,18 +280,21 @@ class HermesApi(private val http: OkHttpClient, private val origin: HttpUrl, pri
     return parseLastReply(get("/api/sessions/" + enc(sessionId) + "/messages" + q))
   }
 
-  private fun enc(s: String): String = java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+  internal fun enc(s: String): String = java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 
-  private fun put(path: String, body: JSONObject): String =
+  internal fun put(path: String, body: JSONObject): String =
     call(Request.Builder().url(url(path)).put(body.toString().toRequestBody(json)))
 
-  private fun patch(path: String, body: JSONObject): String =
+  internal fun patch(path: String, body: JSONObject): String =
     call(Request.Builder().url(url(path)).patch(body.toString().toRequestBody(json)))
 
-  private fun get(path: String): String = call(Request.Builder().url(url(path)).get())
+  internal fun get(path: String): String = call(Request.Builder().url(url(path)).get())
 
-  private fun post(path: String, body: JSONObject): String =
+  internal fun post(path: String, body: JSONObject): String =
     call(Request.Builder().url(url(path)).post(body.toString().toRequestBody(json)))
+
+  /** DELETE with no body (the kanban plugin's task and link routes). */
+  internal fun delete(path: String): String = call(Request.Builder().url(url(path)).delete())
 
   private fun url(path: String): HttpUrl = origin.resolve(path) ?: throw ApiException("Bad path $path", 0)
 
