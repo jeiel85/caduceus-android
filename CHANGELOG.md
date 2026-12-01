@@ -6,6 +6,10 @@
 - New: tap a quote, in a sent bubble or in the bar above the message box, to scroll to the quoted message; it flashes briefly. A quote whose message is not loaded (an older session not opened yet, or a Telegram message) says so.
 - New: Share a message to another app, from the share icon under a bot message or the menu of your own message.
 
+## v0.10.1 - 2026-12-01
+
+- Fix: a cron run that Hermes skipped because nothing changed (for example an unchanged "GitHub CI 감시" monitor tick) no longer raises a "Run finished" alert with nothing in it. Newer Hermes records such a tick as an empty session ended `cron_suppressed` instead of a `no_change` output doc, and the app did not recognise it as quiet. In the job's run history the tick now shows as "Nothing delivered" and no longer opens an empty conversation. Runs that report something, and failed runs, are alerted as before.
+
 ## v0.10.0 - 2026-11-30
 
 - New: bots show their profile pictures in the Chats list and on Home. The app asks the server for each profile's avatar (`profiles.get_asset`, the picture Hermes Desktop shows too); a bot without one keeps its coloured initial. Pictures are fetched again whenever the overview reloads, and are decoded at avatar size so a large picture cannot use up memory.
