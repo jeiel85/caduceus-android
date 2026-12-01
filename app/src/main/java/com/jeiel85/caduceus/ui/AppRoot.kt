@@ -236,7 +236,7 @@ fun AppRoot(
         }
         val thread: com.jeiel85.caduceus.ui.chat.ThreadViewModel = viewModel(
           viewModelStoreOwner = owner, key = "thread-${r.nonce}",
-          factory = viewModelFactory { initializer { com.jeiel85.caduceus.ui.chat.ThreadViewModel(c.connection, r.serverId, r.profile, c.alertHistory.entries, fresh = r.fresh) } },
+          factory = viewModelFactory { initializer { com.jeiel85.caduceus.ui.chat.ThreadViewModel(c.connection, r.serverId, r.profile, c.alertHistory.entries, fresh = r.fresh, foreground = c.foreground) } },
         )
         val ts by thread.state.collectAsStateWithLifecycle()
         if (!ts.resolved) {
@@ -251,7 +251,8 @@ fun AppRoot(
             },
           )
           val st by vm.state.collectAsStateWithLifecycle()
-          LaunchedEffect(st.storedId) { st.storedId?.let { nav.storedIds[r.nonce] = it } }
+          LaunchedEffect(st.storedId) { st.storedId?.let { nav.storedIds[r.nonce] = it }; thread.live(st.storedId) }
+          LaunchedEffect(ts.arrivals) { vm.showArrivals(ts.arrivals) }
           ChatScreen(
             st, onBack = leave, onSend = { t, i, r -> vm.send(t, i, photoOnly, r) }, onStop = vm::stop, onApproval = vm::answerApproval,
             onClarify = vm::answerClarify, onSkipClarify = vm::skipClarify, onRetry = vm::retryNow, onTranscribe = vm::transcribe,

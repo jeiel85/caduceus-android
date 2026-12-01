@@ -3,15 +3,18 @@ package com.jeiel85.caduceus.ui.chat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jeiel85.caduceus.data.Connection
+import com.jeiel85.caduceus.data.model.ChatMessage
 import com.jeiel85.caduceus.data.model.Profile
 import com.jeiel85.caduceus.data.model.Role
 import com.jeiel85.caduceus.data.model.SessionSummary
 import com.jeiel85.caduceus.data.model.StoredMessage
+import com.jeiel85.caduceus.data.net.ReplyFormat
 import com.jeiel85.caduceus.ui.notify.AlertEntry
 import com.jeiel85.caduceus.watch.CronWatch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -92,6 +95,40 @@ object BotThread {
   fun preview(s: SessionSummary): String =
     if (s.source == "cron") cronName(s.title) else s.preview.ifEmpty { s.title }
 
+  /** What a session looked like when last listed; a different mark means it has new messages. */
+  data class Mark(val messages: Int, val lastActive: Double)
+
+  fun mark(s: SessionSummary) = Mark(s.messageCount, s.lastActiveEpochSec)
+
+  /**
+   * The sessions of a fresh first [page] that arrived while the conversation is open: ones never
+   * listed before, and earlier arrivals ([arrived]) that changed since (a run still writing). [skip]
+   * holds the sessions the live chat below writes. Sessions already shown as history stay where they are.
+   */
+  fun arrivals(page: List<SessionSummary>, seen: Map<String, Mark>, arrived: Set<String>, skip: Set<String>): List<SessionSummary> =
+    page.filter { it.id !in skip && (it.id !in seen || (it.id in arrived && seen[it.id] != mark(it))) }
+
+  /** The live chat's rows for an arrived block; `#` cannot appear in a session id, so a key never matches another block's. */
+  fun arrivalRows(b: ThreadBlock): List<ChatMessage> = b.messages.mapIndexed { i, m ->
+    val (quote, words) = if (m.role == Role.USER) ReplyFormat.parse(m.text) else null to m.text
+    ChatMessage("x-${b.key}#$i", m.role, words, reply = quote, cronReport = b.kind == ThreadBlock.Kind.CRON && m.role == Role.ASSISTANT)
+  }
+
+  /** Each block's first row key → the block, so the chat labels where an arrival starts. */
+  fun arrivalLabels(blocks: List<ThreadBlock>): Map<String, ThreadBlock> =
+    blocks.filter { it.messages.isNotEmpty() }.associateBy { "x-${it.key}#0" }
+
+  /**
+   * [messages] with [blocks] placed in: a block already there is updated where it is, a new one goes
+   * at the end, after whatever was said before it arrived (as a new message lands in Telegram).
+   */
+  fun placeArrivals(messages: List<ChatMessage>, blocks: List<ThreadBlock>): List<ChatMessage> =
+    blocks.fold(messages) { out, b ->
+      val prefix = "x-${b.key}#"
+      val at = out.indexOfFirst { it.key.startsWith(prefix) }
+      if (at < 0) out + arrivalRows(b) else out.take(at) + arrivalRows(b) + out.drop(at).filterNot { it.key.startsWith(prefix) }
+    }
+
   /**
    * One row per bot, the most recently active first. [seen] is when the bot's conversation was last
    * opened (epoch seconds); Telegram chats are the user's own and never count as unread.
@@ -119,6 +156,8 @@ data class ThreadState(
   val targetId: String? = null,
   val targetIsCron: Boolean = false,
   val blocks: List<ThreadBlock> = emptyList(),
+  /** What reached the bot while the conversation is open (a cron result, a task run, a host alert), in arrival order: shown below, in the live chat. */
+  val arrivals: List<ThreadBlock> = emptyList(),
   val hasOlder: Boolean = false,
   val loadingOlder: Boolean = false,
   val error: String? = null,
@@ -127,8 +166,13 @@ data class ThreadState(
 /**
  * The older part of one bot's conversation on one server: its stored sessions, newest first in
  * pages of [PAGE], turned into [ThreadBlock]s and merged with that bot's host alerts from that
- * server, including alerts recorded while the conversation is open. The session being continued is
- * left out; its live [ChatViewModel] shows it below.
+ * server. The session being continued is left out; its live [ChatViewModel] shows it below.
+ *
+ * While the conversation is open and the app is in front, the newest page is read again every
+ * [pollMs] and at once whenever an alert is recorded (an ntfy push, a cron alert): sessions and host
+ * alerts that appear meanwhile become [ThreadState.arrivals], which the live chat shows at its end.
+ * Hermes sends no event when another session of the bot gets a message, so this is how a cron
+ * result or a task run shows up without leaving and opening the conversation again.
  */
 class ThreadViewModel(
   private val connection: Connection,
@@ -140,6 +184,9 @@ class ThreadViewModel(
   private val now: () -> Double = { System.currentTimeMillis() / 1000.0 },
   /** How long to wait for this server's link before showing what is known. */
   private val linkWaitMs: Long = 20_000L,
+  /** The app is in front; nothing is polled while it is not. */
+  private val foreground: StateFlow<Boolean> = MutableStateFlow(true),
+  private val pollMs: Long = 20_000L,
 ) : ViewModel() {
   private val _state = MutableStateFlow(ThreadState())
   val state: StateFlow<ThreadState> = _state.asStateFlow()
@@ -148,11 +195,28 @@ class ThreadViewModel(
   private var total: Int? = null
   /** All older sessions are loaded, so every alert has its place. */
   private var complete = false
+  /** Alerts from this moment on arrive in the live chat; older ones are history. */
+  private val openedAtMs = (now() * 1000).toLong()
+  /** Every session listed so far, as it was then. */
+  private val seen = mutableMapOf<String, BotThread.Mark>()
+  /** Sessions that appeared while open (shown or not yet: a cron run with no answer yet) → when first noticed and its block. */
+  private val arrived = linkedMapOf<String, Pair<Long, ThreadBlock?>>()
+  /** Sessions the live chat writes: never shown as arrivals. */
+  private val live = mutableSetOf<String>()
+  private val nudge = Channel<Unit>(Channel.CONFLATED)
 
   init {
-    viewModelScope.launch { firstPage() }
-    // An alert that arrives while the conversation is open joins it at once.
-    viewModelScope.launch { alerts.collect { if (_state.value.resolved) remerge() } }
+    viewModelScope.launch {
+      firstPage()
+      watchForArrivals()
+    }
+    // An alert that arrives while the conversation is open joins it at once, and may announce a new session.
+    viewModelScope.launch { alerts.collect { if (_state.value.resolved) remerge(); nudge.trySend(Unit) } }
+  }
+
+  /** The stored session the live chat continues or created (it may change when Hermes splits a long one). */
+  fun live(storedId: String?) {
+    storedId?.let { live += it }
   }
 
   private suspend fun firstPage() {
@@ -172,9 +236,38 @@ class ThreadViewModel(
       return
     }
     val target = if (fresh) null else BotThread.target(page.items, now())
+    target?.let { live += it.id }
+    page.items.forEach { seen[it.id] = BotThread.mark(it) }
     _state.update { it.copy(resolved = true, targetId = target?.id, targetIsCron = target?.source == "cron") }
     total = page.total
     absorb(page.items.filterNot { it.id == target?.id }, page.items.size)
+  }
+
+  private suspend fun watchForArrivals() {
+    while (true) {
+      withTimeoutOrNull(pollMs) { nudge.receive() }
+      foreground.first { it }
+      runCatching { checkArrivals() }
+    }
+  }
+
+  private suspend fun checkArrivals() {
+    val api = connection.api?.takeIf { (connection.state.value as? LinkState.Online)?.server?.id == serverId } ?: return
+    val page = withContext(Dispatchers.IO) { api.sessions(profile, PAGE) }
+    val found = BotThread.arrivals(page.items, seen, arrived.keys, live)
+    if (found.isEmpty()) return
+    val nowMs = (now() * 1000).toLong()
+    val read = withContext(Dispatchers.IO) {
+      found.map { s -> async { s to runCatching { api.sessionMessages(s.id, s.profile ?: profile, MESSAGES) } } }.awaitAll()
+    }
+    // A session is marked seen only once its messages were read, so a failed read is tried again next time.
+    read.forEach { (s, msgs) ->
+      msgs.onSuccess { m ->
+        seen[s.id] = BotThread.mark(s)
+        arrived[s.id] = (arrived[s.id]?.first ?: nowMs) to (BotThread.block(s, m) ?: arrived[s.id]?.second)
+      }
+    }
+    remerge()
   }
 
   fun loadOlder() {
@@ -186,7 +279,8 @@ class ThreadViewModel(
       runCatching { withContext(Dispatchers.IO) { api.sessions(profile, PAGE, offset = offset) } }
         .onSuccess { page ->
           if (page.items.isEmpty()) total = offset
-          absorb(page.items.filterNot { it.id == _state.value.targetId }, page.items.size)
+          page.items.forEach { seen.putIfAbsent(it.id, BotThread.mark(it)) }
+          absorb(page.items.filterNot { it.id == _state.value.targetId || it.id in arrived || it.id in live }, page.items.size)
         }
         .onFailure { e -> _state.update { it.copy(loadingOlder = false, error = e.message) } }
     }
@@ -208,8 +302,10 @@ class ThreadViewModel(
   }
 
   private fun remerge() {
-    val mine = BotThread.alertsOf(alerts.value, serverId, profile)
-    _state.update { it.copy(blocks = BotThread.merge(loaded.distinctBy { b -> b.key }, mine, complete)) }
+    val (later, before) = BotThread.alertsOf(alerts.value, serverId, profile).partition { it.atMs >= openedAtMs }
+    val sessions = arrived.values.mapNotNull { (at, b) -> b?.let { at to it } }
+    val arrivals = (sessions + later.map { it.atMs to BotThread.alertBlock(it) }).sortedBy { it.first }.map { it.second }
+    _state.update { it.copy(blocks = BotThread.merge(loaded.distinctBy { b -> b.key }, before, complete), arrivals = arrivals) }
   }
 
   private companion object {

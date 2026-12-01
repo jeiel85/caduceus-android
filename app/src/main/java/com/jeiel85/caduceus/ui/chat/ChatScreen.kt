@@ -164,14 +164,19 @@ fun ChatScreen(
   // Rows above this session's messages: "load older", then each older block's label and messages.
   val above = (if (hasOlder) 1 else 0) + history.sumOf { 1 + it.messages.size }
   val hasHistory = history.isNotEmpty()
-  val liveLabel = if (hasHistory && state.messages.isNotEmpty()) 1 else 0
+  // "This conversation" above the live rows; not when they start with an arrival, which has its own label.
+  val showLive = hasHistory && state.messages.isNotEmpty() && state.messages.first().key !in state.arrivalLabels
+  val liveLabel = if (showLive) 1 else 0
   val tailIndex = above + liveLabel + state.messages.size
   // New rows and cards glide into view; a reply growing in place is followed frame by frame below.
-  LaunchedEffect(state.messages.size, state.approval, state.clarify, hasHistory) {
-    if (state.messages.isNotEmpty() || hasHistory) list.animateScrollToItem(tailIndex)
-  }
   // Stay pinned to the bottom while the reply grows, unless the user drags up to read; reaching the bottom resumes it.
   var follow by remember { mutableStateOf(true) }
+  LaunchedEffect(state.messages.size, state.approval, state.clarify, hasHistory) {
+    // Something arriving from the bot (D-023) does not pull a user who scrolled up to read; their own message does.
+    // Sent from this screen ("u-"), not a user turn inside an arrived run ("x-").
+    val own = state.messages.lastOrNull()?.let { it.role == Role.USER && it.key.startsWith("u-") } == true
+    if ((state.messages.isNotEmpty() || hasHistory) && (follow || own)) list.animateScrollToItem(tailIndex)
+  }
   val tail by rememberUpdatedState(tailIndex)
   LaunchedEffect(list) {
     list.interactionSource.interactions.collect { if (it is androidx.compose.foundation.interaction.DragInteraction.Start) follow = false }
@@ -183,7 +188,7 @@ fun ChatScreen(
     snapshotFlow { follow && list.canScrollForward && !list.isScrollInProgress }.collect { if (it) list.scrollToItem(tail) }
   }
   // Tapping a quote scrolls to the quoted message and flashes it (QuoteJump.kt).
-  val jumpRows = remember(history, state.messages, hasOlder) {
+  val jumpRows = remember(history, state.messages, hasOlder, showLive) {
     buildList {
       var i = if (hasOlder) 1 else 0
       history.forEach { b ->
@@ -193,7 +198,7 @@ fun ChatScreen(
           add(JumpRow(i++, m.role != Role.USER, words))
         }
       }
-      if (hasHistory && state.messages.isNotEmpty()) i++
+      if (showLive) i++
       state.messages.forEach { m -> add(JumpRow(i++, m.role != Role.USER, m.text)) }
     }
   }
@@ -293,12 +298,14 @@ fun ChatScreen(
                 }
               }
             }
-            if (hasHistory && state.messages.isNotEmpty()) item(key = "live") { BlockLabel(null) }
+            if (showLive) item(key = "live") { BlockLabel(null) }
             val liveStart = start + liveLabel
             // No fade-in: while a reply grows and the list follows it, rows already on screen were faded in again (a flicker).
             itemsIndexed(state.messages, key = { _, m -> m.key }) { i, m ->
               val at = liveStart + i
-              Box(Modifier.animateItem(fadeInSpec = null)) {
+              Column(Modifier.animateItem(fadeInSpec = null), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                // Something that reached the bot while this conversation is open starts with its own label.
+                state.arrivalLabels[m.key]?.let { BlockLabel(it) }
                 Flash(flash == at) { MessageRow(m, haptics, agentName, onQuote = { jumpTo(it, at) }) { q -> replyTo = q } }
               }
             }
