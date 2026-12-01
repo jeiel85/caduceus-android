@@ -438,4 +438,16 @@
   <string name="tasks_asked_label">The bot asks</string>
   <string name="tasks_comment_you">You</string>
   <string name="tasks_home_waiting">%1$d tasks are waiting on you</string>
+  <!-- Task alerts (Hermes kanban, D-022) -->
+  <string name="notif_task_asked">The bot is asking</string>
+  <string name="notif_task_stopped">Stopped</string>
+  <string name="notif_task_done">Finished</string>
+  <string name="notif_task_reply">Reply</string>
+  <string name="notif_task_reply_sending">Sending: %1$s</string>
+  <string name="notif_task_reply_sent">Sent. The bot resumes within a minute.</string>
+  <string name="notif_task_reply_failed">Not sent. Open the task to answer again. %1$s</string>
+  <string name="notif_task_reply_stale">The task moved on meanwhile.</string>
+  <string name="settings_notif_tasks">Task alerts</string>
+  <string name="settings_notif_tasks_caption">Tells you when a bot asks a question on a Kanban task, a task stops, or a bot finishes one. Checked with the cron results about every 15 minutes; with \"Every alert through ntfy\" and the chat-alert hook on the server it comes at once. Answer a question right from the alert.</string>
+  <string name="settings_notif_tasks_off">Off. The Tasks tab still shows what waits on you.</string>
 </resources>

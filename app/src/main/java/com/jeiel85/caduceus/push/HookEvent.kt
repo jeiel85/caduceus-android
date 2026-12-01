@@ -28,8 +28,19 @@ data class HookEvent(
   val interrupted: Boolean = false,
   /** Identifies one approval or question, so a repeated delivery is shown once. */
   val requestId: String = "",
+  /** [Kind.TASK_DONE]/[Kind.TASK_BLOCKED]: the kanban card (D-022). */
+  val taskId: String = "",
+  /** The kanban board the card is on; empty means the server's current one. */
+  val board: String = "",
 ) {
-  enum class Kind { DONE, APPROVAL, CLARIFY }
+  /**
+   * TASK_DONE / TASK_BLOCKED: Hermes' `kanban_task_completed` / `kanban_task_blocked` hooks, which the
+   * server script passes on as `{"hook_event_name","profile","task_id","board"}` without the summary or
+   * the question (the app reads those from the server).
+   */
+  enum class Kind { DONE, APPROVAL, CLARIFY, TASK_DONE, TASK_BLOCKED }
+
+  val isTask: Boolean get() = kind == Kind.TASK_DONE || kind == Kind.TASK_BLOCKED
 
   /** Whether the turn is one to announce: it ran to its end and the user did not stop it. */
   val finished: Boolean get() = kind != Kind.DONE || (completed && !interrupted)
@@ -40,7 +51,7 @@ data class HookEvent(
    * approval or question is kept for any platform that is not a known other one: its `platform` was not
    * measured on the server (it defaults to "cli" there), and an event without a session cannot be opened.
    */
-  val ours: Boolean get() = sessionId.isNotEmpty() && when (kind) {
+  val ours: Boolean get() = if (isTask) taskId.isNotEmpty() else sessionId.isNotEmpty() && when (kind) {
     Kind.DONE -> platform.lowercase() == APP_PLATFORM
     else -> platform.lowercase() !in OTHER_PLATFORMS
   }
@@ -55,6 +66,15 @@ data class HookEvent(
       "api_server", "webhook", "teams", "line", "irc", "feishu", "dingtalk", "wecom", "weixin", "qqbot", "bluebubbles",
       "google_chat", "simplex", "photon", "raft", "a2a", "kanban",
     )
+
+    /**
+     * Whether [raw] is a hook event at all (a JSON object with `hook_event_name`), handled or not. One
+     * this version does not know (a newer server script) is dropped, never shown as raw JSON.
+     */
+    fun isHookJson(raw: String): Boolean {
+      if (!raw.trimStart().startsWith("{")) return false
+      return runCatching { JSONObject(raw).has("hook_event_name") }.getOrDefault(false)
+    }
 
     /** Null for anything that is not a hook event the app handles (cron text, host alerts, other events). */
     fun parse(raw: String): HookEvent? {
@@ -74,6 +94,10 @@ data class HookEvent(
           val kind = when (extra.optString("kind")) { "approval" -> Kind.APPROVAL; "clarify" -> Kind.CLARIFY; else -> return null }
           HookEvent(kind, profile, session, platform, prompt = extra.optString("prompt").trim(), requestId = extra.optString("request_id"))
         }
+        "kanban_task_completed", "kanban_task_blocked" -> HookEvent(
+          if (o.optString("hook_event_name") == "kanban_task_completed") Kind.TASK_DONE else Kind.TASK_BLOCKED,
+          profile, session, platform = "kanban", taskId = o.optString("task_id").trim(), board = o.optString("board").trim(),
+        )
         else -> null
       }
     }

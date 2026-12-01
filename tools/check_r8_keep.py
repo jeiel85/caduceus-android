@@ -21,6 +21,8 @@ REQUIRED = {
     "com.jeiel85.caduceus.push.NtfySyncWorker": "void <init>(android.content.Context,androidx.work.WorkerParameters)",
     # Fills an ntfy notification with the full answer or result (D-018).
     "com.jeiel85.caduceus.push.PushDetailWorker": "void <init>(android.content.Context,androidx.work.WorkerParameters)",
+    # Answers a kanban question from its notification's Reply (D-022).
+    "com.jeiel85.caduceus.ui.notify.TaskReplyWorker": "void <init>(android.content.Context,androidx.work.WorkerParameters)",
     # Both builds have an update worker of this name (GitHub: D-012, Play: D-014).
     "com.jeiel85.caduceus.update.UpdateWorker": "void <init>(android.content.Context,androidx.work.WorkerParameters)",
 }

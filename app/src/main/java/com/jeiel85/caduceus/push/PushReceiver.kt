@@ -42,6 +42,8 @@ class PushReceiver : BroadcastReceiver() {
         val c = context.container
         // A Hermes lifecycle event (a chat answer done, an approval waiting), not text to show (D-018).
         HookEvent.parse(text)?.let { c.hookAlerts.handle(it); return }
+        // A hook event this version does not know (a newer server script): not text to show.
+        if (HookEvent.isHookJson(text)) return
         val msg = PushMessage.parse(text)
         if (msg.body.isEmpty() && msg.title == null) return
         // Switched off: what is still on its way while the servers are being put back is not shown.

@@ -1,0 +1,1 @@
+Task alerts: when a bot asks a question on a Kanban task, a task stops, or a bot finishes one, the bot tells you, and tapping opens the task. Use "Reply" on a question to answer and resume the task without opening the app. Checked about every 15 minutes, and at once with the server's updated chat-alert hook. Turn them off in Settings > Notifications > "Task alerts".

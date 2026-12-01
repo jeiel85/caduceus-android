@@ -22,6 +22,10 @@ class HookAlerts(
   private val notifier: ActivityNotifier,
   /** Reads the answer in the background and replaces the first notification with it. */
   private val fillReply: (server: ServerConfig, event: HookEvent, bot: String) -> Unit,
+  /** The "Tasks" alert switch is on (D-022). */
+  private val wantsTasks: () -> Boolean = { true },
+  /** Reads the kanban card a hook named and shows it ([com.jeiel85.caduceus.ui.notify.ActivityNotifier.task]). */
+  private val fillTask: (server: ServerConfig, event: HookEvent) -> Unit = { _, _ -> },
   private val now: () -> Long = System::currentTimeMillis,
 ) {
   private val seen = HashMap<String, Long>()
@@ -29,6 +33,11 @@ class HookAlerts(
   fun handle(e: HookEvent) {
     if (!wanted() || !e.ours || !e.finished || foreground.value) return
     val server = server() ?: return
+    if (e.isTask) {
+      // The card's text is not in the event; the worker reads it, so a repeat within a minute is dropped here.
+      if (wantsTasks() && claim("task/${e.kind}/${e.taskId}", DONE_WINDOW_MS)) fillTask(server, e)
+      return
+    }
     val bot = names.label(server.id, e.profile)
     val open = OpenChat(server.id, e.sessionId, e.profile, bot)
     when (e.kind) {
@@ -38,6 +47,7 @@ class HookAlerts(
         notifier.hookDone(open, bot, e.failed)
         fillReply(server, e, bot)
       }
+      HookEvent.Kind.TASK_DONE, HookEvent.Kind.TASK_BLOCKED -> Unit
       HookEvent.Kind.APPROVAL, HookEvent.Kind.CLARIFY -> {
         if (e.requestId.isNotEmpty() && !claim("request/" + e.requestId, REQUEST_WINDOW_MS)) return
         notifier.inputNeeded(open, bot, e.kind == HookEvent.Kind.CLARIFY, e.prompt, e.requestId)

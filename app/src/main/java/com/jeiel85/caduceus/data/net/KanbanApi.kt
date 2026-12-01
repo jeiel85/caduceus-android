@@ -59,6 +59,27 @@ class KanbanApi(private val api: HermesApi) {
     return setStatus(id, KanbanStatus.READY)
   }
 
+  enum class Answered { SENT, ALREADY_SENT, MOVED_ON }
+
+  /**
+   * An answer sent from a notification (D-022), safe to run late and to retry: it reads the card
+   * first and acts only while the card is still blocked on the question the notification showed
+   * ([question] matches by [questionKey]); a comment with the same text, posted since that block,
+   * is not posted again. So a retry after a lost response neither duplicates the comment nor resumes
+   * a card that has moved on (answered elsewhere, done, running again).
+   */
+  fun answerOnce(id: String, body: String, question: String?): Answered {
+    val d = task(id)
+    val text = body.trim()
+    val blockedAt = d.events.lastOrNull { it.kind == "blocked" }?.createdAt ?: 0L
+    val posted = d.comments.any { it.author == AUTHOR && it.body.trim() == text && it.createdAt >= blockedAt }
+    val same = d.task.status == KanbanStatus.BLOCKED && (question == null || questionKey(d.task.latestSummary) == question)
+    if (!same) return if (posted) Answered.ALREADY_SENT else Answered.MOVED_ON
+    if (!posted) comment(id, text)
+    setStatus(id, KanbanStatus.READY)
+    return Answered.SENT
+  }
+
   /** Lets a held, waiting or blocked card run (`ready`; a card with open parents lands in `todo`). */
   fun start(id: String): KanbanTask = setStatus(id, KanbanStatus.READY)
 
@@ -98,6 +119,13 @@ class KanbanApi(private val api: HermesApi) {
     const val BASE = "/api/plugins/kanban"
     /** Comment author the board shows for what the user typed in the app. */
     const val AUTHOR = "caduceus"
+
+    /**
+     * Identifies a bot's question by its first 100 characters (the board's summary is a 200-character
+     * preview, the detail's is whole), so a notification can tell whether the card still asks it.
+     */
+    fun questionKey(text: String?): String? =
+      text?.trim()?.ifEmpty { null }?.take(100)?.hashCode()?.toUInt()?.toString(16)
     private val NOT_DIRECTLY_DONE = setOf(KanbanStatus.TODO, KanbanStatus.TRIAGE, KanbanStatus.SCHEDULED)
     /** Statuses the dispatcher (or a promotion into `ready`) can take a card from. */
     private val DISPATCHABLE = setOf(KanbanStatus.READY, KanbanStatus.TODO, KanbanStatus.TRIAGE)

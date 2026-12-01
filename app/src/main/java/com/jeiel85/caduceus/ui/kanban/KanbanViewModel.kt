@@ -80,8 +80,13 @@ class KanbanViewModel(app: Application) : AndroidViewModel(app) {
     viewModelScope.launch {
       c.connection.state.collect { st ->
         if (st is LinkState.Online) {
-          if (st.server.id != server) { server = st.server.id; generation++; workflow = KanbanWorkflow.DEFAULT; _state.value = KanbanState(); _detail.value = null }
+          if (st.server.id != server) {
+            server = st.server.id; generation++; workflow = KanbanWorkflow.DEFAULT; _state.value = KanbanState()
+            // A card opened from another server's alert is waiting for this switch: keep it and load it here.
+            _detail.update { it?.let { d -> TaskDetailState(d.id) } }
+          }
           refresh()
+          _detail.value?.let { d -> launch { loadDetail(d.id) } }
           val gen = generation
           runCatching { withApi { it.workflow() } }.onSuccess { if (gen == generation) workflow = it }
           if (watchers > 0) restartWatch()
@@ -205,7 +210,18 @@ class KanbanViewModel(app: Application) : AndroidViewModel(app) {
   fun answer(id: String, text: String, done: String, onDone: () -> Unit) = act(id, done, onDone) { it.answer(id, text) }
   fun start(id: String, done: String) = act(id, done) { it.start(id) }
   fun hold(id: String, done: String) = act(id, done) { it.hold(id) }
-  fun complete(task: KanbanTask, note: String, done: String) = act(task.id, done) { it.complete(task, note) }
+  fun complete(task: KanbanTask, note: String, done: String) = act(task.id, done, onDone = { markToldDone(task, note) }) { it.complete(task, note) }
+
+  /**
+   * The user finished a bot's card here: the 15-minute check and the ntfy hook would otherwise announce
+   * it as done by the bot. Marks the alert they would raise (same key, [KanbanWatch.alertKey]) as told.
+   */
+  private fun markToldDone(task: KanbanTask, note: String) {
+    val serverId = server ?: return
+    val after = task.copy(status = com.jeiel85.caduceus.data.model.KanbanStatus.DONE, latestSummary = note.trim())
+    val kind = com.jeiel85.caduceus.watch.KanbanWatch.kindOf(after) ?: return
+    c.recentAlerts.claim(com.jeiel85.caduceus.watch.KanbanWatch.alertKey(serverId, com.jeiel85.caduceus.watch.KanbanWatch.Alert(after, kind)))
+  }
   fun assign(task: KanbanTask, profile: String?, done: String) = act(task.id, done) { it.assign(task, profile) }
   fun archive(id: String, done: String, onDone: () -> Unit) = act(id, done, onDone) { it.archive(id) }
   fun delete(id: String, done: String, onDone: () -> Unit) = act(id, done, onDone) { it.delete(id) }

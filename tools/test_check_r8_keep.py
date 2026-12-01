@@ -20,6 +20,8 @@ com.jeiel85.caduceus.push.NtfySyncWorker -> com.jeiel85.caduceus.push.NtfySyncWo
     1:3:void <init>(android.content.Context,androidx.work.WorkerParameters):192:192 -> <init>
 com.jeiel85.caduceus.push.PushDetailWorker -> com.jeiel85.caduceus.push.PushDetailWorker:
     1:3:void <init>(android.content.Context,androidx.work.WorkerParameters):27:27 -> <init>
+com.jeiel85.caduceus.ui.notify.TaskReplyWorker -> com.jeiel85.caduceus.ui.notify.TaskReplyWorker:
+    1:3:void <init>(android.content.Context,androidx.work.WorkerParameters):112:112 -> <init>
 """
 
 # v0.3.0's broken build: the class survives, its constructor does not.
@@ -36,6 +38,8 @@ com.jeiel85.caduceus.push.NtfySyncWorker -> com.jeiel85.caduceus.push.NtfySyncWo
     1:3:void <init>(android.content.Context,androidx.work.WorkerParameters):192:192 -> <init>
 com.jeiel85.caduceus.push.PushDetailWorker -> com.jeiel85.caduceus.push.PushDetailWorker:
     1:3:void <init>(android.content.Context,androidx.work.WorkerParameters):27:27 -> <init>
+com.jeiel85.caduceus.ui.notify.TaskReplyWorker -> com.jeiel85.caduceus.ui.notify.TaskReplyWorker:
+    1:3:void <init>(android.content.Context,androidx.work.WorkerParameters):112:112 -> <init>
 """
 
 

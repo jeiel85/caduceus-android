@@ -31,6 +31,7 @@ class PushDetailWorker(context: Context, params: WorkerParameters) : CoroutineWo
       when (inputData.getString(KIND)) {
         KIND_REPLY -> reply(c, link)
         KIND_CRON -> cron(c, link)
+        KIND_TASK -> task(c, link)
       }
       Result.success()
     } catch (e: kotlinx.coroutines.CancellationException) {
@@ -84,10 +85,33 @@ class PushDetailWorker(context: Context, params: WorkerParameters) : CoroutineWo
     }
   }
 
+  /**
+   * A kanban card an ntfy hook named (D-022): read it and tell what it says now. A card that moved on
+   * meanwhile (answered, archived, the user's own card done) is not told; the 15-minute check and this
+   * share [RecentAlerts] keys, so the same news rings once.
+   */
+  private suspend fun task(c: AppContainer, link: ServerLink) {
+    val server = c.store.get(inputData.getString(SERVER) ?: return) ?: return
+    val taskId = inputData.getString(TASK) ?: return
+    val card = try {
+      link.use(server) { com.jeiel85.caduceus.data.net.KanbanApi(it).task(taskId).task }
+    } catch (e: com.jeiel85.caduceus.data.net.ApiException) {
+      // Deleted, or on a board other than the current one: nothing the app can open.
+      if (e.code == 404) return else throw e
+    } ?: return
+    val kind = com.jeiel85.caduceus.watch.KanbanWatch.kindOf(card) ?: return
+    val alert = com.jeiel85.caduceus.watch.KanbanWatch.Alert(card, kind)
+    if (!c.recentAlerts.claim(com.jeiel85.caduceus.watch.KanbanWatch.alertKey(server.id, alert))) return
+    if (c.foreground.value) return
+    c.activityNotifier.task(server.id, server.name, alert)
+  }
+
   companion object {
     private const val KIND = "kind"
     private const val KIND_REPLY = "reply"
     private const val KIND_CRON = "cron"
+    private const val KIND_TASK = "task"
+    private const val TASK = "task_id"
     private const val SERVER = "server"
     private const val SESSION = "session"
     private const val PROFILE = "profile"
@@ -113,6 +137,11 @@ class PushDetailWorker(context: Context, params: WorkerParameters) : CoroutineWo
       context,
       Data.Builder().putString(KIND, KIND_CRON).putString(JOB, jobId).putString(ENTRY, entryId).putString(TITLE, title)
         .putString(BODY, body.take(MAX_BODY)).build(),
+    )
+
+    /** Reads kanban card [taskId] on [serverId] and shows what it says (an ntfy hook named it, D-022). */
+    fun fillTask(context: Context, serverId: String, taskId: String) = enqueue(
+      context, Data.Builder().putString(KIND, KIND_TASK).putString(SERVER, serverId).putString(TASK, taskId).build(),
     )
 
     private fun enqueue(context: Context, data: Data) {

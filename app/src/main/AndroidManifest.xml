@@ -57,6 +57,7 @@
       </intent-filter>
     </activity>
     <receiver android:name=".ui.notify.InputActionReceiver" android:exported="false" />
+    <receiver android:name=".ui.notify.TaskReplyReceiver" android:exported="false" />
     <service android:name="androidx.work.impl.foreground.SystemForegroundService" tools:node="remove" />
     <!-- UnifiedPush distributor → Caduceus. Exported because the distributor is another app; every
          broadcast must carry the token this install registered with (push/PushReceiver). -->
