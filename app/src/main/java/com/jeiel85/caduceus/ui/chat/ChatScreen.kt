@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
@@ -180,6 +182,34 @@ fun ChatScreen(
   LaunchedEffect(list) {
     snapshotFlow { follow && list.canScrollForward && !list.isScrollInProgress }.collect { if (it) list.scrollToItem(tail) }
   }
+  // Tapping a quote scrolls to the quoted message and flashes it (QuoteJump.kt).
+  val jumpRows = remember(history, state.messages, hasOlder) {
+    buildList {
+      var i = if (hasOlder) 1 else 0
+      history.forEach { b ->
+        i++ // the block's label
+        b.messages.forEach { m ->
+          val words = if (m.role == Role.USER) ReplyFormat.parse(m.text).second else m.text
+          add(JumpRow(i++, m.role != Role.USER, words))
+        }
+      }
+      if (hasHistory && state.messages.isNotEmpty()) i++
+      state.messages.forEach { m -> add(JumpRow(i++, m.role != Role.USER, m.text)) }
+    }
+  }
+  var flash by remember { mutableStateOf<Int?>(null) }
+  LaunchedEffect(flash) { if (flash != null) { kotlinx.coroutines.delay(1400); flash = null } }
+  val context = LocalContext.current
+  val jumpTo: (ReplyQuote, Int) -> Unit = { q, before ->
+    val at = QuoteJump.find(jumpRows, q, before)
+    if (at == null) {
+      android.widget.Toast.makeText(context, R.string.chat_quote_missing, android.widget.Toast.LENGTH_SHORT).show()
+    } else {
+      haptics.tick()
+      follow = false
+      scope.launch { list.animateScrollToItem(at); flash = at }
+    }
+  }
 
   Scaffold(
     topBar = {
@@ -245,7 +275,10 @@ fun ChatScreen(
                 else androidx.compose.material3.TextButton(onClick = { haptics.tick(); onLoadOlder() }) { Text(stringResource(R.string.thread_load_older)) }
               }
             }
+            var start = if (hasOlder) 1 else 0
             history.forEach { b ->
+              val first = start + 1
+              start = first + b.messages.size
               item(key = "h-" + b.key) { BlockLabel(b) }
               items(b.messages.size, key = { i -> "h-" + b.key + "-" + i }) { i ->
                 val m = b.messages[i]
@@ -254,12 +287,21 @@ fun ChatScreen(
                   val (quote, words) = if (m.role == Role.USER) ReplyFormat.parse(m.text) else null to m.text
                   ChatMessage("h-${b.key}-$i", m.role, words, reply = quote)
                 }
-                MessageRow(row, haptics, agentName, cron = b.kind == ThreadBlock.Kind.CRON) { replyTo = it }
+                val at = first + i
+                Flash(flash == at) {
+                  MessageRow(row, haptics, agentName, cron = b.kind == ThreadBlock.Kind.CRON, onQuote = { jumpTo(it, at) }) { replyTo = it }
+                }
               }
             }
             if (hasHistory && state.messages.isNotEmpty()) item(key = "live") { BlockLabel(null) }
+            val liveStart = start + liveLabel
             // No fade-in: while a reply grows and the list follows it, rows already on screen were faded in again (a flicker).
-            items(state.messages, key = { it.key }) { Box(Modifier.animateItem(fadeInSpec = null)) { MessageRow(it, haptics, agentName) { q -> replyTo = q } } }
+            itemsIndexed(state.messages, key = { _, m -> m.key }) { i, m ->
+              val at = liveStart + i
+              Box(Modifier.animateItem(fadeInSpec = null)) {
+                Flash(flash == at) { MessageRow(m, haptics, agentName, onQuote = { jumpTo(it, at) }) { q -> replyTo = q } }
+              }
+            }
             item(key = "tail") {
               Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (state.busy && (state.thinking || state.messages.lastOrNull()?.let { it.role == Role.USER || it.text.isEmpty() } == true)) {
@@ -291,7 +333,6 @@ fun ChatScreen(
           if (state.errorCode != null) androidx.compose.material3.TextButton(onClick = { haptics.tick(); onRetry() }) { Text(stringResource(R.string.action_retry)) }
         }
       }
-      val context = LocalContext.current
       var photos by rememberSaveable(stateSaver = uriListSaver) { mutableStateOf(emptyList<Uri>()) }
       val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(ImagePrep.MAX_PHOTOS)) { picked ->
         photos = (photos + picked).distinct().take(ImagePrep.MAX_PHOTOS)
@@ -303,6 +344,7 @@ fun ChatScreen(
         photos = photos, onPickPhotos = { haptics.tick(); pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
         onRemovePhoto = { photos = photos - it }, voice = voice,
         reply = replyTo, agentName = agentName, onCancelReply = { haptics.tick(); replyTo = null },
+        onQuote = { jumpTo(it, tailIndex) },
         onSend = {
           haptics.confirm(); askNotifications()
           val words = draft
@@ -365,12 +407,20 @@ private fun EmptyChat(modifier: Modifier, onSuggest: (String) -> Unit) {
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
-private fun MessageRow(m: ChatMessage, haptics: Haptics, agentName: String, cron: Boolean = false, onReply: (ReplyQuote) -> Unit) {
+private fun MessageRow(
+  m: ChatMessage, haptics: Haptics, agentName: String, cron: Boolean = false,
+  /** The quote in this message was tapped: scroll to the message it quotes. */
+  onQuote: (ReplyQuote) -> Unit = {},
+  onReply: (ReplyQuote) -> Unit,
+) {
   val clipboard = LocalClipboardManager.current
+  val context = LocalContext.current
   var expanded by remember { mutableStateOf<String?>(null) }
   if (m.role == Role.USER) {
-    // Tap or hold your own message for Reply / Copy, as in Telegram.
+    // Tap or hold your own message for Reply / Copy / Share, or drag it left to reply, as in Telegram.
     var menu by remember { mutableStateOf(false) }
+    val quote = { ReplyQuote(m.text, fromAgent = false) }
+    SwipeToReply(enabled = m.text.isNotBlank(), haptics = haptics, onReply = { onReply(quote()) }) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
      Box {
       Surface(
@@ -380,7 +430,7 @@ private fun MessageRow(m: ChatMessage, haptics: Haptics, agentName: String, cron
           .combinedClickable(onClick = { haptics.tick(); menu = true }, onLongClick = { haptics.confirm(); menu = true }),
       ) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          m.reply?.let { QuoteBlock(it, agentName, MaterialTheme.colorScheme.onPrimaryContainer) }
+          m.reply?.let { q -> QuoteBlock(q, agentName, MaterialTheme.colorScheme.onPrimaryContainer, onClick = { onQuote(q) }) }
           m.images.forEach { jpeg ->
             val bmp = remember(jpeg) { android.graphics.BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)?.asImageBitmap() }
             bmp?.let { Image(it, null, Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.FillWidth) }
@@ -392,20 +442,29 @@ private fun MessageRow(m: ChatMessage, haptics: Haptics, agentName: String, cron
         androidx.compose.material3.DropdownMenuItem(
           text = { Text(stringResource(R.string.chat_reply)) },
           leadingIcon = { Icon(Icons.AutoMirrored.Filled.Reply, null) },
-          onClick = { menu = false; onReply(ReplyQuote(m.text, fromAgent = false)) },
+          onClick = { menu = false; onReply(quote()) },
         )
         androidx.compose.material3.DropdownMenuItem(
           text = { Text(stringResource(R.string.chat_copy)) },
           leadingIcon = { Icon(Icons.Filled.ContentCopy, null) },
           onClick = { menu = false; clipboard.setText(AnnotatedString(m.text)) },
         )
+        androidx.compose.material3.DropdownMenuItem(
+          text = { Text(stringResource(R.string.chat_share)) },
+          leadingIcon = { Icon(Icons.Filled.Share, null) },
+          onClick = { menu = false; shareText(context, m.text) },
+        )
       }
      }
+    }
     }
   } else {
     // Paced so chunks flow in rather than land in jumps (StreamReveal.kt).
     val (shownText, revealing) = rememberRevealedText(m.text, m.streaming)
     val typing = m.streaming || revealing
+    val quote = { ReplyQuote(m.text, fromAgent = true, cron = cron || m.cronReport) }
+    // Only a finished answer can be answered: a growing one would be quoted half-written.
+    SwipeToReply(enabled = !typing && m.text.isNotBlank(), haptics = haptics, onReply = { onReply(quote()) }) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       if (m.tools.isNotEmpty()) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -440,8 +499,11 @@ private fun MessageRow(m: ChatMessage, haptics: Haptics, agentName: String, cron
                 IconButton(onClick = { haptics.tick(); clipboard.setText(AnnotatedString(m.text)) }, modifier = Modifier.size(32.dp).alpha(0.6f)) {
                   Icon(Icons.Filled.ContentCopy, stringResource(R.string.chat_copy), Modifier.size(16.dp))
                 }
-                IconButton(onClick = { haptics.tick(); onReply(ReplyQuote(m.text, fromAgent = true, cron = cron || m.cronReport)) }, modifier = Modifier.size(32.dp).alpha(0.6f)) {
+                IconButton(onClick = { haptics.tick(); onReply(quote()) }, modifier = Modifier.size(32.dp).alpha(0.6f)) {
                   Icon(Icons.AutoMirrored.Filled.Reply, stringResource(R.string.chat_reply), Modifier.size(16.dp))
+                }
+                IconButton(onClick = { haptics.tick(); shareText(context, m.text) }, modifier = Modifier.size(32.dp).alpha(0.6f)) {
+                  Icon(Icons.Filled.Share, stringResource(R.string.chat_share), Modifier.size(16.dp))
                 }
               }
             }
@@ -449,7 +511,24 @@ private fun MessageRow(m: ChatMessage, haptics: Haptics, agentName: String, cron
         }
       }
     }
+    }
   }
+}
+
+/** The system share sheet for a message's words, to send them on to another app. */
+private fun shareText(context: android.content.Context, text: String) {
+  val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text)
+  context.startActivity(android.content.Intent.createChooser(send, null))
+}
+
+/** A message the list just scrolled to (a tapped quote's original): a tint that fades away. */
+@Composable
+private fun Flash(on: Boolean, content: @Composable () -> Unit) {
+  val tint by androidx.compose.animation.animateColorAsState(
+    if (on) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent, tween(if (on) 150 else 900), label = "flash",
+  )
+  // A background, not a clip: a clip would cut off the row while it is dragged aside to reply.
+  Box(Modifier.background(tint, RoundedCornerShape(16.dp))) { content() }
 }
 
 @Composable
@@ -566,7 +645,7 @@ private fun ClarifyCard(req: ClarifyRequest, onSubmit: (Map<String, Any>) -> Uni
 private fun Composer(
   draft: String, onDraft: (String) -> Unit, busy: Boolean, enabled: Boolean, onSend: () -> Unit, onStop: () -> Unit,
   photos: List<Uri>, onPickPhotos: () -> Unit, onRemovePhoto: (Uri) -> Unit, voice: VoiceInput,
-  reply: ReplyQuote?, agentName: String, onCancelReply: () -> Unit,
+  reply: ReplyQuote?, agentName: String, onCancelReply: () -> Unit, onQuote: (ReplyQuote) -> Unit,
 ) {
   val ready = enabled && voice.phase == VoicePhase.IDLE
   val focus = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -583,7 +662,7 @@ private fun Composer(
           Row(Modifier.fillMaxWidth().padding(start = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.AutoMirrored.Filled.Reply, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.size(10.dp))
-            QuoteBlock(q, agentName, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f), lines = 1)
+            QuoteBlock(q, agentName, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f), lines = 1, onClick = { onQuote(q) })
             IconButton(onClick = onCancelReply, modifier = Modifier.size(36.dp)) { Icon(Icons.Filled.Close, stringResource(R.string.chat_reply_cancel), Modifier.size(18.dp)) }
           }
         }
@@ -666,10 +745,11 @@ private fun RecordingBar(voice: VoiceInput, modifier: Modifier) {
 
 /** A quoted message: an accent bar, who wrote it, and its first [lines] lines. */
 @Composable
-private fun QuoteBlock(q: ReplyQuote, agentName: String, color: Color, modifier: Modifier = Modifier, lines: Int = 2) {
+private fun QuoteBlock(q: ReplyQuote, agentName: String, color: Color, modifier: Modifier = Modifier, lines: Int = 2, onClick: (() -> Unit)? = null) {
   val accent = MaterialTheme.colorScheme.primary
   Column(
-    modifier.clip(RoundedCornerShape(6.dp)).background(accent.copy(alpha = 0.12f))
+    modifier.clip(RoundedCornerShape(6.dp)).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+      .background(accent.copy(alpha = 0.12f))
       .drawBehind { drawRect(accent, size = androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height)) }
       .padding(start = 11.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
   ) {

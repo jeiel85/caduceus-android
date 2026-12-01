@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.11.0 - 2026-12-01
+
+- New: drag a message to the left to reply, as in Telegram and WhatsApp. A reply arrow slides in from the right and fills in with a firm tick at the trigger point; let go there to reply, or come back before letting go to cancel. Works on your messages and the bot's (once an answer has finished), in older sessions too. The reply arrow and the tap menu stay; screen readers get the same "Reply" action.
+- New: tap a quote, in a sent bubble or in the bar above the message box, to scroll to the quoted message; it flashes briefly. A quote whose message is not loaded (an older session not opened yet, or a Telegram message) says so.
+- New: Share a message to another app, from the share icon under a bot message or the menu of your own message.
+
 ## v0.10.0 - 2026-11-30
 
 - New: bots show their profile pictures in the Chats list and on Home. The app asks the server for each profile's avatar (`profiles.get_asset`, the picture Hermes Desktop shows too); a bot without one keeps its coloured initial. Pictures are fetched again whenever the overview reloads, and are decoded at avatar size so a large picture cannot use up memory.

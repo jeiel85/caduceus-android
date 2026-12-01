@@ -77,6 +77,8 @@
   <string name="chat_reply">답장</string>
   <string name="chat_reply_cancel">답장 취소</string>
   <string name="chat_quote_you">나</string>
+  <string name="chat_share">공유</string>
+  <string name="chat_quote_missing">인용한 메시지가 이 화면에 없습니다.</string>
   <string name="chat_reconnect">연결이 끊겼습니다. 다시 연결하는 중…</string>
   <string name="chat_empty_hint">무엇이든 물어보세요. 에이전트는 내 서버에서 자신의 도구·스킬·메모리를 써서 일합니다.</string>
   <string name="approval_title">승인 필요</string>
