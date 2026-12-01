@@ -45,9 +45,8 @@ class KanbanApi(private val api: HermesApi) {
       return parseCreated(api.post("$BASE/tasks", payload))
     }
     val created = parseCreated(api.post("$BASE/tasks", payload))
-    var task = setStatus(created.id, KanbanStatus.SCHEDULED)
-    if (!assignee.isNullOrBlank()) task = assign(created.id, assignee)
-    return task
+    val parked = setStatus(created.id, KanbanStatus.SCHEDULED)
+    return if (assignee.isNullOrBlank()) parked else assign(parked, assignee)
   }
 
   fun comment(id: String, body: String) {
@@ -72,8 +71,16 @@ class KanbanApi(private val api: HermesApi) {
     return patch(task.id, JSONObject().put("status", KanbanStatus.DONE).put("summary", note.trim()))
   }
 
-  /** Sets the bot; null makes it the user's own card. A running card cannot be reassigned (409). */
-  fun assign(id: String, profile: String?): KanbanTask = patch(id, JSONObject().put("assignee", profile.orEmpty()))
+  /**
+   * Sets the bot; null makes it the user's own card. An own card must not be dispatchable (with
+   * `kanban.default_assignee` set, an unassigned `ready` card runs as that profile, and a `todo`
+   * one becomes `ready` once its parents finish), so a queued card is parked in `scheduled` first,
+   * as [create] does. A running card cannot be reassigned (409).
+   */
+  fun assign(task: KanbanTask, profile: String?): KanbanTask {
+    if (profile.isNullOrBlank() && task.status in DISPATCHABLE) setStatus(task.id, KanbanStatus.SCHEDULED)
+    return patch(task.id, JSONObject().put("assignee", profile.orEmpty()))
+  }
 
   fun archive(id: String): KanbanTask = setStatus(id, KanbanStatus.ARCHIVED)
 
@@ -92,6 +99,8 @@ class KanbanApi(private val api: HermesApi) {
     /** Comment author the board shows for what the user typed in the app. */
     const val AUTHOR = "caduceus"
     private val NOT_DIRECTLY_DONE = setOf(KanbanStatus.TODO, KanbanStatus.TRIAGE, KanbanStatus.SCHEDULED)
+    /** Statuses the dispatcher (or a promotion into `ready`) can take a card from. */
+    private val DISPATCHABLE = setOf(KanbanStatus.READY, KanbanStatus.TODO, KanbanStatus.TRIAGE)
   }
 }
 

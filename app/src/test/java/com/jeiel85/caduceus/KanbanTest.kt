@@ -227,8 +227,28 @@ class KanbanTest {
     }
   }
 
-  @Test fun unassignSendsAnEmptyAssignee() {
-    api().assign("t_1", null)
-    assertEquals("", JSONObject(seen.single().second).getString("assignee"))
+  @Test fun unassigningAParkedOrBlockedCardOnlyClearsTheBot() {
+    api().assign(card("t_1", KanbanStatus.SCHEDULED), null)
+    api().assign(card("t_1", KanbanStatus.BLOCKED), null)
+    assertEquals(2, seen.size)
+    seen.forEach { assertEquals("", JSONObject(it.second).getString("assignee")) }
+  }
+
+  @Test fun unassigningAQueuedCardParksItFirst() {
+    // Unassigned and ready, a card runs as kanban.default_assignee on servers that set one; a todo one
+    // becomes ready when its parents finish. The user's own card is parked before the bot is cleared.
+    for (status in listOf(KanbanStatus.READY, KanbanStatus.TODO, KanbanStatus.TRIAGE)) {
+      seen.clear()
+      api().assign(card("t_1", status), null)
+      val c = calls()
+      assertEquals(2, c.size)
+      assertEquals("scheduled", JSONObject(c[0].second).getString("status"))
+      assertEquals("", JSONObject(c[1].second).getString("assignee"))
+    }
+  }
+
+  @Test fun givingAQueuedCardABotDoesNotParkIt() {
+    api().assign(card("t_1", KanbanStatus.READY, assignee = null), "writer")
+    assertEquals("writer", JSONObject(seen.single().second).getString("assignee"))
   }
 }

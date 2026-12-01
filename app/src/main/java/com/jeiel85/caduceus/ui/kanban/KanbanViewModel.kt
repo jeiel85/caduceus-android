@@ -67,6 +67,11 @@ class KanbanViewModel(app: Application) : AndroidViewModel(app) {
     .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
   private val changed = Channel<Unit>(Channel.CONFLATED)
+  /**
+   * Bumped when the active server changes. A load captures it before its request and drops its
+   * response if it changed meanwhile, so a slow reply from the old server cannot overwrite the new one.
+   */
+  @Volatile private var generation = 0
   private var watchers = 0
   private var watchJob: Job? = null
   private var server: String? = null
@@ -75,9 +80,10 @@ class KanbanViewModel(app: Application) : AndroidViewModel(app) {
     viewModelScope.launch {
       c.connection.state.collect { st ->
         if (st is LinkState.Online) {
-          if (st.server.id != server) { server = st.server.id; _state.value = KanbanState(); _detail.value = null }
+          if (st.server.id != server) { server = st.server.id; generation++; workflow = KanbanWorkflow.DEFAULT; _state.value = KanbanState(); _detail.value = null }
           refresh()
-          runCatching { withApi { it.workflow() } }.onSuccess { workflow = it }
+          val gen = generation
+          runCatching { withApi { it.workflow() } }.onSuccess { if (gen == generation) workflow = it }
           if (watchers > 0) restartWatch()
         }
       }
@@ -102,9 +108,11 @@ class KanbanViewModel(app: Application) : AndroidViewModel(app) {
   }
 
   private suspend fun load() {
+    val gen = generation
     runCatching { withApi { it.board() } }
-      .onSuccess { b -> _state.update { it.copy(board = b, loading = false, error = null, unavailable = false) } }
+      .onSuccess { b -> if (gen == generation) _state.update { it.copy(board = b, loading = false, error = null, unavailable = false) } }
       .onFailure { e ->
+        if (gen != generation) return@onFailure
         val missing = e is ApiException && e.code == 404
         _state.update { it.copy(loading = false, error = if (missing) null else e.message, unavailable = missing) }
       }
@@ -172,9 +180,10 @@ class KanbanViewModel(app: Application) : AndroidViewModel(app) {
   fun close() { _detail.value = null }
 
   private suspend fun loadDetail(id: String) {
+    val gen = generation
     runCatching { withApi { it.task(id) } }
-      .onSuccess { d -> _detail.update { cur -> if (cur?.id == id) cur.copy(detail = d, loading = false, error = null) else cur } }
-      .onFailure { e -> _detail.update { cur -> if (cur?.id == id) cur.copy(loading = false, error = e.message) else cur } }
+      .onSuccess { d -> if (gen == generation) _detail.update { cur -> if (cur?.id == id) cur.copy(detail = d, loading = false, error = null) else cur } }
+      .onFailure { e -> if (gen == generation) _detail.update { cur -> if (cur?.id == id) cur.copy(loading = false, error = e.message) else cur } }
   }
 
   // ── actions ──────────────────────────────────────────────────────────────────
@@ -197,7 +206,7 @@ class KanbanViewModel(app: Application) : AndroidViewModel(app) {
   fun start(id: String, done: String) = act(id, done) { it.start(id) }
   fun hold(id: String, done: String) = act(id, done) { it.hold(id) }
   fun complete(task: KanbanTask, note: String, done: String) = act(task.id, done) { it.complete(task, note) }
-  fun assign(id: String, profile: String?, done: String) = act(id, done) { it.assign(id, profile) }
+  fun assign(task: KanbanTask, profile: String?, done: String) = act(task.id, done) { it.assign(task, profile) }
   fun archive(id: String, done: String, onDone: () -> Unit) = act(id, done, onDone) { it.archive(id) }
   fun delete(id: String, done: String, onDone: () -> Unit) = act(id, done, onDone) { it.delete(id) }
 

@@ -297,7 +297,7 @@ fun AppRoot(
               onStart = { kanban.start(r.id, started) },
               onHold = { kanban.hold(r.id, held) },
               onComplete = { note -> s.detail?.task?.let { kanban.complete(it, note, completed) } },
-              onAssign = { p -> kanban.assign(r.id, p, assigned) },
+              onAssign = { p -> s.detail?.task?.let { kanban.assign(it, p, assigned) } },
               onArchive = { kanban.archive(r.id, archived, back) },
               onDelete = { kanban.delete(r.id, deleted, back) },
               onOpenTask = { id -> route = Route.Task(id) },
