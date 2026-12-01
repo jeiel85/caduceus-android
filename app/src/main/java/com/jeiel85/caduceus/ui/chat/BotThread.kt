@@ -48,10 +48,11 @@ object BotThread {
   /**
    * Where a message typed in the bot's conversation goes: its newest session active within
    * [CONTINUE_WINDOW_SEC], so a reply to a cron result is read with that run's context. Telegram
-   * chats are left to the Telegram gateway, which owns them. Null = start a new session.
+   * chats are left to the Telegram gateway, which owns them, and a kanban worker's run to the board's
+   * dispatcher: Hermes refuses to resume it ([NOT_CONTINUED]). Null = start a new session.
    */
   fun target(sessions: List<SessionSummary>, nowSec: Double): SessionSummary? =
-    sessions.filter { it.source != "telegram" }.maxByOrNull { it.lastActiveEpochSec }
+    sessions.filter { it.source !in NOT_CONTINUED }.maxByOrNull { it.lastActiveEpochSec }
       ?.takeIf { nowSec - it.lastActiveEpochSec <= CONTINUE_WINDOW_SEC }
 
   /** A session as the timeline shows it; null when nothing is left to show (a silent cron run). */
