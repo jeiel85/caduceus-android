@@ -1,0 +1,1 @@
+Fixed: after a bot ran a Kanban task, opening its conversation showed "Kanban worker transcript" and kept reconnecting. The conversation now continues your own chat or starts a new one, and the task's run stays above as "Task · <title>". When Hermes refuses to resume a session the chat stops retrying, and a task's run is shown read-only.
