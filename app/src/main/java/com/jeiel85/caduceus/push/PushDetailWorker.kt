@@ -72,13 +72,13 @@ class PushDetailWorker(context: Context, params: WorkerParameters) : CoroutineWo
         Triple(job, session, result)
       } ?: continue
       val (job, session, result) = found
-      val full = result?.let(ActivityNotifier::plainText)?.takeIf { it.isNotBlank() && !CronWatch.isSilence(it) } ?: return
-      // Only when the app has more than ntfy delivered (Hermes cuts long results and drops files).
-      if (full.length <= ActivityNotifier.plainText(shown).length) return
-      val bot = c.botNames.label(server.id, job.profile)
-      val source = listOf(server.name, bot).filter { it.isNotEmpty() && it != "default" }.joinToString(" · ")
+      val full = result?.let(ActivityNotifier::plainText)?.takeIf { it.isNotBlank() && !CronWatch.isSilence(it) }
+      // The longer text: the app's when ntfy cut it (Hermes cuts long results and drops files). Either
+      // way the alert is shown again, quietly, under the job's bot, now that the app knows which it is.
+      val text = full?.takeIf { it.length > ActivityNotifier.plainText(shown).length } ?: shown
+      if (text.isBlank()) return
       c.activityNotifier.pushedFull(
-        PushMessage(title ?: job.name, shown, jobId), entry, OpenChat(server.id, session, job.profile.ifEmpty { "default" }, job.name), source, full,
+        PushMessage(title ?: job.name, shown, jobId), entry, OpenChat(server.id, session, job.profile.ifEmpty { "default" }, job.name), server.name, text,
       )
       return
     }

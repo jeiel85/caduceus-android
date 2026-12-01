@@ -30,11 +30,7 @@ class InputNotifier(private val context: Context) : InputAlerts {
   private val nm = NotificationManagerCompat.from(context)
 
   init {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      val ch = NotificationChannel(CHANNEL, AppLocale.wrap(context).getString(R.string.notif_channel), NotificationManager.IMPORTANCE_HIGH)
-      ch.description = AppLocale.wrap(context).getString(R.string.notif_channel_desc)
-      context.getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
-    }
+    createChannel(context)
   }
 
   override fun approval(req: ApprovalRequest, chatTitle: String) {
@@ -94,6 +90,15 @@ class InputNotifier(private val context: Context) : InputAlerts {
   }
 
   companion object {
+    /** Approvals and questions ring as heads-up alerts; [ActivityNotifier] posts the ntfy ones here too. */
+    fun createChannel(context: Context) {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val ch = NotificationChannel(CHANNEL, AppLocale.wrap(context).getString(R.string.notif_channel), NotificationManager.IMPORTANCE_HIGH)
+        ch.description = AppLocale.wrap(context).getString(R.string.notif_channel_desc)
+        context.getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
+      }
+    }
+
     const val CHANNEL = "agent_input"
     const val TAG = "input"
     const val EXTRA_REQUEST = "request_id"

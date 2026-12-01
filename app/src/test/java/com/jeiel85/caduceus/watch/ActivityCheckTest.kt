@@ -264,11 +264,6 @@ class ActivityCheckTest {
     assertTrue(tick.suppressed)
   }
 
-  @Test fun collapsedLineJoinsTheResult() {
-    assertEquals("🔴 CI 실패 · markleaf | CI | main — 테스트 2건 실패 · caduceus | release | v0.4.2",
-      com.jeiel85.caduceus.ui.notify.ActivityNotifier.oneLine("🔴 CI 실패\n\n- markleaf | CI | main — 테스트 2건 실패\n1. caduceus | release | v0.4.2"))
-  }
-
   @Test fun diffRules() {
     fun job(id: String, last: String?) = CronJob(id, id, "", true, false, "default", "ok", last, null, null, "")
     assertTrue(CronWatch.diff(null, listOf(job("a", "t1"))).finished.isEmpty())

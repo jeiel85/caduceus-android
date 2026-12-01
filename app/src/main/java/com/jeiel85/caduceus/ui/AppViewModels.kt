@@ -96,6 +96,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
   fun remove(id: String) {
     if (c.store.activeServerId == id) c.connection.disconnect()
     c.store.remove(id)
+    c.botNames.forget(id)
+    c.activityNotifier.forgetServer(id)
     c.store.activeServerId?.let { next -> c.store.get(next)?.let { connect(it) } }
   }
 
@@ -207,19 +209,24 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     val socket = runCatching { c.connection.socket() }.getOrNull() ?: return@launch
     val startedAt = avatarEdits
     val next = _avatars.value.filterKeys { it in names }.toMutableMap()
+    /** What the server answered per bot (null: no picture), for the copy kept for notifications. */
+    val read = HashMap<String, android.graphics.Bitmap?>()
     for (name in names.filter { it.isNotEmpty() }) {
       val res = runCatching {
         socket.call("profiles.get_asset", org.json.JSONObject().put("name", name).put("asset", "avatar"), timeoutMs = 15_000)
       }.getOrNull() ?: continue
       val bytes = com.jeiel85.caduceus.data.net.ProfileAvatar.bytes(res)
-      if (bytes == null) { next.remove(name); continue }
+      if (bytes == null) { next.remove(name); read[name] = null; continue }
       withContext(Dispatchers.Default) { com.jeiel85.caduceus.data.net.ProfileAvatar.decode(bytes) }
-        ?.let { next[name] = it.asImageBitmap() }
+        ?.let { next[name] = it.asImageBitmap(); read[name] = it }
     }
-    if (c.store.activeServerId != server) return@launch
     // A picture changed or removed in the app while this load ran is newer than what the load read.
+    val edited = editedAt.filterValues { it > startedAt }.keys
+    // Kept on the phone for notifications raised while the app is closed, under the server it came from.
+    if (server != null) withContext(Dispatchers.IO) { read.filterKeys { it !in edited }.forEach { (p, b) -> c.botAvatars.put(server, p, b) } }
+    if (c.store.activeServerId != server) return@launch
     _avatars.update { cur ->
-      editedAt.filterValues { it > startedAt }.keys.fold(next) { m, p -> m.also { cur[p]?.let { b -> it[p] = b } ?: it.remove(p) } }
+      edited.fold(next) { m, p -> m.also { cur[p]?.let { b -> it[p] = b } ?: it.remove(p) } }
     }
   }
 
@@ -236,6 +243,7 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     socket.call("profiles.set_asset", com.jeiel85.caduceus.data.net.ProfileAvatar.setParams(profile, jpeg), timeoutMs = 30_000)
     val shown = jpeg?.let { withContext(Dispatchers.Default) { com.jeiel85.caduceus.data.net.ProfileAvatar.decode(it) } }
     editedAt[profile] = ++avatarEdits
+    c.store.activeServerId?.let { server -> withContext(Dispatchers.IO) { c.botAvatars.put(server, profile, shown) } }
     _avatars.update { if (shown == null) it - profile else it + (profile to shown.asImageBitmap()) }
     Unit
   }

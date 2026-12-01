@@ -310,6 +310,8 @@
   <string name="ntfy_err_host_key">SSH host key changed</string>
   <string name="ntfy_on_caption">Cron results also come to this phone through ntfy at once. Anyone who knows the topic name can send these notifications, so the app does not show it. On ntfy.sh the content passes through the ntfy.sh server as plain text. Replies and approval requests in Telegram chats are not copied here.</string>
   <string name="notif_hook_open">Tap to open the chat</string>
+  <string name="notif_hook_replied">Replied. Tap to read it.</string>
+  <string name="notif_me">You</string>
   <string name="notif_hook_approval">Approval needed</string>
   <string name="notif_hook_clarify">Hermes has a question</string>
   <!-- Notification center (ui/notify/NotificationCenterScreen.kt) -->

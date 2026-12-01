@@ -60,9 +60,8 @@ class HookAlertsTest {
   @Test fun aFinishedAnswerIsAnnouncedThenFilledIn() {
     alerts.handle(done())
     val n = posted().single()
-    assertEquals(app.getString(R.string.notif_reply_title), title(n))
-    assertEquals(app.getString(R.string.notif_hook_open), text(n))
-    assertEquals("the bot's name, as Telegram shows the sender", "에스라 · 글쓰기", n.extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString())
+    assertEquals("the bot's name as the title, as Telegram shows the sender (D-021)", "에스라 · 글쓰기", title(n))
+    assertEquals(app.getString(R.string.notif_hook_replied), text(n))
     assertEquals("the answer is read in the background", listOf("sess1"), filled.map { it.sessionId })
 
     assertFalse("a new answer rings", onlyAlertOnce(n))
@@ -110,7 +109,7 @@ class HookAlertsTest {
 
   @Test fun failedTurnsSaySo() {
     alerts.handle(done(failed = true))
-    assertEquals(app.getString(R.string.notif_reply_failed), title(posted().single()))
+    assertEquals(app.getString(R.string.notif_reply_failed) + "\n" + app.getString(R.string.notif_hook_open), text(posted().single()))
   }
 
   @Test fun nothingForWhatTheAppDoesNotOwnOrWhatIsOnScreen() {
@@ -133,8 +132,8 @@ class HookAlertsTest {
   @Test fun anApprovalShowsItsCommandAndOpensTheBotsChat() {
     alerts.handle(approval())
     val n = posted().single()
-    assertEquals(app.getString(R.string.notif_hook_approval), title(n))
-    assertEquals("rm -rf build", text(n))
+    assertEquals("에스라 · 글쓰기", title(n))
+    assertEquals(app.getString(R.string.notif_hook_approval) + "\nrm -rf build", text(n))
     assertTrue("an approval is not a finished answer: nothing is read in the background", filled.isEmpty())
     alerts.handle(approval())
     assertEquals("a repeated delivery is shown once", 1, posted().size)
@@ -146,8 +145,7 @@ class HookAlertsTest {
   @Test fun aQuestionIsTitledAsOne() {
     alerts.handle(HookEvent(HookEvent.Kind.CLARIFY, "writer", "sess1", "tui", prompt = "Which branch?", requestId = "q1"))
     val n = posted().single()
-    assertEquals(app.getString(R.string.notif_hook_clarify), title(n))
-    assertEquals("Which branch?", text(n))
+    assertEquals(app.getString(R.string.notif_hook_clarify) + "\nWhich branch?", text(n))
   }
 
   @Test fun aLongCronResultReplacesNtfysCutCopy() {
@@ -158,7 +156,8 @@ class HookAlertsTest {
     val full = "처음 4096자… 그리고 그 뒤의 나머지 전부"
     notifier.pushedFull(msg, entry, OpenChat("s1", "cron_j9", "writer", "IT 뉴스"), "hermes-a1 · 에스라", full)
     assertEquals("same notification, replaced", 1, posted().size)
-    assertEquals(full, text(posted().single()))
+    assertEquals("under the job's name, from its bot", "IT 뉴스\n" + full, text(posted().single()))
+    assertEquals("에스라 · 글쓰기", title(posted().single()))
     assertTrue("filling it in does not ring again", onlyAlertOnce(posted().single()))
     assertEquals("same list entry, replaced", 1, history.entries.value.size)
     assertEquals(full, history.entries.value.single().body)
