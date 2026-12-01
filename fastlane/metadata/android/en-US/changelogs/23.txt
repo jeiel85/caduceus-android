@@ -1,0 +1,1 @@
+Fixed empty "Run finished" alerts for cron runs the server skipped because nothing changed (such as an unchanged "GitHub CI" monitor tick). Those runs are no longer alerted and show as "Nothing delivered" in the run history. Runs that report something, and failed runs, are alerted as before.

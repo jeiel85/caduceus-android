@@ -414,7 +414,7 @@ fun CronScreen(
         else items(r, key = { "run-" + it.sessionId }) { run ->
           // A run that never woke the agent (unchanged monitor tick, script-only job) is an output
           // doc, not a conversation: it shows what the doc says and opens nothing.
-          val quiet = !run.isSession && com.jeiel85.caduceus.watch.CronWatch.isSilentDoc(run.preview)
+          val quiet = run.suppressed || (!run.isSession && com.jeiel85.caduceus.watch.CronWatch.isSilentDoc(run.preview))
           val output = if (run.isSession || quiet) null
             else com.jeiel85.caduceus.watch.CronWatch.docText(run.preview)?.let(com.jeiel85.caduceus.ui.notify.ActivityNotifier::plainText)
           val shape = RoundedCornerShape(14.dp)
