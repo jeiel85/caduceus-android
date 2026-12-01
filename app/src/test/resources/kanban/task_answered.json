@@ -1,0 +1,319 @@
+{
+ "task": {
+  "id": "t_b1b1541d",
+  "title": "Caduceus v0.10.0 새 기능 문구 초안",
+  "body": "Play 스토어 '새로운 기능' 칸에 넣을 Caduceus v0.10.0 문구 초안을 써 주세요. 이번 버전의 변화: 대화 목록과 홈에서 봇 프로필 사진이 보이고, 봇 대화방 메뉴에서 사진을 바꾸거나 지울 수 있음. 쓰기 전에 반드시 먼저 사람에게 '한국어만 쓸지, 영어도 같이 쓸지'를 물어보고(kanban_block, needs_input) 답을 받은 뒤에 쓰세요. 초안은 결과 칸에만 남기고 어디에도 게시하지 마세요.",
+  "assignee": "writer",
+  "status": "done",
+  "priority": 0,
+  "created_by": "caduceus-test",
+  "created_at": 1796087449,
+  "started_at": 1796087470,
+  "completed_at": 1796087669,
+  "workspace_kind": "scratch",
+  "workspace_path": "/opt/data/kanban/boards/caduceus-test/workspaces/t_b1b1541d",
+  "claim_lock": null,
+  "claim_expires": null,
+  "tenant": null,
+  "branch_name": null,
+  "project_id": null,
+  "result": "[한국어]\nv0.10.0 새로운 기능\n\n• 대화 목록과 홈 화면에서 봇의 프로필 사진이 표시됩니다.\n• 봇 대화방 메뉴에서 프로필 사진을 바꾸거나 지울 수 있습니다.\n\n[English]\nWhat's new in v0.10.0\n\n• Bot profile photos now appear in the conversation list and on Home.\n• From a bot's chat menu, you can change or remove its profile photo.",
+  "idempotency_key": null,
+  "consecutive_failures": 0,
+  "worker_pid": null,
+  "last_failure_error": null,
+  "max_runtime_seconds": 900,
+  "last_heartbeat_at": 1796087662,
+  "current_run_id": null,
+  "workflow_template_id": null,
+  "current_step_key": null,
+  "skills": null,
+  "model_override": null,
+  "provider_override": null,
+  "reasoning_effort": null,
+  "max_retries": null,
+  "goal_mode": false,
+  "goal_max_turns": null,
+  "session_id": null,
+  "block_kind": null,
+  "block_recurrences": 0,
+  "completion_contract": "local-only",
+  "age": {
+   "created_age_seconds": 487,
+   "started_age_seconds": 466,
+   "time_to_complete_seconds": 199
+  },
+  "latest_summary": "Caduceus v0.10.0 Play 스토어 '새로운 기능' 초안(한국어+영어, 각 500자 이내, 담백한 톤)을 결과 칸에 남김. 어디에도 게시하지 않음.",
+  "current_run_started_at": null
+ },
+ "comments": [
+  {
+   "id": 1,
+   "task_id": "t_b1b1541d",
+   "author": "caduceus-test",
+   "body": "한국어와 영어 둘 다 써 주세요. 각각 500자 이내, 톤은 담백하게.",
+   "created_at": 1796087593
+  }
+ ],
+ "events": [
+  {
+   "id": 4,
+   "task_id": "t_b1b1541d",
+   "kind": "created",
+   "payload": {
+    "assignee": "writer",
+    "status": "ready",
+    "parents": [],
+    "creator_task_id": null,
+    "tenant": null,
+    "workspace_kind": "scratch",
+    "workspace_path": null,
+    "branch_name": null,
+    "project_id": null,
+    "skills": null,
+    "goal_mode": null,
+    "model_override": null,
+    "provider_override": null
+   },
+   "created_at": 1796087449,
+   "run_id": null
+  },
+  {
+   "id": 8,
+   "task_id": "t_b1b1541d",
+   "kind": "claimed",
+   "payload": {
+    "lock": "host:1",
+    "expires": 1796088370,
+    "run_id": 2
+   },
+   "created_at": 1796087470,
+   "run_id": 2
+  },
+  {
+   "id": 9,
+   "task_id": "t_b1b1541d",
+   "kind": "spawned",
+   "payload": {
+    "pid": 8755,
+    "started_at": "00000000-0000-0000-0000-host:1|55748255"
+   },
+   "created_at": 1796087470,
+   "run_id": 2
+  },
+  {
+   "id": 10,
+   "task_id": "t_b1b1541d",
+   "kind": "owner_admitted",
+   "payload": {
+    "db": "/opt/data/profiles/writer/state.db",
+    "session_id": "local-redacted",
+    "request_id": "kanban:[\"caduceus-test\",\"t_b1b1541d\",2]",
+    "pid": 2549,
+    "birth": 515761.79
+   },
+   "created_at": 1796087471,
+   "run_id": 2
+  },
+  {
+   "id": 13,
+   "task_id": "t_b1b1541d",
+   "kind": "worker_bound",
+   "payload": {
+    "pid": 8851,
+    "claim_lock": "host:1",
+    "started_at": "00000000-0000-0000-0000-host:1|55748440"
+   },
+   "created_at": 1796087474,
+   "run_id": 2
+  },
+  {
+   "id": 14,
+   "task_id": "t_b1b1541d",
+   "kind": "heartbeat",
+   "payload": null,
+   "created_at": 1796087489,
+   "run_id": 2
+  },
+  {
+   "id": 16,
+   "task_id": "t_b1b1541d",
+   "kind": "blocked",
+   "payload": {
+    "reason": "Play 스토어 '새로운 기능' 문구를 한국어만 쓸까요, 영어도 같이 쓸까요? (한국어만 / 한국어+영어) 답을 주시면 그 언어로 v0.10.0 초안을 작성해 결과 칸에만 남기겠습니다. 게시는 하지 않습니다.",
+    "kind": "needs_input",
+    "recurrences": 1,
+    "source_status": "ready"
+   },
+   "created_at": 1796087495,
+   "run_id": 2
+  },
+  {
+   "id": 20,
+   "task_id": "t_b1b1541d",
+   "kind": "worker_result",
+   "payload": {
+    "pid": 8851,
+    "claim_lock": "host:1",
+    "exit_code": 0,
+    "last_output": "문구를 쓰기 전에 한 가지 확인이 필요해서 작업을 `needs_input`으로 막아 두었습니다. 문구를 한국어로만 쓸지, 영어도 같이 쓸지 정해 주세요. 답을 주시면 그 언어로 v0.10.0 초안을 써서 결과 칸에만 남기겠습니다. 어디에도 게시하지 않습니다."
+   },
+   "created_at": 1796087497,
+   "run_id": 2
+  },
+  {
+   "id": 28,
+   "task_id": "t_b1b1541d",
+   "kind": "commented",
+   "payload": {
+    "author": "caduceus-test",
+    "len": 39
+   },
+   "created_at": 1796087593,
+   "run_id": null
+  },
+  {
+   "id": 29,
+   "task_id": "t_b1b1541d",
+   "kind": "unblocked",
+   "payload": null,
+   "created_at": 1796087595,
+   "run_id": null
+  },
+  {
+   "id": 30,
+   "task_id": "t_b1b1541d",
+   "kind": "claimed",
+   "payload": {
+    "lock": "host:1",
+    "expires": 1796088551,
+    "run_id": 4
+   },
+   "created_at": 1796087651,
+   "run_id": 4
+  },
+  {
+   "id": 31,
+   "task_id": "t_b1b1541d",
+   "kind": "spawned",
+   "payload": {
+    "pid": 9589,
+    "started_at": "00000000-0000-0000-0000-host:1|55766363"
+   },
+   "created_at": 1796087651,
+   "run_id": 4
+  },
+  {
+   "id": 32,
+   "task_id": "t_b1b1541d",
+   "kind": "owner_admitted",
+   "payload": {
+    "db": "/opt/data/profiles/writer/state.db",
+    "session_id": "local-redacted",
+    "request_id": "kanban:[\"caduceus-test\",\"t_b1b1541d\",4]",
+    "pid": 2549,
+    "birth": 515761.79
+   },
+   "created_at": 1796087652,
+   "run_id": 4
+  },
+  {
+   "id": 33,
+   "task_id": "t_b1b1541d",
+   "kind": "worker_bound",
+   "payload": {
+    "pid": 9634,
+    "claim_lock": "host:1",
+    "started_at": "00000000-0000-0000-0000-host:1|55766524"
+   },
+   "created_at": 1796087654,
+   "run_id": 4
+  },
+  {
+   "id": 34,
+   "task_id": "t_b1b1541d",
+   "kind": "heartbeat",
+   "payload": null,
+   "created_at": 1796087662,
+   "run_id": 4
+  },
+  {
+   "id": 35,
+   "task_id": "t_b1b1541d",
+   "kind": "completed",
+   "payload": {
+    "result_len": 266,
+    "summary": "Caduceus v0.10.0 Play 스토어 '새로운 기능' 초안(한국어+영어, 각 500자 이내, 담백한 톤)을 결과 칸에 남김. 어디에도 게시하지 않음."
+   },
+   "created_at": 1796087669,
+   "run_id": 4
+  },
+  {
+   "id": 36,
+   "task_id": "t_b1b1541d",
+   "kind": "worker_result",
+   "payload": {
+    "pid": 9634,
+    "claim_lock": "host:1",
+    "exit_code": 0,
+    "last_output": "Caduceus v0.10.0 Play 스토어 '새로운 기능' 초안을 한국어와 영어로 써서 결과 칸에 남겼습니다. 어디에도 게시하지 않았습니다. 두 언어 모두 500자 한참 아래이고, 톤은 담백하게 맞췄습니다. 기능은 요청서에 적힌 두 가지만 넣었습니다.\n\n**[한국어]**\nv0.10.0 새로운 기능\n\n• 대화 목록과 홈 화면에서 봇의 프로필 사진이 표시됩니다.\n• 봇 대화방 메뉴에서 프로필 사진을 바꾸거나 지울 수 있습니다.\n\n**[English]**\nWhat's new in v0.10.0\n\n• Bot profile photos now appear in the conversation list and on Home.\n• From a bot's chat menu, you can change or remove its profile photo."
+   },
+   "created_at": 1796087671,
+   "run_id": 4
+  }
+ ],
+ "attachments": [],
+ "links": {
+  "parents": [],
+  "children": []
+ },
+ "link_tasks": [],
+ "child_results": [],
+ "runs": [
+  {
+   "id": 2,
+   "task_id": "t_b1b1541d",
+   "profile": "writer",
+   "step_key": null,
+   "status": "blocked",
+   "claim_lock": "host:1",
+   "claim_expires": null,
+   "worker_pid": null,
+   "max_runtime_seconds": 900,
+   "last_heartbeat_at": 1796087489,
+   "started_at": 1796087470,
+   "ended_at": 1796087495,
+   "outcome": "blocked",
+   "summary": "Play 스토어 '새로운 기능' 문구를 한국어만 쓸까요, 영어도 같이 쓸까요? (한국어만 / 한국어+영어) 답을 주시면 그 언어로 v0.10.0 초안을 작성해 결과 칸에만 남기겠습니다. 게시는 하지 않습니다.",
+   "metadata": null,
+   "error": null
+  },
+  {
+   "id": 4,
+   "task_id": "t_b1b1541d",
+   "profile": "writer",
+   "step_key": null,
+   "status": "done",
+   "claim_lock": "host:1",
+   "claim_expires": null,
+   "worker_pid": null,
+   "max_runtime_seconds": 900,
+   "last_heartbeat_at": 1796087662,
+   "started_at": 1796087651,
+   "ended_at": 1796087669,
+   "outcome": "completed",
+   "summary": "Caduceus v0.10.0 Play 스토어 '새로운 기능' 초안(한국어+영어, 각 500자 이내, 담백한 톤)을 결과 칸에 남김. 어디에도 게시하지 않음.",
+   "metadata": {
+    "languages": [
+     "ko",
+     "en"
+    ],
+    "char_limit_per_language": 500,
+    "published": false,
+    "note": "초안만 작성, 게시 안 함. 기능은 요청서에 적힌 두 가지만 반영.",
+    "worker_session_id": "local-redacted"
+   },
+   "error": null
+  }
+ ]
+}

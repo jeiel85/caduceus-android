@@ -104,6 +104,8 @@ fun HomeScreen(
   onOpenCron: () -> Unit,
   pendingPairings: Int = 0,
   onOpenPairing: () -> Unit = {},
+  tasksWaiting: Int = 0,
+  onOpenTasks: () -> Unit = {},
 ) {
   PullToRefreshBox(isRefreshing = overview.loading, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxSize()) {
@@ -144,6 +146,7 @@ fun HomeScreen(
           }
         }
       }
+      if (tasksWaiting > 0) item { com.jeiel85.caduceus.ui.kanban.TasksWaitingCard(tasksWaiting, onOpenTasks) }
       overview.status?.platforms?.takeIf { it.isNotEmpty() }?.let { platforms ->
         item {
           SectionTitle(stringResource(R.string.home_platforms))

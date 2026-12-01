@@ -17,7 +17,7 @@ FAKE_EXTRA_SESSIONS=<n> (more chats, to page the list), FAKE_ALERTS=<dir> (the h
 the app can watch, default /opt/alerts; add one with `curl -X POST "localhost:9119/fake/alert?profile=mail&text=hi"`), FAKE_PORT=<n> (dashboard port when Windows reserves 9119;
 keep the app on 9119 with `adb reverse tcp:9119 tcp:<n>`), FAKE_NTFY_OWN=<profile> (that profile already has
 its own NTFY_SERVER_URL/NTFY_TOPIC, which the app must leave alone), FAKE_ENV_LOCKED=<KEY> (`PUT /api/env`
-refuses that key with 400, as a managed install does), FAKE_STREAM=bursty (the reply arrives in large chunks
+refuses that key with 400, as a managed install does), FAKE_SSH_PORT=<n> (SSH port, default 8022), FAKE_STREAM=bursty (the reply arrives in large chunks
 about half a second apart instead of 12 characters every 30 ms, as a gateway that batches tokens does).
 `GET /fake/ntfy` shows every profile's NTFY_* keys and each cron job's `deliver`; `GET /fake/prompts` lists the
 prompts received (a reply arrives with its `[Replying to…: "…"]` pointer, which the canned answers ignore); `image.attach_bytes` and
@@ -25,6 +25,8 @@ prompts received (a reply arrives with its `[Replying to…: "…"]` pointer, wh
 `clarify` request; "rm " / "delete" / "삭제" an `approval`. Running a cron job from the app
 marks it finished right away, so the background cron check (every 15 min, or forced with
 `adb shell cmd jobscheduler run -f com.jeiel85.caduceus <job id>`) has a run to notify.
+The kanban plugin (`/api/plugins/kanban/`, the Tasks tab) is faked in fake_kanban.py, with seeded cards
+and a dispatcher that ticks every FAKE_KANBAN_TICK seconds (default 5); FAKE_NO_KANBAN=1 leaves it out.
 """
 import asyncio
 import base64
@@ -160,7 +162,8 @@ def bearer_ok(req: web.Request) -> bool:
 async def gate(req, handler):
     if PROXY_HEADER and req.headers.get(PROXY_HEADER[0]) != PROXY_HEADER[1]:
         return web.Response(status=403, content_type="text/html", text="<html><body>Blocked by access proxy</body></html>")
-    open_paths = {"/api/status", "/api/auth/providers", "/auth/native/authorize", "/auth/password-login", "/auth/native/token", "/auth/native/refresh", "/login", "/api/ws"}
+    open_paths = {"/api/status", "/api/auth/providers", "/auth/native/authorize", "/auth/password-login", "/auth/native/token", "/auth/native/refresh", "/login", "/api/ws",
+                  "/api/plugins/kanban/events"}
     if req.path.startswith("/api/") and req.path not in open_paths and not bearer_ok(req):
         return web.json_response({"detail": "Not authenticated"}, status=401)
     return await handler(req)
@@ -779,18 +782,31 @@ def app():
     ])
     for method, path, h in MANAGE_ROUTES:
         a.router.add_route(method, path, h)
+    if KANBAN:
+        for method, path, h in fake_kanban.routes(tickets, SESSION_TOKEN):
+            a.router.add_route(method, path, h)
     return a
 
 
+KANBAN = os.environ.get("FAKE_NO_KANBAN") != "1"
+if KANBAN:
+    import fake_kanban
+
+
 async def main():
+    if KANBAN:
+        fake_kanban.seed()
+        asyncio.get_running_loop().create_task(fake_kanban.dispatcher())
     runner = web.AppRunner(app())
     await runner.setup()
     await web.TCPSite(runner, "127.0.0.1", PORT).start()
     print(f"fake hermes dashboard on http://127.0.0.1:{PORT}")
     try:
-        await start_ssh(8022)
+        await start_ssh(int(os.environ.get("FAKE_SSH_PORT", "8022")))
     except ImportError:
         print("asyncssh not installed: SSH tunnel test disabled")
+    except OSError as e:
+        print(f"SSH port busy ({e.strerror}): SSH tunnel test disabled; set FAKE_SSH_PORT")
     await asyncio.Event().wait()
 
 

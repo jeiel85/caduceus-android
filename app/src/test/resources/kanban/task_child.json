@@ -1,0 +1,215 @@
+{
+ "task": {
+  "id": "t_e3144ade",
+  "title": "오늘의 서버 메모 한 문장",
+  "body": "선행 작업(서버 상태 3줄 요약)의 결과를 읽고, 한 문장짜리 '오늘의 서버 상태' 메모를 결과로 남겨 주세요. 파일이나 다른 곳에 저장하지 말고 결과 칸에만 쓰세요.",
+  "assignee": "memo",
+  "status": "done",
+  "priority": 0,
+  "created_by": "caduceus-test",
+  "created_at": 1796087446,
+  "started_at": 1796087530,
+  "completed_at": 1796087548,
+  "workspace_kind": "scratch",
+  "workspace_path": "/opt/data/kanban/boards/caduceus-test/workspaces/t_e3144ade",
+  "claim_lock": null,
+  "claim_expires": null,
+  "tenant": null,
+  "branch_name": null,
+  "project_id": null,
+  "result": null,
+  "idempotency_key": null,
+  "consecutive_failures": 0,
+  "worker_pid": null,
+  "last_failure_error": null,
+  "max_runtime_seconds": 600,
+  "last_heartbeat_at": 1796087544,
+  "current_run_id": null,
+  "workflow_template_id": null,
+  "current_step_key": null,
+  "skills": null,
+  "model_override": null,
+  "provider_override": null,
+  "reasoning_effort": null,
+  "max_retries": null,
+  "goal_mode": false,
+  "goal_max_turns": null,
+  "session_id": null,
+  "block_kind": null,
+  "block_recurrences": 0,
+  "completion_contract": "local-only",
+  "age": {
+   "created_age_seconds": 490,
+   "started_age_seconds": 406,
+   "time_to_complete_seconds": 18
+  },
+  "latest_summary": "2026-12-01 기준 서버는 디스크 58% 사용(19G 여유), 메모리 여유 8.5Gi/11Gi, 6일 10시간 넘게 무중단으로 안정적이며, 1분 로드 평균 1.48은 다소 높지만 스왑은 40KiB만 쓰고 있다.",
+  "current_run_started_at": null
+ },
+ "comments": [],
+ "events": [
+  {
+   "id": 2,
+   "task_id": "t_e3144ade",
+   "kind": "created",
+   "payload": {
+    "assignee": "memo",
+    "status": "todo",
+    "parents": [
+     "t_d8643cc7"
+    ],
+    "creator_task_id": null,
+    "tenant": null,
+    "workspace_kind": "scratch",
+    "workspace_path": null,
+    "branch_name": null,
+    "project_id": null,
+    "skills": null,
+    "goal_mode": null,
+    "model_override": null,
+    "provider_override": null
+   },
+   "created_at": 1796087446,
+   "run_id": null
+  },
+  {
+   "id": 3,
+   "task_id": "t_e3144ade",
+   "kind": "dependency_wait",
+   "payload": {
+    "reason": "parent_not_done",
+    "parent": "t_d8643cc7"
+   },
+   "created_at": 1796087446,
+   "run_id": null
+  },
+  {
+   "id": 18,
+   "task_id": "t_e3144ade",
+   "kind": "promoted",
+   "payload": null,
+   "created_at": 1796087495,
+   "run_id": null
+  },
+  {
+   "id": 21,
+   "task_id": "t_e3144ade",
+   "kind": "claimed",
+   "payload": {
+    "lock": "host:1",
+    "expires": 1796088430,
+    "run_id": 3
+   },
+   "created_at": 1796087530,
+   "run_id": 3
+  },
+  {
+   "id": 22,
+   "task_id": "t_e3144ade",
+   "kind": "spawned",
+   "payload": {
+    "pid": 9232,
+    "started_at": "00000000-0000-0000-0000-host:1|55754300"
+   },
+   "created_at": 1796087530,
+   "run_id": 3
+  },
+  {
+   "id": 23,
+   "task_id": "t_e3144ade",
+   "kind": "owner_admitted",
+   "payload": {
+    "db": "/opt/data/profiles/memo/state.db",
+    "session_id": "local-redacted",
+    "request_id": "kanban:[\"caduceus-test\",\"t_e3144ade\",3]",
+    "pid": 2549,
+    "birth": 515761.79
+   },
+   "created_at": 1796087531,
+   "run_id": 3
+  },
+  {
+   "id": 24,
+   "task_id": "t_e3144ade",
+   "kind": "worker_bound",
+   "payload": {
+    "pid": 9272,
+    "claim_lock": "host:1",
+    "started_at": "00000000-0000-0000-0000-host:1|55754420"
+   },
+   "created_at": 1796087533,
+   "run_id": 3
+  },
+  {
+   "id": 25,
+   "task_id": "t_e3144ade",
+   "kind": "heartbeat",
+   "payload": null,
+   "created_at": 1796087544,
+   "run_id": 3
+  },
+  {
+   "id": 26,
+   "task_id": "t_e3144ade",
+   "kind": "completed",
+   "payload": {
+    "result_len": 0,
+    "summary": "2026-12-01 기준 서버는 디스크 58% 사용(19G 여유), 메모리 여유 8.5Gi/11Gi, 6일 10시간 넘게 무중단으로 안정적이며, 1분 로드 평균 1.48은 다소 높지만 스왑은 40KiB만 쓰고 있다."
+   },
+   "created_at": 1796087549,
+   "run_id": 3
+  },
+  {
+   "id": 27,
+   "task_id": "t_e3144ade",
+   "kind": "worker_result",
+   "payload": {
+    "pid": 9272,
+    "claim_lock": "host:1",
+    "exit_code": 0,
+    "last_output": "오늘의 서버 상태 메모를 결과로 남기고 태스크를 완료했습니다. 파일에는 저장하지 않았습니다.\n\n> 2026-12-01 기준 서버는 디스크 58% 사용(19G 여유), 메모리 여유 8.5Gi/11Gi, 6일 10시간 넘게 무중단으로 안정적이며, 1분 로드 평균 1.48은 다소 높지만 스왑은 40KiB만 쓰고 있다.\n\n이 내용은 선행 작업(t_d8643cc7)의 스냅샷을 바탕으로 한 것이라 실시간 상태는 아닙니다."
+   },
+   "created_at": 1796087550,
+   "run_id": 3
+  }
+ ],
+ "attachments": [],
+ "links": {
+  "parents": [
+   "t_d8643cc7"
+  ],
+  "children": []
+ },
+ "link_tasks": [
+  {
+   "id": "t_d8643cc7",
+   "title": "서버 상태 3줄 요약",
+   "status": "done"
+  }
+ ],
+ "child_results": [],
+ "runs": [
+  {
+   "id": 3,
+   "task_id": "t_e3144ade",
+   "profile": "memo",
+   "step_key": null,
+   "status": "done",
+   "claim_lock": "host:1",
+   "claim_expires": null,
+   "worker_pid": null,
+   "max_runtime_seconds": 600,
+   "last_heartbeat_at": 1796087544,
+   "started_at": 1796087530,
+   "ended_at": 1796087549,
+   "outcome": "completed",
+   "summary": "2026-12-01 기준 서버는 디스크 58% 사용(19G 여유), 메모리 여유 8.5Gi/11Gi, 6일 10시간 넘게 무중단으로 안정적이며, 1분 로드 평균 1.48은 다소 높지만 스왑은 40KiB만 쓰고 있다.",
+   "metadata": {
+    "source_task": "t_d8643cc7",
+    "saved_to_file": false,
+    "worker_session_id": "local-redacted"
+   },
+   "error": null
+  }
+ ]
+}

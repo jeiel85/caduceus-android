@@ -32,7 +32,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ViewKanban
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
@@ -91,7 +93,7 @@ import com.jeiel85.caduceus.ui.home.HomeScreen
 import com.jeiel85.caduceus.ui.home.SessionsScreen
 import com.jeiel85.caduceus.ui.settings.SettingsScreen
 
-private enum class Tab(val label: Int) { HOME(R.string.nav_home), CHATS(R.string.nav_chats), CRON(R.string.nav_cron), MANAGE(R.string.nav_manage) }
+private enum class Tab(val label: Int) { HOME(R.string.nav_home), CHATS(R.string.nav_chats), TASKS(R.string.nav_tasks), CRON(R.string.nav_cron), MANAGE(R.string.nav_manage) }
 
 /**
  * Navigation state that must outlive an activity recreation (rotation, dark-mode switch): the
@@ -129,12 +131,17 @@ internal sealed interface Route {
   data class Thread(val serverId: String, val profile: String, val label: String, val fresh: Boolean = false, val nonce: Long = System.nanoTime()) : Route
   data class Connect(val editId: String?, val prefill: com.jeiel85.caduceus.data.ConnectLink? = null) : Route
   data class Admin(val page: AdminPage) : Route
+  /** One kanban card on the active server (docs/DECISIONS.md D-020). */
+  data class Task(val id: String) : Route
   data object Center : Route
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppRoot(main: MainViewModel = viewModel(), dash: DashboardViewModel = viewModel(), admin: AdminViewModel = viewModel()) {
+fun AppRoot(
+  main: MainViewModel = viewModel(), dash: DashboardViewModel = viewModel(), admin: AdminViewModel = viewModel(),
+  kanban: com.jeiel85.caduceus.ui.kanban.KanbanViewModel = viewModel(),
+) {
   val nav: NavViewModel = viewModel()
   val photoOnly = stringResource(R.string.chat_photo_only)
   val servers by main.servers.collectAsStateWithLifecycle()
@@ -265,14 +272,55 @@ fun AppRoot(main: MainViewModel = viewModel(), dash: DashboardViewModel = viewMo
           onOpen = { c.openChat.value = it },
         )
       }
-      Route.Main -> MainScaffold(main, dash, admin, link, tab, onTab = { tab = it }, go = { route = it })
+      is Route.Task -> {
+        val back: () -> Unit = { kanban.close(); route = Route.Main }
+        BackHandler { back() }
+        androidx.compose.runtime.DisposableEffect(r.id) {
+          kanban.open(r.id); kanban.watch()
+          onDispose { kanban.unwatch() }
+        }
+        val st by kanban.detail.collectAsStateWithLifecycle()
+        val toast by kanban.toast.collectAsStateWithLifecycle()
+        val overview by dash.overview.collectAsStateWithLifecycle()
+        val avatars by dash.avatars.collectAsStateWithLifecycle()
+        val s = st ?: com.jeiel85.caduceus.ui.kanban.TaskDetailState(r.id)
+        val answered = stringResource(R.string.tasks_answered); val started = stringResource(R.string.tasks_started)
+        val held = stringResource(R.string.tasks_held); val completed = stringResource(R.string.tasks_completed)
+        val assigned = stringResource(R.string.tasks_assigned); val archived = stringResource(R.string.tasks_archived)
+        val deleted = stringResource(R.string.tasks_deleted)
+        androidx.compose.runtime.CompositionLocalProvider(com.jeiel85.caduceus.ui.home.LocalBotAvatars provides avatars) {
+          com.jeiel85.caduceus.ui.kanban.TaskDetailScreen(
+            s, overview.profiles, kanban.workflow, toast, onToastShown = kanban::consumeToast, onBack = back,
+            actions = com.jeiel85.caduceus.ui.kanban.TaskActions(
+              onComment = { text, done -> kanban.comment(r.id, text, done) },
+              onAnswer = { text, done -> kanban.answer(r.id, text, answered, done) },
+              onStart = { kanban.start(r.id, started) },
+              onHold = { kanban.hold(r.id, held) },
+              onComplete = { note -> s.detail?.task?.let { kanban.complete(it, note, completed) } },
+              onAssign = { p -> kanban.assign(r.id, p, assigned) },
+              onArchive = { kanban.archive(r.id, archived, back) },
+              onDelete = { kanban.delete(r.id, deleted, back) },
+              onOpenTask = { id -> route = Route.Task(id) },
+            ),
+          )
+        }
+      }
+      Route.Main -> MainScaffold(main, dash, admin, kanban, link, tab, onTab = { tab = it }, go = { route = it })
     }
   }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MainScaffold(main: MainViewModel, dash: DashboardViewModel, admin: AdminViewModel, link: LinkState, tab: Tab, onTab: (Tab) -> Unit, go: (Route) -> Unit) {
+private fun MainScaffold(
+  main: MainViewModel, dash: DashboardViewModel, admin: AdminViewModel, kanban: com.jeiel85.caduceus.ui.kanban.KanbanViewModel,
+  link: LinkState, tab: Tab, onTab: (Tab) -> Unit, go: (Route) -> Unit,
+) {
+  val kanbanState by kanban.state.collectAsStateWithLifecycle()
+  val tasksWaiting by kanban.needsYou.collectAsStateWithLifecycle()
+  val kanbanToast by kanban.toast.collectAsStateWithLifecycle()
+  var taskGroup by rememberSaveable { mutableStateOf(com.jeiel85.caduceus.ui.kanban.TaskGroup.NEEDS_YOU) }
+  var creating by rememberSaveable { mutableStateOf(false) }
   val bots by dash.bots.collectAsStateWithLifecycle()
   val avatars by dash.avatars.collectAsStateWithLifecycle()
   var byBot by rememberSaveable { mutableStateOf(true) }
@@ -286,6 +334,7 @@ private fun MainScaffold(main: MainViewModel, dash: DashboardViewModel, admin: A
   val deleted = stringResource(R.string.chats_deleted)
   val snack = remember { SnackbarHostState() }
   LaunchedEffect(toast) { toast?.let { dash.consumeToast(); snack.showSnackbar(it) } }
+  LaunchedEffect(kanbanToast) { kanbanToast?.let { kanban.consumeToast(); snack.showSnackbar(it) } }
   val active = servers.firstOrNull { it.id == main.activeId }
   // Cron results are notified from the background (on by default), so ask for the permission once here.
   val askNotifications = com.jeiel85.caduceus.ui.notify.rememberNotificationAsk()
@@ -345,9 +394,13 @@ private fun MainScaffold(main: MainViewModel, dash: DashboardViewModel, admin: A
               selected = shown == t, onClick = { select(t) }, label = { Text(stringResource(t.label)) },
               colors = NavigationBarItemDefaults.colors(indicatorColor = Color.Transparent),
               icon = {
-                val vector = when (t) { Tab.HOME -> Icons.Filled.Home; Tab.CHATS -> Icons.AutoMirrored.Filled.Chat; Tab.CRON -> Icons.Filled.Schedule; Tab.MANAGE -> Icons.Filled.Tune }
+                val vector = when (t) {
+                  Tab.HOME -> Icons.Filled.Home; Tab.CHATS -> Icons.AutoMirrored.Filled.Chat; Tab.TASKS -> Icons.Filled.ViewKanban
+                  Tab.CRON -> Icons.Filled.Schedule; Tab.MANAGE -> Icons.Filled.Tune
+                }
+                val badge = when (t) { Tab.MANAGE -> pendingPairings; Tab.TASKS -> tasksWaiting; else -> 0 }
                 Box(Modifier.onGloballyPositioned { iconCenters[t.ordinal] = it.boundsInWindow().center }) {
-                  if (t == Tab.MANAGE && pendingPairings > 0) BadgedBox(badge = { Badge { Text("$pendingPairings") } }) { Icon(vector, null) }
+                  if (badge > 0) BadgedBox(badge = { Badge { Text(if (badge > 99) "99+" else "$badge") } }) { Icon(vector, null) }
                   else Icon(vector, null)
                 }
               },
@@ -361,9 +414,21 @@ private fun MainScaffold(main: MainViewModel, dash: DashboardViewModel, admin: A
       if (shown == Tab.CHATS && link is LinkState.Online && !byBot) {
         ExtendedFloatingActionButton(onClick = { go(Route.Chat(null, null)) }, icon = { Icon(Icons.Filled.Edit, null) }, text = { Text(stringResource(R.string.chat_new)) })
       }
+      if (shown == Tab.TASKS && link is LinkState.Online && !kanbanState.unavailable && kanbanState.board != null) {
+        ExtendedFloatingActionButton(onClick = { creating = true }, icon = { Icon(Icons.Filled.Add, null) }, text = { Text(stringResource(R.string.tasks_new)) })
+      }
     },
     snackbarHost = { SnackbarHost(snack) },
   ) { pad ->
+    if (creating) androidx.compose.runtime.CompositionLocalProvider(com.jeiel85.caduceus.ui.home.LocalBotAvatars provides avatars) {
+      val added = stringResource(R.string.tasks_created)
+      com.jeiel85.caduceus.ui.kanban.CreateTaskSheet(overview.profiles, initialBot = null, onDismiss = { creating = false }) { title, body, bot, start ->
+        creating = false
+        // Show where the new card lands: the user's own and held cards wait, a started one is queued.
+        taskGroup = if (bot == null) com.jeiel85.caduceus.ui.kanban.TaskGroup.NEEDS_YOU else com.jeiel85.caduceus.ui.kanban.TaskGroup.WAITING
+        kanban.create(title, body, bot, start, added) {}
+      }
+    }
     Column(Modifier.padding(pad).fillMaxSize()) {
     // GitHub build: "a new version is out" (Play build: nothing).
     com.jeiel85.caduceus.update.UpdateBanner()
@@ -380,6 +445,7 @@ private fun MainScaffold(main: MainViewModel, dash: DashboardViewModel, admin: A
             serverName = active?.name ?: "", version = (link as? LinkState.Online)?.version, overview = overview,
             onRefresh = { dash.refreshOverview(); admin.loadPairing() }, onNewChat = { p -> main.activeId?.let { go(Route.Thread(it, p.name, p.label, fresh = true)) } }, onOpenCron = { select(Tab.CRON) },
             pendingPairings = pendingPairings, onOpenPairing = { go(Route.Admin(AdminPage.MESSAGING)) },
+            tasksWaiting = tasksWaiting, onOpenTasks = { taskGroup = com.jeiel85.caduceus.ui.kanban.TaskGroup.NEEDS_YOU; select(Tab.TASKS) },
           )
         }
         Tab.CHATS -> androidx.compose.runtime.CompositionLocalProvider(com.jeiel85.caduceus.ui.home.LocalBotAvatars provides avatars) {
@@ -390,6 +456,18 @@ private fun MainScaffold(main: MainViewModel, dash: DashboardViewModel, admin: A
             onRefresh = { dash.refreshOverview(); dash.refreshSessions() }, onOpen = { go(Route.Chat(it.id, it.profile, it.title)) },
             onRename = { s, t -> dash.renameSession(s, t, renamed) }, onDelete = { dash.deleteSession(it, deleted) },
             onLoadMore = dash::loadMoreSessions,
+          )
+        }
+        Tab.TASKS -> androidx.compose.runtime.CompositionLocalProvider(com.jeiel85.caduceus.ui.home.LocalBotAvatars provides avatars) {
+          // Live updates only while the tab is the settled page.
+          val visible = pager.settledPage == Tab.TASKS.ordinal
+          androidx.compose.runtime.DisposableEffect(visible) {
+            if (visible) kanban.watch()
+            onDispose { if (visible) kanban.unwatch() }
+          }
+          com.jeiel85.caduceus.ui.kanban.KanbanScreen(
+            kanbanState, overview.profiles, taskGroup, onGroup = { taskGroup = it }, onRefresh = { kanban.refresh() },
+            onOpen = { go(Route.Task(it.id)) },
           )
         }
         Tab.CRON -> {
