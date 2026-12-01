@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.15.0 - 2026-12-02
 
 - New: a bot's conversation now updates while it is open, as in Telegram. A cron result, a task run or a host alert that reaches the bot shows up at the end of the chat, with its label, without leaving and opening the conversation again. The app checks every 20 seconds while it is in front, and at once when an alert arrives. If you scrolled up to read, it does not pull you down.
 
