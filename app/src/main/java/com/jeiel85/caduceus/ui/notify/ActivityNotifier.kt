@@ -35,26 +35,28 @@ import com.jeiel85.caduceus.ui.BotLook
 import com.jeiel85.caduceus.watch.CronWatch
 
 /**
- * What a tapped notification opens: a bot's conversation ([profile], docs/DECISIONS.md D-016), or
- * one stored session when the bot is unknown.
+ * What a tapped notification opens: a kanban card ([taskId], D-022), a bot's conversation ([profile],
+ * docs/DECISIONS.md D-016), or one stored session when the bot is unknown.
  */
-data class OpenChat(val serverId: String, val sessionId: String?, val profile: String?, val title: String) {
+data class OpenChat(val serverId: String, val sessionId: String?, val profile: String?, val title: String, val taskId: String? = null) {
   fun into(intent: Intent): Intent = intent
     .putExtra(EXTRA_SERVER, serverId).putExtra(EXTRA_SESSION, sessionId)
-    .putExtra(EXTRA_PROFILE, profile).putExtra(EXTRA_TITLE, title)
+    .putExtra(EXTRA_PROFILE, profile).putExtra(EXTRA_TITLE, title).putExtra(EXTRA_TASK, taskId)
 
   companion object {
     private const val EXTRA_SERVER = "open_server"
     private const val EXTRA_SESSION = "open_session"
     private const val EXTRA_PROFILE = "open_profile"
     private const val EXTRA_TITLE = "open_title"
+    private const val EXTRA_TASK = "open_task"
 
     fun from(intent: Intent?): OpenChat? {
       val server = intent?.getStringExtra(EXTRA_SERVER)?.ifEmpty { null } ?: return null
       val session = intent.getStringExtra(EXTRA_SESSION)?.ifEmpty { null }
       val profile = intent.getStringExtra(EXTRA_PROFILE)?.ifEmpty { null }
-      if (session == null && profile == null) return null
-      return OpenChat(server, session, profile, intent.getStringExtra(EXTRA_TITLE).orEmpty())
+      val task = intent.getStringExtra(EXTRA_TASK)?.ifEmpty { null }
+      if (session == null && profile == null && task == null) return null
+      return OpenChat(server, session, profile, intent.getStringExtra(EXTRA_TITLE).orEmpty(), task)
     }
 
     /** Tapped alerts with no conversation to open (ntfy, a cron run without its session) open the notification center. */
@@ -215,6 +217,72 @@ class ActivityNotifier(
       .setSubText(serverName.ifEmpty { null })
     post(TAG_PUSH, jobId.hashCode(), b)
   }
+
+  /**
+   * A kanban card a bot finished, asked about or stopped (D-022), from the 15-minute check or an ntfy
+   * hook. One notification per card, replaced as it moves on; tapping opens the card. A question rings
+   * as a heads-up alert with "Reply", which answers the bot and resumes the card without opening the app.
+   */
+  fun task(serverId: String, serverName: String, a: com.jeiel85.caduceus.watch.KanbanWatch.Alert) {
+    val t = a.task
+    val loc = AppLocale.wrap(context)
+    val kind = a.kind
+    val asked = kind == com.jeiel85.caduceus.watch.KanbanWatch.Kind.ASKED
+    val status = loc.getString(
+      when (kind) {
+        com.jeiel85.caduceus.watch.KanbanWatch.Kind.ASKED -> R.string.notif_task_asked
+        com.jeiel85.caduceus.watch.KanbanWatch.Kind.STOPPED -> R.string.notif_task_stopped
+        com.jeiel85.caduceus.watch.KanbanWatch.Kind.DONE -> R.string.notif_task_done
+      },
+    )
+    val said = com.jeiel85.caduceus.watch.KanbanWatch.text(a)?.let(::plainText)?.ifEmpty { null }
+    // A question or a result reads as the bot's own words; a stop keeps its status so it is not mistaken for one.
+    val body = when {
+      said == null -> status
+      kind == com.jeiel85.caduceus.watch.KanbanWatch.Kind.STOPPED -> "$status · $said"
+      else -> said
+    }
+    val profile = t.assignee?.ifEmpty { null }
+    val open = OpenChat(serverId, null, profile, t.title, taskId = t.id)
+    val title = t.title.ifEmpty { t.id }
+    history.record(
+      AlertEntry(
+        newId(), AlertEntry.KIND_TASK, title, body, source(serverName, serverId, profile), System.currentTimeMillis(),
+        kind == com.jeiel85.caduceus.watch.KanbanWatch.Kind.STOPPED, serverId, null, profile, title, taskId = t.id,
+      ),
+    )
+    val id = taskNotificationId(serverId, t.id)
+    val b = fromBot(serverId, profile, title, open, id, headed(title, body), channel = if (asked) InputNotifier.CHANNEL else CHANNEL)
+      .setSubText(serverName.ifEmpty { null })
+    if (asked) {
+      b.setPriority(NotificationCompat.PRIORITY_HIGH)
+      TaskReply.action(context, serverId, t.id, profile, title)?.let(b::addAction)
+    }
+    post(TAG_TASK, id, b)
+  }
+
+  /** "Reply" was just used: the answer is on its way ([TaskReplyWorker] posts how it went). */
+  fun taskReplying(serverId: String, taskId: String, profile: String?, title: String, text: String) {
+    val loc = AppLocale.wrap(context)
+    val open = OpenChat(serverId, null, profile, title, taskId = taskId)
+    val id = taskNotificationId(serverId, taskId)
+    val b = fromBot(serverId, profile, title, open, id, headed(title, loc.getString(R.string.notif_task_reply_sending, text.take(MAX_LINE))), quiet = true)
+    post(TAG_TASK, id, b)
+  }
+
+  /** After "Reply" on a question: what became of the answer, posted quietly over the question's notification. */
+  fun taskReplied(serverId: String, taskId: String, profile: String?, title: String, sent: Boolean, detail: String? = null) {
+    val loc = AppLocale.wrap(context)
+    val body = if (sent) loc.getString(R.string.notif_task_reply_sent) else loc.getString(R.string.notif_task_reply_failed, detail.orEmpty()).trim()
+    val open = OpenChat(serverId, null, profile, title, taskId = taskId)
+    val id = taskNotificationId(serverId, taskId)
+    val b = fromBot(serverId, profile, title, open, id, headed(title, body), quiet = true)
+    // Sent: nothing more to do here; not sent: left up so the user sees it and opens the card.
+    if (sent) b.setTimeoutAfter(SENT_TIMEOUT_MS)
+    post(TAG_TASK, id, b)
+  }
+
+  private fun taskNotificationId(serverId: String, taskId: String) = ("task/$serverId/$taskId").hashCode()
 
   /** [serverId] is gone from this phone: its bots' pictures and conversation shortcuts go too. */
   fun forgetServer(serverId: String) {
@@ -385,6 +453,9 @@ class ActivityNotifier(
     const val TAG_PUSH = "push"
     const val TAG_ALERT = "alert"
     const val TAG_INPUT = "input"
+    const val TAG_TASK = "task"
+    /** A sent answer's confirmation goes away by itself after this long. */
+    private const val SENT_TIMEOUT_MS = 8_000L
     private const val DUPLICATE_MS = 2 * 60 * 1000L
     private const val MAX_TEXT = 1_000
     private const val MAX_LINE = 200

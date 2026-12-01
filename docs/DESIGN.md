@@ -165,6 +165,7 @@
 | 텔레그램처럼 봇이 보낸 대화 알림 | v0.13 | 봇 사진(없으면 첫 글자)·봇 이름이 제목, 크론은 작업 이름 굵게 + 결과. Android 11+ 대화 구역(봇별 장기 바로가기). 사진은 이 휴대폰에 캐시(D-021) |
 | 앱을 닫은 동안 대화 알림(답변 끝남·승인·질문) | v0.8 | 서버 셸 훅(`on_session_end`, `on_human_input_request`)이 ntfy 토픽으로 이벤트(본문 없음)를 보냄. 훅은 hermes-setting `scripts/setup-chat-alerts.sh`가 서버에 설치하고, 앱은 "모든 알림을 ntfy로"가 켜져 있으면 받아 알림으로 보여 줌(D-018). `hooks.outbound`는 앱 대화에서 발화하지 않아 쓰지 않음 |
 | ntfy 크론 결과를 전체 본문으로 | v0.8 | ntfy가 자른 본문을 앱이 서버에서 읽어 같은 알림에 채움(D-018) |
+| 작업(칸반) 알림: 봇이 질문함·작업이 멈춤·봇이 끝냄. 담당 봇이 보낸 메시지로, 누르면 그 카드. 질문은 머리 위 알림에 "답하기"(댓글 + 재개). 내 할 일은 끝나도 알리지 않음 | v0.14 | D-022. 15분 확인이 보드를 지난번과 비교(첫 확인은 기록만). "모든 알림을 ntfy로" + 서버 훅(`kanban_task_completed`·`kanban_task_blocked`, hermes-setting `setup-chat-alerts.sh`)이면 즉시. 같은 소식은 `RecentAlerts`로 한 번. 설정 > 알림 > "작업 알림"(기본 켜짐) |
 | FCM 푸시 | 보류 | 서버에 Firebase 키·중계가 필요(D-003, D-013) |
 
 ### 3.8 앱 공통
@@ -193,8 +194,8 @@
 | 새 작업: 제목 + 맡길 봇("나만" 포함) + 언제(바로 시작/보류), 설명은 펼쳐서. 버튼이 결과를 말함("에스라에게 맡기기", "보류로 추가", "할 일에 추가") | v0.12 | "아이디어"(Triage)는 기본 설정에서 자동으로 쪼개져 실행되므로 넣지 않음 |
 | 실시간: 작업 탭이나 카드 상세가 보이는 동안 `/api/plugins/kanban/events` 소켓의 변화로 다시 읽음(끊기면 2→30초 백오프, 소켓을 못 열면 20초마다 읽기) | v0.12 | |
 | 탭 배지·홈 카드: 나를 기다리는 카드 수 | v0.12 | |
-| 칸반 알림(끝남·막힘·실패), 알림에서 답하기 | v0.13 | 15분 확인 + ntfy. 홈 채널 구독이 ntfy에 되는지 확인 필요 |
-| 봇 대화방에서 그 봇의 작업 보기·맡기기, 하위 작업 만들기·쪼개기, 실행 멈추기, 보드 고르기 | v0.13 | |
+| 칸반 알림(끝남·질문·멈춤), 알림에서 답하기 | v0.14 | §3.7, D-022. Hermes의 홈 채널 구독(`home-subscribe`)은 쓰지 않음: 카드마다 구독해야 하고 사람이 읽는 글만 보냄 |
+| 봇 대화방에서 그 봇의 작업 보기·맡기기, 하위 작업 만들기·쪼개기, 실행 멈추기, 보드 고르기 | 이후 | |
 
 ---
 
@@ -238,6 +239,7 @@ com.jeiel85.caduceus
 │   ├── chat/ChatViewModel        한 대화의 소켓 이벤트 → 화면 상태, 재연결 백오프, 승인·질문 응답
 │   ├── chat/BotThread            봇 목록·봇 대화방 규칙(이어 쓸 세션, 크론은 답만, 알림 합치기), ThreadViewModel(이전 세션 페이지 읽기)
 │   ├── notify/InputNotifier      백그라운드 승인·질문 알림, 알림 버튼 수신기
+│   ├── notify/TaskReply          작업 질문 알림의 "답하기"(RemoteInput → 수신기 → TaskReplyWorker가 저장된 로그인으로 댓글 + 재개)
 │   ├── notify/ActivityNotifier   끝난 답변·크론 결과·ntfy 메시지 알림(봇이 보낸 MessagingStyle·봇별 대화 바로가기, D-021), 누르면 열 대화(OpenChat)
 │   ├── notify/NotificationAsk    알림 권한 요청·상태·시스템 설정 열기
 │   ├── notify/AlertHistory       알림 센터 목록(30일·200개, 이 휴대폰에만), 목록 규칙(AlertHistoryLog)
@@ -247,7 +249,7 @@ com.jeiel85.caduceus
 │   ├── settings/SettingsScreen   서버 관리, 테마, 알림(크론·서버 알림 로그·ntfy 스위치와 서버별 적용 상태), 정보
 │   ├── components/               브랜드 마크, 상태 점·알약, 카드
 │   └── theme/                    색·글꼴·모양
-├── watch/                        CronWatch(실행 비교 규칙), AlertLog(서버 알림 로그 해석·비교), ActivityCheck(저장된 서버 한 바퀴 확인), ActivityWorker(15분 WorkManager·설정)
+├── watch/                        CronWatch(실행 비교 규칙), AlertLog(서버 알림 로그 해석·비교), ActivityCheck(저장된 서버 한 바퀴 확인: 크론·서버 알림 로그·칸반), ActivityWorker(15분 WorkManager·설정), KanbanWatch(보드 비교·알릴 카드·중복 키)
 ├── push/                         UnifiedPush(라이브러리 없는 등록·확인 응답), PushState, PushReceiver(토큰 확인), PushMessage(Hermes 크론 전달문 해석), RecentAlerts(중복 알림 막기), HookEvent·HookAlerts(서버 셸 훅 이벤트 해석·알림, D-018), PushDetailWorker(알림을 전체 답변·결과로 채움), NtfySetup(한 서버에 ntfy 적용·되돌리기 규칙, `deliver` 편집, 앱이 바꾼 것의 기록 NtfyRecord), NtfySync(스위치·서버별 기록·오류, 저장된 서버 전체 맞추기, NtfySyncWorker 일회성 WorkManager)
 └── update/                       채널별 구현. play: StoreUpdates(Play In-App Updates로 묻기·등록정보 열기, D-014), UpdateWorker(12시간 확인·알림), UpdateSection(설정·배너). github: UpdateModel(update.json·상태·정책), GithubUpdates(확인·다운로드·검증·설치), UpdateWorker(12시간 확인·알림·설치 결과), UpdateSection(설정·배너)
 ```
@@ -264,6 +266,7 @@ com.jeiel85.caduceus
 | 토큰 로그인, 프록시 헤더·진단, 키 분실, 세션 페이지, 백오프, clarify, 표 | MockWebServer + Robolectric (`RefinementTest`) |
 | ntfy 원터치(적용·되돌리기, 자체 설정 보존, 거절·중단 처리, 15분 확인의 새 작업) | MockWebServer로 `/api/env`·`PUT /api/cron/jobs` 재현 (`NtfySetupTest`) |
 | 칸반(실서버 응답 해석, 결과 대체, 타임라인, 네 묶음, 이동 표, 만들기·완료·답하기 순서, 거절 이유) | hermes-a1에서 저장한 응답(`src/test/resources/kanban`) + MockWebServer (`KanbanTest`) |
+| 작업 알림(알릴 변화, 첫 확인, 두 번째 질문, 내 할 일, 중복 키, 15분 확인, 칸반 없는 서버, ntfy 훅 이벤트, 모르는 훅 무시, 알림·답하기 버튼·알림 센터) | Robolectric + MockWebServer (`KanbanAlertsTest`). 에뮬레이터에서 15분 확인·답하기·알림에서 카드 열기 확인(2026-12-01) |
 | GitHub 채널 버전 비교 | 채널 전용 단위 테스트 |
 | 탭 스와이프(빠른 짧은 튕김·느린 드래그·가로 스크롤 자식), 하단 바 표시 위치 | Robolectric + Compose 터치 입력 (`TabPagerGestureTest`, `TabPagerTest`). 에뮬레이터 `input swipe`는 앱이 이벤트를 읽는 시점으로 시각이 찍혀 놓는 속도가 0으로 잡히므로 튕김 판정은 이 테스트로 확인 |
 | 화면·흐름 전체 | `tools/fake-hermes`(가짜 대시보드 + SSH 서버) + 에뮬레이터 |

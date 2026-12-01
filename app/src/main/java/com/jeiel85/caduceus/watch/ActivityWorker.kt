@@ -18,7 +18,9 @@ import java.util.concurrent.TimeUnit
 class ActivityWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
   override suspend fun doWork(): Result {
     val c = applicationContext.container
-    if (!WatchPrefs.cronAlerts(applicationContext)) {
+    val cron = WatchPrefs.cronAlerts(applicationContext)
+    val tasks = WatchPrefs.kanbanAlerts(applicationContext)
+    if (!cron && !tasks) {
       if (c.ntfySync.needsUpkeep()) c.ntfySync.syncAll(upkeep = true) { isStopped }
       ntfyCleanup()
       return Result.success()
@@ -29,7 +31,7 @@ class ActivityWorker(context: Context, params: WorkerParameters) : CoroutineWork
         // Already pushed through ntfy (D-013): the baseline still moves on, but no second alert.
         if (c.recentAlerts.claim(job.id)) c.activityNotifier.cronFinished(server, job, runSessionId, result)
       },
-      alertDir = WatchPrefs.alertLogDir(applicationContext),
+      alertDir = if (cron) WatchPrefs.alertLogDir(applicationContext) else null,
       alert = { server, entry ->
         // The same alert may have come through ntfy first (D-015).
         if (c.recentAlerts.claim(com.jeiel85.caduceus.push.RecentAlerts.alertKey(entry.text))) {
@@ -38,6 +40,12 @@ class ActivityWorker(context: Context, params: WorkerParameters) : CoroutineWork
       },
       names = c.botNames::put,
       ntfy = { server, api, jobs -> c.ntfySync.syncServer(server, api, jobs) },
+      cron = cron,
+      kanban = if (!tasks) null else { server, alerts ->
+        // Already told through ntfy (D-022), or the user finished it in the app: no second alert.
+        alerts.filter { c.recentAlerts.claim(KanbanWatch.alertKey(server.id, it)) }
+          .forEach { c.activityNotifier.task(server.id, server.name, it) }
+      },
     ).run { isStopped }
     ntfyCleanup()
     return Result.success()
@@ -52,17 +60,32 @@ class ActivityWorker(context: Context, params: WorkerParameters) : CoroutineWork
   }
 }
 
-/** Settings > Notifications > "Cron job results" (on by default). */
+/** Settings > Notifications > "Cron job results" and "Tasks" (both on by default). */
 object WatchPrefs {
   private const val KEY_CRON = "watch_cron"
+  private const val KEY_KANBAN = "watch_kanban"
   private const val KEY_ALERT_DIR = "watch_alert_dir"
 
   fun cronAlerts(context: Context) = context.container.settings.getBoolean(KEY_CRON, true)
 
+  /** Kanban cards a bot finished, asked about or stopped (D-022). */
+  fun kanbanAlerts(context: Context) = context.container.settings.getBoolean(KEY_KANBAN, true)
+
+  fun setKanbanAlerts(context: Context, on: Boolean) {
+    context.container.settings.edit().putBoolean(KEY_KANBAN, on).apply()
+    // Turned back on later: what changed in between is not news.
+    if (!on) baselines(context).edit().apply {
+      baselines(context).all.keys.filter { it.startsWith(ActivityCheck.KANBAN_PREFIX) }.forEach(::remove)
+    }.apply()
+    ActivityScheduler.sync(context)
+  }
+
   fun setCronAlerts(context: Context, on: Boolean) {
     context.container.settings.edit().putBoolean(KEY_CRON, on).apply()
     // Turned back on later: start from what is there now instead of reporting every run in between.
-    if (!on) baselines(context).edit().clear().apply()
+    if (!on) baselines(context).edit().apply {
+      baselines(context).all.keys.filterNot { it.startsWith(ActivityCheck.KANBAN_PREFIX) }.forEach(::remove)
+    }.apply()
     ActivityScheduler.sync(context)
   }
 
@@ -86,7 +109,7 @@ object ActivityScheduler {
   fun sync(context: Context) {
     val wm = WorkManager.getInstance(context)
     // ntfy delivery needs the pass too: new jobs get the phone's topic, and turning it off is finished there.
-    if (!WatchPrefs.cronAlerts(context) && !context.container.ntfySync.needsUpkeep()) {
+    if (!WatchPrefs.cronAlerts(context) && !WatchPrefs.kanbanAlerts(context) && !context.container.ntfySync.needsUpkeep()) {
       wm.cancelUniqueWork(WORK_NAME)
       return
     }

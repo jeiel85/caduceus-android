@@ -185,6 +185,19 @@ private fun NotificationSettings() {
     stringResource(if (cron) R.string.settings_notif_cron_caption else R.string.settings_notif_cron_off),
     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
   )
+  var tasks by remember { mutableStateOf(WatchPrefs.kanbanAlerts(context)) }
+  Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(stringResource(R.string.settings_notif_tasks), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+    Switch(tasks, { on ->
+      tasks = on
+      WatchPrefs.setKanbanAlerts(context, on)
+      if (on) ask()
+    })
+  }
+  Text(
+    stringResource(if (tasks) R.string.settings_notif_tasks_caption else R.string.settings_notif_tasks_off),
+    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+  )
   if (!allowed) {
     Text(
       stringResource(R.string.settings_notif_blocked), style = MaterialTheme.typography.bodySmall,

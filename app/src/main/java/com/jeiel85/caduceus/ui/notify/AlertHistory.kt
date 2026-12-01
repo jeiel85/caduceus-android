@@ -25,9 +25,12 @@ data class AlertEntry(
   val sessionId: String? = null,
   val profile: String? = null,
   val chatTitle: String = "",
+  /** A kanban card the alert is about (D-022); tapping opens the card. */
+  val taskId: String? = null,
 ) {
-  /** The conversation to open: the bot's, else the stored session, when the alert knows one. */
-  fun openChat(): OpenChat? = if (serverId != null && (sessionId != null || profile != null)) OpenChat(serverId, sessionId, profile, chatTitle) else null
+  /** What to open: the card, else the bot's conversation, else the stored session, when the alert knows one. */
+  fun openChat(): OpenChat? =
+    if (serverId != null && (taskId != null || sessionId != null || profile != null)) OpenChat(serverId, sessionId, profile, chatTitle, taskId) else null
 
   companion object {
     const val KIND_REPLY = "reply"
@@ -35,6 +38,8 @@ data class AlertEntry(
     const val KIND_PUSH = "push"
     /** A host alert sent around Hermes (alert log or ntfy, D-015). */
     const val KIND_ALERT = "alert"
+    /** A kanban card a bot finished, asked about or stopped (D-022). */
+    const val KIND_TASK = "task"
   }
 }
 
@@ -67,6 +72,7 @@ object AlertHistoryLog {
         atMs = o.optLong("at"), failed = o.optBoolean("failed"),
         serverId = o.optString("server").ifEmpty { null }, sessionId = o.optString("session").ifEmpty { null },
         profile = o.optString("profile").ifEmpty { null }, chatTitle = o.optString("chat"),
+        taskId = o.optString("task").ifEmpty { null },
       )
     }
   }
@@ -76,7 +82,7 @@ object AlertHistoryLog {
       put(
         JSONObject().put("id", e.id).put("kind", e.kind).put("title", e.title).put("body", e.body).put("src", e.source)
           .put("at", e.atMs).put("failed", e.failed).put("server", e.serverId ?: "").put("session", e.sessionId ?: "")
-          .put("profile", e.profile ?: "").put("chat", e.chatTitle),
+          .put("profile", e.profile ?: "").put("chat", e.chatTitle).put("task", e.taskId ?: ""),
       )
     }
   }.toString()

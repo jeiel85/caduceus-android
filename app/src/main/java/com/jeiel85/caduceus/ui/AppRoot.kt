@@ -161,7 +161,10 @@ fun AppRoot(
     openChat.value = null
     if (main.activeId != o.serverId) servers.firstOrNull { it.id == o.serverId }?.let { main.connect(it) }
     val current = route
-    if (o.profile != null) {
+    if (o.taskId != null) {
+      // A kanban alert opens its card (D-022); the card page retries until the switched link is online.
+      if ((current as? Route.Task)?.id != o.taskId) route = Route.Task(o.taskId)
+    } else if (o.profile != null) {
       // Telegram style: an alert opens its bot's conversation, where the run or reply is the latest part.
       // Same bot on another server is another conversation: its route (and view models) are recreated.
       val open = current as? Route.Thread

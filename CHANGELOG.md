@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.14.0 - 2026-12-01
+
+- New: task alerts. When a bot asks a question on a Kanban task, a task stops, or a bot finishes one, the bot tells you, in the same message style as its other alerts: the task's title in bold, then the question, the reason it stopped, or the result. Tapping opens the task. Your own to-dos are not announced when you finish them.
+- New: answer a bot's question straight from the alert. "Reply" sends your answer as a comment and resumes the task, like "Send and resume" in the app; the alert says when it was sent.
+- The 15-minute check compares the board with the last one it saw (the first look only records it). With "Every alert through ntfy" on and the chat-alert hook on the server updated (hermes-setting `setup-chat-alerts.sh`), alerts come at once; only the task's id passes through ntfy, and the app reads the task itself. The same news rings once either way. Settings > Notifications > "Task alerts" turns them off.
+- Fix: a hook event this version does not know is no longer shown as raw JSON.
+
 ## v0.13.0 - 2026-12-01
 
 - New: alerts now come from the bot, as in Telegram. A cron result, a server alert, a finished answer or an approval shows the bot's name as the title and its profile picture (or its coloured initial) beside it; on Android 11 and later it sits in the "Conversations" section with the picture large and the app as a small badge. The server name moves to the header. Pictures are kept on the phone, so alerts that arrive while the app is closed show them too.

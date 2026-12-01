@@ -58,6 +58,8 @@ class AppContainer(context: Context) {
       fillReply = { server, e, bot ->
         com.jeiel85.caduceus.push.PushDetailWorker.fillReply(app, server.id, e.sessionId, e.profile, bot, e.failed)
       },
+      wantsTasks = { com.jeiel85.caduceus.watch.WatchPrefs.kanbanAlerts(app) },
+      fillTask = { server, e -> com.jeiel85.caduceus.push.PushDetailWorker.fillTask(app, server.id, e.taskId) },
     )
   }
   /** A chat to open from a tapped notification; consumed by AppRoot. */
