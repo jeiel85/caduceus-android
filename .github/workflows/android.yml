@@ -75,7 +75,10 @@ jobs:
 
       - name: Check tag matches versionName
         run: |
-          NAME="$(sed -n 's/^ *versionName = "\(.*\)".*/\1/p' app/build.gradle.kts | head -1)"
+          # Exactly one versionName: with two, Gradle builds the last one while this check read the first (v0.12.0 merge).
+          COUNT="$(grep -c '^ *versionName = ' app/build.gradle.kts)"
+          [ "$COUNT" = 1 ] || { echo "::error::app/build.gradle.kts sets versionName $COUNT times"; exit 1; }
+          NAME="$(sed -n 's/^ *versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)"
           [ "v$NAME" = "$GITHUB_REF_NAME" ] || { echo "::error::versionName $NAME does not match tag $GITHUB_REF_NAME"; exit 1; }
 
       # Two keys, one per channel (docs/DECISIONS.md D-004).
