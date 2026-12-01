@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** Draft of the connect form. Secrets are only held here until saved. */
@@ -220,11 +221,12 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
       withContext(Dispatchers.Default) { com.jeiel85.caduceus.data.net.ProfileAvatar.decode(bytes) }
         ?.let { next[name] = it.asImageBitmap(); read[name] = it }
     }
-    // A picture changed or removed in the app while this load ran is newer than what the load read.
-    val edited = editedAt.filterValues { it > startedAt }.keys
     // Kept on the phone for notifications raised while the app is closed, under the server it came from.
-    if (server != null) withContext(Dispatchers.IO) { read.filterKeys { it !in edited }.forEach { (p, b) -> c.botAvatars.put(server, p, b) } }
+    if (server != null) read.forEach { (p, b) -> cacheAvatar(server, p, b, since = startedAt) }
     if (c.store.activeServerId != server) return@launch
+    // A picture changed or removed in the app while this load ran is newer than what the load read.
+    // Read only now, with no suspension before the update: an edit made during the cache writes counts too.
+    val edited = editedAt.filterValues { it > startedAt }.keys
     _avatars.update { cur ->
       edited.fold(next) { m, p -> m.also { cur[p]?.let { b -> it[p] = b } ?: it.remove(p) } }
     }
@@ -233,6 +235,18 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
   /** Bumped by every successful [setAvatar]; [editedAt] keeps the value per profile, so a load that started earlier keeps the edit. */
   private var avatarEdits = 0L
   private val editedAt = HashMap<String, Long>()
+  /** One cache write at a time, so the edit check and the write it guards cannot interleave with another write. */
+  private val avatarCache = kotlinx.coroutines.sync.Mutex()
+
+  /**
+   * Writes [profile]'s picture to the notification cache. A load passes [since] (the edit count when it
+   * started) and is skipped for a profile edited after that; an edit passes null. [editedAt] is set
+   * before an edit waits here, so an older load's write either lands first or is skipped.
+   */
+  private suspend fun cacheAvatar(server: String, profile: String, picture: android.graphics.Bitmap?, since: Long?) = avatarCache.withLock {
+    if (since != null && (editedAt[profile] ?: 0L) > since) return@withLock
+    withContext(Dispatchers.IO) { c.botAvatars.put(server, profile, picture) }
+  }
 
   /**
    * Stores [jpeg] as [profile]'s avatar on the server (`profiles.set_asset`), or removes it when null.
@@ -243,8 +257,8 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     socket.call("profiles.set_asset", com.jeiel85.caduceus.data.net.ProfileAvatar.setParams(profile, jpeg), timeoutMs = 30_000)
     val shown = jpeg?.let { withContext(Dispatchers.Default) { com.jeiel85.caduceus.data.net.ProfileAvatar.decode(it) } }
     editedAt[profile] = ++avatarEdits
-    c.store.activeServerId?.let { server -> withContext(Dispatchers.IO) { c.botAvatars.put(server, profile, shown) } }
     _avatars.update { if (shown == null) it - profile else it + (profile to shown.asImageBitmap()) }
+    c.store.activeServerId?.let { server -> cacheAvatar(server, profile, shown, since = null) }
     Unit
   }
 
