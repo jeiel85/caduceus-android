@@ -119,6 +119,7 @@
   <string name="source_cron">자동화</string>
   <string name="source_terminal">터미널</string>
   <string name="source_telegram">텔레그램</string>
+  <string name="source_kanban">작업</string>
   <string name="status_ok">정상</string>
   <string name="status_error">실패</string>
   <string name="gateway_state_stopped">중지됨</string>
@@ -251,6 +252,7 @@
   <string name="err_old_version">이 서버의 Hermes는 %1$s입니다. Caduceus는 v0.23 이상이 필요합니다.</string>
   <string name="err_ws_blocked">대화 연결이 막혔습니다. Hermes 앞에 리버스 프록시가 있다면 /api/ws의 WebSocket 업그레이드를 통과시키세요.</string>
   <string name="err_ws_auth">서버가 대화 연결을 거절했습니다. 뒤로 가서 다시 연결하거나 다시 로그인하세요.</string>
+  <string name="err_kanban_owned">작업 탭 카드의 실행 기록이라 여기서 이어 쓸 수 없습니다. 작업 탭에서 카드에 답하거나 다시 실행하고, 대화는 새로 시작하세요.</string>
   <string name="chat_reconnect_attempt">연결이 끊겼습니다. 다시 연결하는 중…(%1$d번째)</string>
   <string name="action_retry_now">지금 다시 시도</string>
   <!-- clarify -->
@@ -330,6 +332,7 @@
   <string name="thread_cron">자동화 · %1$s</string>
   <string name="thread_alert">알림</string>
   <string name="thread_chat">대화</string>
+  <string name="thread_task">작업 · %1$s</string>
   <string name="settings_alert_log">서버 알림 로그</string>
   <string name="settings_alert_log_hint">Hermes 서버의 폴더, 예: /opt/alerts</string>
   <string name="settings_alert_log_caption">서버의 스크립트가 텔레그램으로 바로 보내는 알림(메일 분류, 저장소 감시 등)은 Hermes를 거치지 않습니다. 그 알림을 이 폴더의 alerts-YYYY-MM-DD.log 파일에도 남기면, 15분 확인 때 보낸 봇 이름으로 알려 드립니다. 비워 두면 확인하지 않습니다.</string>

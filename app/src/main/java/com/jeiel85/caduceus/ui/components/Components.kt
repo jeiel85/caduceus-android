@@ -92,6 +92,7 @@ fun sourceLabel(source: String): String = when (source) {
   "cron" -> stringResource(R.string.source_cron)
   "tui", "cli" -> stringResource(R.string.source_terminal)
   "telegram" -> stringResource(R.string.source_telegram)
+  "kanban" -> stringResource(R.string.source_kanban)
   else -> source
 }
 

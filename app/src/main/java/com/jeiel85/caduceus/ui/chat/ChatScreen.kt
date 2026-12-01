@@ -325,12 +325,20 @@ fun ChatScreen(
       val errorText = when (state.errorCode) {
         "ws_blocked" -> stringResource(R.string.err_ws_blocked)
         "ws_auth" -> stringResource(R.string.err_ws_auth)
+        ChatViewModel.KANBAN_OWNED -> stringResource(R.string.err_kanban_owned)
         else -> state.error
       }
+      // Hermes will refuse this session again: a new conversation is the way on, not Retry.
+      val refused = state.errorCode == ChatViewModel.KANBAN_OWNED || state.errorCode == ChatViewModel.RESUME_REFUSED
       errorText?.let {
         Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
           Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).padding(vertical = 4.dp))
-          if (state.errorCode != null) androidx.compose.material3.TextButton(onClick = { haptics.tick(); onRetry() }) { Text(stringResource(R.string.action_retry)) }
+          when {
+            refused -> onNewConversation?.let { go ->
+              androidx.compose.material3.TextButton(onClick = { haptics.tick(); go() }) { Text(stringResource(R.string.thread_new_conversation)) }
+            }
+            state.errorCode != null -> androidx.compose.material3.TextButton(onClick = { haptics.tick(); onRetry() }) { Text(stringResource(R.string.action_retry)) }
+          }
         }
       }
       var photos by rememberSaveable(stateSaver = uriListSaver) { mutableStateOf(emptyList<Uri>()) }
@@ -372,6 +380,7 @@ private fun BlockLabel(b: ThreadBlock?) {
     ThreadBlock.Kind.TELEGRAM -> stringResource(R.string.source_telegram)
     ThreadBlock.Kind.ALERT -> stringResource(R.string.thread_alert)
     ThreadBlock.Kind.CHAT -> b.label.ifEmpty { stringResource(R.string.thread_chat) }
+    ThreadBlock.Kind.TASK -> b.label.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.thread_task, it) } ?: stringResource(R.string.nav_tasks)
   }
   val time = b?.atEpochSec?.takeIf { it > 0 }?.let {
     java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date((it * 1000).toLong()))

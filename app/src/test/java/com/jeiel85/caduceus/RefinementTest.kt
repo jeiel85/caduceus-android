@@ -230,6 +230,16 @@ class RefinementTest {
     assertTrue(retried.none { it })
   }
 
+  @Test fun refusedResumeStopsReconnecting() {
+    fun rpc(code: Int) = com.jeiel85.caduceus.data.net.RpcException("refused", code)
+    assertEquals(ChatViewModel.KANBAN_OWNED, ChatViewModel.finalCode(rpc(4132)))
+    assertEquals(ChatViewModel.RESUME_REFUSED, ChatViewModel.finalCode(rpc(4130)))
+    assertEquals("ws_auth", ChatViewModel.finalCode(com.jeiel85.caduceus.data.net.UpgradeRefused(401)))
+    assertNull("other server errors are retried as before", ChatViewModel.finalCode(rpc(-32603)))
+    assertNull("a dropped connection is retried", ChatViewModel.finalCode(java.io.IOException("closed")))
+    assertNull(ChatViewModel.finalCode(com.jeiel85.caduceus.data.net.UpgradeRefused(503)))
+  }
+
   @Test fun authKindSurvivesStorage() {
     val list = listOf(tokenServer(), tokenServer().copy(id = "p", auth = AuthKind.PASSWORD))
     assertEquals(list, ServerStore.decode(ServerStore.encode(list)))

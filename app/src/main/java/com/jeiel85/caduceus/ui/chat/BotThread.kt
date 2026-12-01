@@ -27,7 +27,7 @@ import kotlinx.coroutines.withContext
  * D-016): a stored session (a cron run shows only its answer), or a host alert kept on the phone.
  */
 data class ThreadBlock(val key: String, val atEpochSec: Double, val kind: Kind, val label: String, val messages: List<StoredMessage>) {
-  enum class Kind { CRON, TELEGRAM, CHAT, ALERT }
+  enum class Kind { CRON, TELEGRAM, CHAT, ALERT, TASK }
 }
 
 /** A bot (profile) in the chat list, Telegram style: its latest activity and what is new since it was last opened. */
@@ -37,6 +37,13 @@ data class BotRow(val profile: Profile, val preview: String, val atEpochSec: Dou
 object BotThread {
   /** A conversation idle longer than this is not continued: the next message starts a new one. */
   const val CONTINUE_WINDOW_SEC = 12 * 3600.0
+
+  /**
+   * Sources whose sessions are never continued here. `kanban`: a card's worker run; Hermes'
+   * `session.resume` refuses it (error 4132, hermes_cli/kanban_resume_guard.py) so the dispatcher
+   * stays its only writer. It is answered from the Tasks tab instead.
+   */
+  val NOT_CONTINUED = setOf("telegram", "kanban")
 
   /**
    * Where a message typed in the bot's conversation goes: its newest session active within
@@ -55,6 +62,7 @@ object BotThread {
       "cron" -> msgs.lastOrNull { it.role == Role.ASSISTANT }?.takeUnless { CronWatch.isSilence(it.text) }
         ?.let { ThreadBlock("s-" + s.key, at, ThreadBlock.Kind.CRON, cronName(s.title), listOf(it)) }
       "telegram" -> msgs.takeIf { it.isNotEmpty() }?.let { ThreadBlock("s-" + s.key, at, ThreadBlock.Kind.TELEGRAM, s.title, it) }
+      "kanban" -> msgs.takeIf { it.isNotEmpty() }?.let { ThreadBlock("s-" + s.key, at, ThreadBlock.Kind.TASK, s.title, it) }
       else -> msgs.takeIf { it.isNotEmpty() }?.let { ThreadBlock("s-" + s.key, at, ThreadBlock.Kind.CHAT, s.title, it) }
     }
   }
