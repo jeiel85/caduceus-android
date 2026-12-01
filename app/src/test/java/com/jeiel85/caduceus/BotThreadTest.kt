@@ -89,14 +89,49 @@ class BotThreadTest {
     })
     val alerts = kotlinx.coroutines.flow.MutableStateFlow(listOf(mine, other))
     // Offline (no link): nothing to continue, but the bot's alerts from this server are shown...
-    val vm = com.jeiel85.caduceus.ui.chat.ThreadViewModel(com.jeiel85.caduceus.data.Connection(okhttp3.OkHttpClient(), store), "s1", "mail", alerts, linkWaitMs = 0)
+    val vm = com.jeiel85.caduceus.ui.chat.ThreadViewModel(com.jeiel85.caduceus.data.Connection(okhttp3.OkHttpClient(), store), "s1", "mail", alerts, linkWaitMs = 0, now = { 2.5 })
     org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
     assertTrue(vm.state.value.resolved)
     assertEquals(listOf("a-a1"), vm.state.value.blocks.map { it.key })
-    // ...and one recorded while the conversation is open joins it.
+    // ...and one recorded while the conversation is open (opened at 2.5 s) arrives in the live chat below, not above it (D-023).
     alerts.value = alerts.value + mine.copy(id = "a3", atMs = 3_000L)
     org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-    assertEquals(listOf("a-a1", "a-a3"), vm.state.value.blocks.map { it.key })
+    assertEquals(listOf("a-a1"), vm.state.value.blocks.map { it.key })
+    assertEquals(listOf("a-a3"), vm.state.value.arrivals.map { it.key })
+  }
+
+  @Test fun onlySessionsNewSinceOpeningArriveAndKeepUpdating() {
+    val history = session("h", "chat", 1000.0)
+    val live = session("me", "chat", 1100.0)
+    val seen = listOf(history, live).associate { it.id to BotThread.mark(it) }
+    val cron = session("c", "cron", 1200.0)
+    // A new cron run arrives; the live chat's own session and the history do not.
+    val page = listOf(cron, live.copy(messageCount = 9, lastActiveEpochSec = 1300.0), history.copy(messageCount = 5, lastActiveEpochSec = 1250.0))
+    assertEquals(listOf("c"), BotThread.arrivals(page, seen, emptySet(), skip = setOf("me")).map { it.id })
+    // Once seen, an arrival comes back only when it has changed (a run still writing its answer).
+    val seenAfter = seen + ("c" to BotThread.mark(cron))
+    assertTrue(BotThread.arrivals(listOf(cron), seenAfter, setOf("c"), setOf("me")).isEmpty())
+    val grown = cron.copy(messageCount = 4, lastActiveEpochSec = 1260.0)
+    assertEquals(listOf("c"), BotThread.arrivals(listOf(grown), seenAfter, setOf("c"), setOf("me")).map { it.id })
+  }
+
+  @Test fun arrivalsLandAtTheEndAndUpdateInPlace() {
+    val mine = listOf(ChatMessage("u1", Role.USER, "안녕"), ChatMessage("a1", Role.ASSISTANT, "네"))
+    val cron = ThreadBlock("s-c", 1.0, ThreadBlock.Kind.CRON, "CI", listOf(StoredMessage(Role.ASSISTANT, "빌드 통과", 1.0)))
+    val placed = BotThread.placeArrivals(mine, listOf(cron))
+    assertEquals(listOf("u1", "a1", "x-s-c#0"), placed.map { it.key })
+    assertTrue("a reply to a cron result is framed as one", placed.last().cronReport)
+    assertEquals(cron, BotThread.arrivalLabels(listOf(cron))["x-s-c#0"])
+    // The user answers, then the run's block changes: it is updated where it is, and the answer stays after it.
+    val answered = placed + ChatMessage("u2", Role.USER, "고마워")
+    val task = ThreadBlock("s-k", 2.0, ThreadBlock.Kind.TASK, "카드", listOf(StoredMessage(Role.USER, "할 일", 2.0)))
+    val updated = cron.copy(messages = listOf(StoredMessage(Role.ASSISTANT, "빌드 통과, 배포 완료", 3.0)))
+    val again = BotThread.placeArrivals(answered, listOf(updated, task))
+    assertEquals(listOf("u1", "a1", "x-s-c#0", "u2", "x-s-k#0"), again.map { it.key })
+    assertEquals("빌드 통과, 배포 완료", again[2].text)
+    // A block whose key starts like another's is still told apart.
+    val similar = ThreadBlock("s-c-2", 4.0, ThreadBlock.Kind.CHAT, "", listOf(StoredMessage(Role.ASSISTANT, "다른 것", 4.0)))
+    assertEquals(6, BotThread.placeArrivals(again, listOf(updated, task, similar)).size)
   }
 
   @Test fun rowsPerBotNewestFirstWithUnread() {

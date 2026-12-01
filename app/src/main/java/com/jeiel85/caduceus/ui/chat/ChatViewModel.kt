@@ -58,6 +58,8 @@ data class ChatUiState(
    * refused to resume it, e.g. too long; [error] holds its reason). The UI explains these.
    */
   val errorCode: String? = null,
+  /** In a bot's conversation: the first row of each block that arrived while open → that block, for its label (D-023). */
+  val arrivalLabels: Map<String, ThreadBlock> = emptyMap(),
 )
 
 /** A user's pick made outside the chat screen — from a notification action. */
@@ -93,6 +95,7 @@ class ChatViewModel(
 
   private var socket: HermesSocket? = null
   private var liveSid: String? = null
+  private var arrivals: List<ThreadBlock> = emptyList()
   private var listeners: Job? = null
   private var retryJob: Job? = null
   private var attempt = 0
@@ -146,7 +149,7 @@ class ChatViewModel(
       } else _state.value.messages
       _state.update {
         it.copy(
-          messages = msgs, storedId = storedSessionId, model = info?.optString("model").orEmpty().ifEmpty { it.model },
+          messages = BotThread.placeArrivals(msgs, arrivals), storedId = storedSessionId, model = info?.optString("model").orEmpty().ifEmpty { it.model },
           profile = info?.optString("profile_name")?.ifEmpty { null } ?: it.profile,
           connecting = false, reconnecting = false, reconnectAttempt = 0,
           busy = res.optBoolean("running") || res.optString("status") == "streaming",
@@ -193,6 +196,16 @@ class ChatViewModel(
       retryJob = null
       open(initial = false)
     }
+  }
+
+  /**
+   * What reached the bot while its conversation is open ([ThreadViewModel]): placed among this
+   * chat's messages, at the end when new, and kept there across a reconnect.
+   */
+  fun showArrivals(blocks: List<ThreadBlock>) {
+    if (blocks == arrivals) return
+    arrivals = blocks
+    _state.update { it.copy(messages = BotThread.placeArrivals(it.messages, blocks), arrivalLabels = BotThread.arrivalLabels(blocks)) }
   }
 
   /** The banner's "retry now". */

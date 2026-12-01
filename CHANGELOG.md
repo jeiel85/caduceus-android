@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- New: a bot's conversation now updates while it is open, as in Telegram. A cron result, a task run or a host alert that reaches the bot shows up at the end of the chat, with its label, without leaving and opening the conversation again. The app checks every 20 seconds while it is in front, and at once when an alert arrives. If you scrolled up to read, it does not pull you down.
+
 ## v0.14.1 - 2026-12-01
 
 - Fix: after a bot ran a Kanban task, opening that bot's conversation showed "Session … is a Kanban worker transcript" and kept reconnecting. The conversation no longer continues a task's run (Hermes only lets the board resume it): it continues your own chat or starts a new one, and the run stays above as "Task · <title>".
