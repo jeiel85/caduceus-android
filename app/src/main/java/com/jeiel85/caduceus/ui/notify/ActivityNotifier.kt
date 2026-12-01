@@ -256,7 +256,7 @@ class ActivityNotifier(
       .setSubText(serverName.ifEmpty { null })
     if (asked) {
       b.setPriority(NotificationCompat.PRIORITY_HIGH)
-      TaskReply.action(context, serverId, t.id, profile, title)?.let(b::addAction)
+      TaskReply.action(context, serverId, t.id, profile, title, t.latestSummary)?.let(b::addAction)
     }
     post(TAG_TASK, id, b)
   }

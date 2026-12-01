@@ -441,6 +441,7 @@
   <string name="notif_task_reply_sending">보내는 중: %1$s</string>
   <string name="notif_task_reply_sent">보냈습니다. 1분 안에 다시 시작합니다.</string>
   <string name="notif_task_reply_failed">보내지 못했습니다. 작업을 열어 다시 답해 주세요. %1$s</string>
+  <string name="notif_task_reply_stale">그사이 작업이 진행됐습니다.</string>
   <string name="settings_notif_tasks">작업 알림</string>
   <string name="settings_notif_tasks_caption">칸반 작업에서 봇이 질문하거나, 작업이 멈추거나, 봇이 작업을 끝내면 알립니다. 크론 결과와 함께 약 15분마다 확인하고, \"모든 알림을 ntfy로\"와 서버의 대화 알림 훅이 있으면 바로 옵니다. 질문에는 알림에서 바로 답할 수 있습니다.</string>
   <string name="settings_notif_tasks_off">꺼져 있습니다. 작업 탭에는 나를 기다리는 일이 그대로 보입니다.</string>

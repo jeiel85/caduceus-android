@@ -35,12 +35,15 @@ object TaskReply {
   private const val EXTRA_TASK = "task_id"
   private const val EXTRA_PROFILE = "task_profile"
   private const val EXTRA_TITLE = "task_title"
+  private const val EXTRA_QUESTION = "task_question"
 
   /** The notification action, or null when this server cannot be answered from the background. */
-  fun action(context: Context, serverId: String, taskId: String, profile: String?, title: String): NotificationCompat.Action? {
+  fun action(context: Context, serverId: String, taskId: String, profile: String?, title: String, question: String?): NotificationCompat.Action? {
     if (context.container.store.get(serverId)?.ssh != null) return null
+    // The question it answers ([KanbanApi.questionKey]): a card that has moved on since is not resumed.
     val intent = Intent(context, TaskReplyReceiver::class.java)
       .putExtra(EXTRA_SERVER, serverId).putExtra(EXTRA_TASK, taskId).putExtra(EXTRA_PROFILE, profile).putExtra(EXTRA_TITLE, title)
+      .putExtra(EXTRA_QUESTION, KanbanApi.questionKey(question))
     // RemoteInput fills the intent in, so it must be mutable (API 31+ asks for that explicitly).
     val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
     val pending = PendingIntent.getBroadcast(context, ("reply/$serverId/$taskId").hashCode(), intent, flags)
@@ -54,18 +57,19 @@ object TaskReply {
       .build()
   }
 
-  internal data class Request(val serverId: String, val taskId: String, val profile: String?, val title: String, val text: String)
+  internal data class Request(val serverId: String, val taskId: String, val profile: String?, val title: String, val text: String, val question: String? = null)
 
   internal fun request(intent: Intent): Request? {
     val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(KEY_TEXT)?.toString()?.trim()?.ifEmpty { null } ?: return null
     val server = intent.getStringExtra(EXTRA_SERVER) ?: return null
     val task = intent.getStringExtra(EXTRA_TASK) ?: return null
-    return Request(server, task, intent.getStringExtra(EXTRA_PROFILE), intent.getStringExtra(EXTRA_TITLE).orEmpty(), text)
+    return Request(server, task, intent.getStringExtra(EXTRA_PROFILE), intent.getStringExtra(EXTRA_TITLE).orEmpty(), text, intent.getStringExtra(EXTRA_QUESTION))
   }
 
   internal fun enqueue(context: Context, r: Request) {
     val data = Data.Builder().putString(EXTRA_SERVER, r.serverId).putString(EXTRA_TASK, r.taskId)
-      .putString(EXTRA_PROFILE, r.profile).putString(EXTRA_TITLE, r.title).putString(KEY_TEXT, r.text.take(MAX_TEXT)).build()
+      .putString(EXTRA_PROFILE, r.profile).putString(EXTRA_TITLE, r.title).putString(KEY_TEXT, r.text.take(MAX_TEXT))
+      .putString(EXTRA_QUESTION, r.question).build()
     val work = OneTimeWorkRequestBuilder<TaskReplyWorker>()
       .setInputData(data)
       .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
@@ -78,7 +82,7 @@ object TaskReply {
     val server = data.getString(EXTRA_SERVER) ?: return null
     val task = data.getString(EXTRA_TASK) ?: return null
     val text = data.getString(KEY_TEXT)?.ifEmpty { null } ?: return null
-    return Request(server, task, data.getString(EXTRA_PROFILE), data.getString(EXTRA_TITLE).orEmpty(), text)
+    return Request(server, task, data.getString(EXTRA_PROFILE), data.getString(EXTRA_TITLE).orEmpty(), text, data.getString(EXTRA_QUESTION))
   }
 
   /** WorkManager's input data is capped at 10 KB. */
@@ -101,7 +105,11 @@ class TaskReplyReceiver : BroadcastReceiver() {
   }
 }
 
-/** Sends a [TaskReply]: comment, then back to ready ([KanbanApi.answer]); the notification says how it went. */
+/**
+ * Sends a [TaskReply] with [KanbanApi.answerOnce]: comment, then back to ready, only while the card
+ * still asks the question the notification showed. It checks the card first, so a retry after a lost
+ * response or a late run (it waits for a network) never posts twice or resumes a card that moved on.
+ */
 class TaskReplyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
   override suspend fun doWork(): Result {
     val r = TaskReply.read(inputData) ?: return Result.success()
@@ -112,13 +120,19 @@ class TaskReplyWorker(context: Context, params: WorkerParameters) : CoroutineWor
       return Result.success()
     }
     return try {
-      val done = ServerLink(c.http, c.store, c.connection).use(server) { api -> KanbanApi(api).answer(r.taskId, r.text) }
-      if (done == null) {
-        // Signed out or unreachable: retry a little, then say so; the answer is not lost silently.
-        if (runAttemptCount < 2) return Result.retry()
-        c.activityNotifier.taskReplied(r.serverId, r.taskId, r.profile, r.title, sent = false)
-      } else {
-        c.activityNotifier.taskReplied(r.serverId, r.taskId, r.profile, r.title, sent = true)
+      val outcome = ServerLink(c.http, c.store, c.connection).use(server) { api -> KanbanApi(api).answerOnce(r.taskId, r.text, r.question) }
+      when (outcome) {
+        null -> {
+          // Signed out or unreachable: retry a little, then say so; the answer is not lost silently.
+          if (runAttemptCount < 2) return Result.retry()
+          c.activityNotifier.taskReplied(r.serverId, r.taskId, r.profile, r.title, sent = false)
+        }
+        KanbanApi.Answered.SENT, KanbanApi.Answered.ALREADY_SENT ->
+          c.activityNotifier.taskReplied(r.serverId, r.taskId, r.profile, r.title, sent = true)
+        KanbanApi.Answered.MOVED_ON -> c.activityNotifier.taskReplied(
+          r.serverId, r.taskId, r.profile, r.title, sent = false,
+          detail = com.jeiel85.caduceus.AppLocale.wrap(applicationContext).getString(R.string.notif_task_reply_stale),
+        )
       }
       Result.success()
     } catch (e: kotlinx.coroutines.CancellationException) {
