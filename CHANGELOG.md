@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.11.0 - 2026-12-01
+
+- New: drag a message to the left to reply, as in Telegram and WhatsApp. A reply arrow slides in from the right and fills in with a firm tick at the trigger point; let go there to reply, or come back before letting go to cancel. Works on your messages and the bot's (once an answer has finished), in older sessions too. The reply arrow and the tap menu stay; screen readers get the same "Reply" action.
+- New: tap a quote, in a sent bubble or in the bar above the message box, to scroll to the quoted message; it flashes briefly. A quote whose message is not loaded (an older session not opened yet, or a Telegram message) says so.
+- New: Share a message to another app, from the share icon under a bot message or the menu of your own message.
+
 ## v0.10.1 - 2026-12-01
 
 - Fix: a cron run that Hermes skipped because nothing changed (for example an unchanged "GitHub CI 감시" monitor tick) no longer raises a "Run finished" alert with nothing in it. Newer Hermes records such a tick as an empty session ended `cron_suppressed` instead of a `no_change` output doc, and the app did not recognise it as quiet. In the job's run history the tick now shows as "Nothing delivered" and no longer opens an empty conversation. Runs that report something, and failed runs, are alerted as before.

@@ -79,6 +79,8 @@
   <string name="chat_reply">Reply</string>
   <string name="chat_reply_cancel">Cancel reply</string>
   <string name="chat_quote_you">You</string>
+  <string name="chat_share">Share</string>
+  <string name="chat_quote_missing">The quoted message is not on this screen.</string>
   <string name="chat_reconnect">Connection lost. Reconnecting…</string>
   <string name="chat_empty_hint">Ask anything. Your agent runs on your server with its own tools, skills and memory.</string>
   <string name="approval_title">Approval needed</string>

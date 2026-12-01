@@ -1,0 +1,1 @@
+Drag a message to the left to reply, for your messages and the bot's answers; past the trigger point a tick confirms it. Tap a quote, in a bubble or above the message box, to jump to the quoted message, which flashes briefly. Messages can now be shared to other apps.
