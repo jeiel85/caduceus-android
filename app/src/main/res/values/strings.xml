@@ -284,6 +284,7 @@
   <string name="watch_cron_cancelled">Run cancelled</string>
   <string name="settings_notifications">Notifications</string>
   <string name="settings_notif_cron">Cron job results</string>
+  <string name="settings_notif_last_check">Last background check: %1$s</string>
   <string name="settings_notif_cron_caption">Checks the saved servers about every 15 minutes and notifies finished cron runs. Android may check later while the phone is idle. Servers reached through an SSH tunnel are not checked.</string>
   <string name="settings_notif_cron_off">Off. Approval, question and reply alerts still appear while a chat is open.</string>
   <string name="settings_notif_blocked">Notifications for Caduceus are turned off in Android settings.</string>

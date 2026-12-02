@@ -581,9 +581,12 @@ private fun MessageRow(
 
 /** The system share sheet for a message's words, to send them on to another app. */
 private fun shareText(context: android.content.Context, text: String) {
-  val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text)
+  val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, shareable(text))
   context.startActivity(android.content.Intent.createChooser(send, null))
 }
+
+/** An intent carries about 1 MB at most; a longer message is cut rather than crashing the share. */
+internal fun shareable(text: String, max: Int = 100_000): String = if (text.length <= max) text else text.take(max) + "\n…"
 
 /** A message the list just scrolled to (a tapped quote's original): a tint that fades away. */
 @Composable

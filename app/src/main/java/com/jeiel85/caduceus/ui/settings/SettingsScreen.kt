@@ -198,6 +198,14 @@ private fun NotificationSettings() {
     stringResource(if (tasks) R.string.settings_notif_tasks_caption else R.string.settings_notif_tasks_off),
     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
   )
+  // Android decides when the check really runs; without this the user cannot tell a late check from a quiet server.
+  val checked = remember { WatchPrefs.lastCheckedMs(context) }
+  if ((cron || tasks) && checked > 0) {
+    Text(
+      stringResource(R.string.settings_notif_last_check, android.text.format.DateUtils.getRelativeTimeSpanString(checked, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS).toString()),
+      style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline, modifier = Modifier.padding(top = 4.dp),
+    )
+  }
   if (!allowed) {
     Text(
       stringResource(R.string.settings_notif_blocked), style = MaterialTheme.typography.bodySmall,

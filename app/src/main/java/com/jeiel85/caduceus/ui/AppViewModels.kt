@@ -99,6 +99,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     c.store.remove(id)
     c.botNames.forget(id)
     c.activityNotifier.forgetServer(id)
+    c.alertHistory.forgetServer(id)
     c.store.activeServerId?.let { next -> c.store.get(next)?.let { connect(it) } }
   }
 
@@ -222,7 +223,11 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
         ?.let { next[name] = it.asImageBitmap(); read[name] = it }
     }
     // Kept on the phone for notifications raised while the app is closed, under the server it came from.
-    if (server != null) read.forEach { (p, b) -> cacheAvatar(server, p, b, since = startedAt) }
+    if (server != null) {
+      read.forEach { (p, b) -> cacheAvatar(server, p, b, since = startedAt) }
+      // Bots deleted on the server keep no picture here. Only with a list in hand: an empty one is a failed load.
+      if (names.isNotEmpty()) avatarCache.withLock { withContext(Dispatchers.IO) { c.botAvatars.keepOnly(server, names.toSet()) } }
+    }
     if (c.store.activeServerId != server) return@launch
     // A picture changed or removed in the app while this load ran is newer than what the load read.
     // Read only now, with no suspension before the update: an edit made during the cache writes counts too.

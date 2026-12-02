@@ -47,6 +47,7 @@ class ActivityWorker(context: Context, params: WorkerParameters) : CoroutineWork
           .forEach { c.activityNotifier.task(server.id, server.name, it) }
       },
     ).run { isStopped }
+    WatchPrefs.checkedNow(applicationContext)
     ntfyCleanup()
     return Result.success()
   }
@@ -66,6 +67,12 @@ object WatchPrefs {
   private const val KEY_KANBAN = "watch_kanban"
   private const val KEY_ALERT_DIR = "watch_alert_dir"
 
+  private const val KEY_CHECKED = "watch_checked_ms"
+
+  /** When the background check last ran to its end (0: never): Android may run it much later than every 15 minutes. */
+  fun lastCheckedMs(context: Context) = context.container.settings.getLong(KEY_CHECKED, 0L)
+  fun checkedNow(context: Context) = context.container.settings.edit().putLong(KEY_CHECKED, System.currentTimeMillis()).apply()
+
   fun cronAlerts(context: Context) = context.container.settings.getBoolean(KEY_CRON, true)
 
   /** Kanban cards a bot finished, asked about or stopped (D-022). */
@@ -74,9 +81,14 @@ object WatchPrefs {
   fun setKanbanAlerts(context: Context, on: Boolean) {
     context.container.settings.edit().putBoolean(KEY_KANBAN, on).apply()
     // Turned back on later: what changed in between is not news.
-    if (!on) baselines(context).edit().apply {
-      baselines(context).all.keys.filter { it.startsWith(ActivityCheck.KANBAN_PREFIX) }.forEach(::remove)
-    }.apply()
+    if (!on) {
+      baselines(context).edit().apply {
+        baselines(context).all.keys.filter { it.startsWith(ActivityCheck.KANBAN_PREFIX) }.forEach(::remove)
+      }.apply()
+      // Alerts already up belong to the switch that was just turned off.
+      val nm = context.getSystemService(android.app.NotificationManager::class.java)
+      nm.activeNotifications.filter { it.tag == com.jeiel85.caduceus.ui.notify.ActivityNotifier.TAG_TASK }.forEach { nm.cancel(it.tag, it.id) }
+    }
     ActivityScheduler.sync(context)
   }
 

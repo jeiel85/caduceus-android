@@ -279,6 +279,7 @@
   <string name="watch_cron_cancelled">실행이 취소됐습니다</string>
   <string name="settings_notifications">알림</string>
   <string name="settings_notif_cron">크론 작업 결과 알림</string>
+  <string name="settings_notif_last_check">마지막 백그라운드 확인: %1$s</string>
   <string name="settings_notif_cron_caption">저장한 서버의 크론 작업을 약 15분마다 확인해 끝난 실행을 알립니다. 휴대폰이 절전 중이면 더 늦게 확인될 수 있습니다. SSH 터널로 연결하는 서버는 확인하지 않습니다.</string>
   <string name="settings_notif_cron_off">꺼져 있습니다. 대화를 열어 둔 동안의 승인·질문·답변 알림은 그대로 옵니다.</string>
   <string name="settings_notif_blocked">Android 설정에서 Caduceus 알림이 꺼져 있습니다.</string>

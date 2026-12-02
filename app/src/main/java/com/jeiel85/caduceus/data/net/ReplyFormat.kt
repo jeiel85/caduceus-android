@@ -27,6 +27,17 @@ object ReplyFormat {
     RegexOption.DOT_MATCHES_ALL,
   )
 
+  private val previewPointer = Regex("^\\[Replying to.*?: \".*?\"]\\s+", RegexOption.DOT_MATCHES_ALL)
+
+  /**
+   * A list preview of a user message without its reply pointer. The server cuts and flattens previews, so the
+   * pointer may be on one line or unfinished; an unfinished one leaves nothing of the user's own words to show.
+   */
+  fun preview(text: String): String = when {
+    !text.startsWith("[Replying to") -> text
+    else -> previewPointer.find(text)?.let { text.substring(it.range.last + 1) }.orEmpty()
+  }
+
   /** A stored user message split into the quote it answers (if it starts with a reply pointer) and the user's own words. */
   fun parse(text: String): Pair<ReplyQuote?, String> {
     val m = pointer.find(text) ?: return null to text

@@ -115,7 +115,13 @@ class KanbanViewModel(app: Application) : AndroidViewModel(app) {
   private suspend fun load() {
     val gen = generation
     runCatching { withApi { it.board() } }
-      .onSuccess { b -> if (gen == generation) _state.update { it.copy(board = b, loading = false, error = null, unavailable = false) } }
+      .onSuccess { b ->
+        if (gen != generation) return@onSuccess
+        val wasMissing = _state.value.unavailable
+        _state.update { it.copy(board = b, loading = false, error = null, unavailable = false) }
+        // The plugin appeared (installed since, or the first answer was a passing 404): watch it again.
+        if (wasMissing && watchers > 0 && watchJob?.isActive != true) restartWatch()
+      }
       .onFailure { e ->
         if (gen != generation) return@onFailure
         val missing = e is ApiException && e.code == 404
@@ -146,6 +152,8 @@ class KanbanViewModel(app: Application) : AndroidViewModel(app) {
     watchJob = viewModelScope.launch {
       var backoff = 2_000L
       while (true) {
+        // A server without the kanban plugin has no events to wait for; a later successful load starts this again.
+        if (_state.value.unavailable) return@launch
         val closed = kotlinx.coroutines.CompletableDeferred<Unit>()
         val socket: WebSocket? = runCatching {
           val since = _state.value.board?.latestEventId

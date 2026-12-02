@@ -115,6 +115,12 @@ class AlertHistory(private val prefs: SharedPreferences, private val now: () -> 
 
   @Synchronized fun clear() = save(emptyList())
 
+  /** [serverId] was removed from this phone: what it said goes with it (nothing here can be opened any more). */
+  @Synchronized fun forgetServer(serverId: String) {
+    val kept = _entries.value.filter { it.serverId != serverId }
+    if (kept.size != _entries.value.size) save(kept)
+  }
+
   /** Everything recorded so far counts as seen (the center was opened or left). */
   @Synchronized fun markAllRead() {
     pruneExpired()

@@ -167,10 +167,12 @@ private fun BotImage(ref: MediaRef) {
     }
     return
   }
-  val shown by produceState<Shown>(MediaCache.get(ref.source)?.let { Shown.Ready(it) } ?: Shown.Loading, ref.source) {
+  // The same path on another server is another picture.
+  val key = if (ref.remote) ref.source else context.container.store.activeServerId.orEmpty() + "|" + ref.source
+  val shown by produceState<Shown>(MediaCache.get(key)?.let { Shown.Ready(it) } ?: Shown.Loading, key) {
     if (value is Shown.Ready) return@produceState
     val bitmap = withContext(Dispatchers.IO) { runCatching { load(context.applicationContext, ref) }.getOrNull() }
-    value = if (bitmap == null) Shown.Failed else { MediaCache.put(ref.source, bitmap); Shown.Ready(bitmap) }
+    value = if (bitmap == null) Shown.Failed else { MediaCache.put(key, bitmap); Shown.Ready(bitmap) }
   }
   when (val s = shown) {
     Shown.Loading -> Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }

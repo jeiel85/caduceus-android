@@ -90,7 +90,10 @@ class HermesApi(private val http: OkHttpClient, private val origin: HttpUrl, pri
   }
 
   private fun searchAllProfiles(query: String, limit: Int): SessionPage {
-    val hits = profiles().flatMap { p -> sessions(p.name, limit, query).items.map { if (it.profile == null) it.copy(profile = p.name) else it } }
+    // One profile whose store cannot be searched must not hide what the others found.
+    val found = profiles().map { p -> runCatching { sessions(p.name, limit, query).items.map { if (it.profile == null) it.copy(profile = p.name) else it } } }
+    if (found.isNotEmpty() && found.all { it.isFailure }) throw found.first().exceptionOrNull()!!
+    val hits = found.flatMap { it.getOrDefault(emptyList()) }
     return SessionPage(hits.distinctBy { it.key }.sortedByDescending { it.lastActiveEpochSec }.take(limit), null)
   }
 
@@ -346,7 +349,7 @@ internal fun parseSessions(body: String, searched: Boolean): SessionPage {
     SessionSummary(
       id = it.optString("id").ifEmpty { it.optString("session_id") },
       title = it.optStringOrNull("title").orEmpty(),
-      preview = (it.optStringOrNull("preview") ?: it.optStringOrNull("snippet")).orEmpty(),
+      preview = ReplyFormat.preview((it.optStringOrNull("preview") ?: it.optStringOrNull("snippet")).orEmpty()),
       startedAtEpochSec = started,
       messageCount = it.optInt("message_count"),
       source = it.optString("source"),

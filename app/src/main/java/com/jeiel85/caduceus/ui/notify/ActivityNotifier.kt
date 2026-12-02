@@ -452,7 +452,8 @@ class ActivityNotifier(
     const val TAG_CRON = "cron"
     const val TAG_PUSH = "push"
     const val TAG_ALERT = "alert"
-    const val TAG_INPUT = "input"
+    /** Not [InputNotifier.TAG]: those are cleared when the app starts, and this alert can still be answered then (it reopens the chat). */
+    const val TAG_INPUT = "input_hook"
     const val TAG_TASK = "task"
     /** A sent answer's confirmation goes away by itself after this long. */
     private const val SENT_TIMEOUT_MS = 8_000L
