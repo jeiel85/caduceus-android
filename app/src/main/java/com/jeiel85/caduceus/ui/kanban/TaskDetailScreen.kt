@@ -105,7 +105,7 @@ fun TaskDetailScreen(
   actions: TaskActions,
 ) {
   val snack = remember { SnackbarHostState() }
-  LaunchedEffect(toast) { toast?.let { onToastShown(); snack.showSnackbar(it) } }
+  LaunchedEffect(toast) { toast?.let { snack.showSnackbar(it); onToastShown() } }
   val task = state.detail?.task
   var menu by remember { mutableStateOf(false) }
   var dialog by remember { mutableStateOf<Dialog?>(null) }

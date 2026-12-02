@@ -98,6 +98,7 @@ if os.environ.get("FAKE_NTFY_OWN") in ENV:
 ENV_LOCKED = os.environ.get("FAKE_ENV_LOCKED")
 # Photos queued per live session by `image.attach_bytes` until the next prompt.
 ATTACHED = {}
+TURNS = {}
 
 
 # Korean canned content for screenshots: FAKE_LANG=ko python fake_hermes.py
@@ -460,6 +461,11 @@ async def gateway_ws(req):
         await send({"jsonrpc": "2.0", "method": "event", "params": {"type": t, "session_id": sid, **({"payload": payload} if payload is not None else {})}})
 
     async def run_turn(sid, text):
+        # One turn at a time per session: a prompt sent during a turn runs after it (busy_input_mode "queue").
+        async with TURNS.setdefault(sid, asyncio.Lock()):
+            await one_turn(sid, text)
+
+    async def one_turn(sid, text):
         turn = secrets.token_hex(8)
         await event("message.start", sid, {"turn_id": turn})
         await event("session.title", sid, {"title": text[:40]})
@@ -528,7 +534,12 @@ async def gateway_ws(req):
             await send({"jsonrpc": "2.0", "id": mid, "result": {"attached": True, "count": len(ATTACHED[p.get("session_id")]), "bytes": len(raw),
                                                                  "text": "[User attached image: upload_%d.jpg]" % len(raw)}})
         elif method == "prompt.submit":
-            await send({"jsonrpc": "2.0", "id": mid, "result": {"status": "streaming"}})
+            if os.environ.get("FAKE_BUSY_REFUSES") and p["session_id"] in TURNS and TURNS[p["session_id"]].locked():
+                # An older Hermes: no message while a turn runs.
+                await send({"jsonrpc": "2.0", "id": mid, "error": {"code": 4009, "message": "session busy"}})
+                continue
+            queued = p["session_id"] in TURNS and TURNS[p["session_id"]].locked()
+            await send({"jsonrpc": "2.0", "id": mid, "result": {"status": "queued" if queued else "streaming"}})
             sent = ATTACHED.pop(p["session_id"], [])
             PROMPTS.append(p.get("text", ""))
             # A reply's quoted message must not steer the canned answer ("ask", "rm " inside the quote).

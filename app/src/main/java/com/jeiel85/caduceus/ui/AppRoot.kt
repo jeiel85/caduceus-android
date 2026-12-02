@@ -337,8 +337,9 @@ private fun MainScaffold(
   val renamed = stringResource(R.string.chats_renamed)
   val deleted = stringResource(R.string.chats_deleted)
   val snack = remember { SnackbarHostState() }
-  LaunchedEffect(toast) { toast?.let { dash.consumeToast(); snack.showSnackbar(it) } }
-  LaunchedEffect(kanbanToast) { kanbanToast?.let { kanban.consumeToast(); snack.showSnackbar(it) } }
+  // Consumed after it was shown: consuming first changes this effect's key, which cancels the snackbar at once.
+  LaunchedEffect(toast) { toast?.let { snack.showSnackbar(it); dash.consumeToast() } }
+  LaunchedEffect(kanbanToast) { kanbanToast?.let { snack.showSnackbar(it); kanban.consumeToast() } }
   val active = servers.firstOrNull { it.id == main.activeId }
   // Cron results are notified from the background (on by default), so ask for the permission once here.
   val askNotifications = com.jeiel85.caduceus.ui.notify.rememberNotificationAsk()
@@ -471,7 +472,7 @@ private fun MainScaffold(
           }
           com.jeiel85.caduceus.ui.kanban.KanbanScreen(
             kanbanState, overview.profiles, taskGroup, onGroup = { taskGroup = it }, onRefresh = { kanban.refresh() },
-            onOpen = { go(Route.Task(it.id)) },
+            onOpen = { go(Route.Task(it.id)) }, tabs = pager,
           )
         }
         Tab.CRON -> {
@@ -513,7 +514,7 @@ fun failureText(f: LinkState.Failed): String = when (f.code) {
 private fun AdminRoute(page: AdminPage, main: MainViewModel, dash: DashboardViewModel, admin: AdminViewModel, onBack: () -> Unit, go: (Route) -> Unit) {
   val snack = remember { SnackbarHostState() }
   val toast by admin.toast.collectAsStateWithLifecycle()
-  LaunchedEffect(toast) { toast?.let { admin.consumeToast(); snack.showSnackbar(it) } }
+  LaunchedEffect(toast) { toast?.let { snack.showSnackbar(it); admin.consumeToast() } }
   Box(Modifier.fillMaxSize()) {
     when (page) {
       AdminPage.USAGE -> {

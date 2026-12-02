@@ -261,6 +261,13 @@ class RefinementTest {
     assertNull(ChatViewModel.lastAnswer(org.json.JSONArray()))
   }
 
+  @Test fun onlySessionBusyHoldsAMessageForLater() {
+    fun rpc(code: Int) = com.jeiel85.caduceus.data.net.RpcException("refused", code)
+    assertTrue("an older Hermes takes no message during a turn: it waits for the turn's end", ChatViewModel.busyRefusal(rpc(4009)))
+    assertFalse("any other refusal is an error to show", ChatViewModel.busyRefusal(rpc(4002)))
+    assertFalse(ChatViewModel.busyRefusal(java.io.IOException("closed")))
+  }
+
   @Test fun refusedResumeStopsReconnecting() {
     fun rpc(code: Int) = com.jeiel85.caduceus.data.net.RpcException("refused", code)
     assertEquals(ChatViewModel.KANBAN_OWNED, ChatViewModel.finalCode(rpc(4132)))

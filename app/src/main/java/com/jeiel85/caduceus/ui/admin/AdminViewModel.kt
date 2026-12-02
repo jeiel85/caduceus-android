@@ -51,8 +51,20 @@ class AdminViewModel(app: Application) : AndroidViewModel(app) {
 
   init {
     viewModelScope.launch {
-      connection.state.collect { if (it is LinkState.Online) loadPairing() }
+      var serverId: String? = null
+      connection.state.collect {
+        if (it !is LinkState.Online) return@collect
+        // Another server: what was loaded describes the previous one.
+        if (serverId != null && serverId != it.server.id) reset()
+        serverId = it.server.id
+        loadPairing()
+      }
     }
+  }
+
+  private fun reset() {
+    usage.value = Section(); system.value = Section(); platforms.value = Section(); pairing.value = Section()
+    skills.value = Section(); skillsProfile.value = null; mcp.value = Section(); logs.value = Section()
   }
 
   private fun <T> load(target: MutableStateFlow<Section<T>>, block: (HermesApi) -> T) = viewModelScope.launch {

@@ -18,6 +18,7 @@ import com.jeiel85.caduceus.data.ssh.SshTunnel
 import com.jeiel85.caduceus.data.store.Secret
 import com.jeiel85.caduceus.data.store.ServerStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -149,7 +150,10 @@ class Connection(private val baseHttp: OkHttpClient, private val store: ServerSt
         query.forEach { (k, v) -> addQueryParameter(k, v) }
       }.build().toString().replaceFirst("http", "ws")
       val request = okhttp3.Request.Builder().url(url).apply { headers.forEach { (k, v) -> header(k, v) } }.build()
-      client.newBuilder().followRedirects(false).followSslRedirects(false).build().newWebSocket(request, listener)
+      val ws = client.newBuilder().followRedirects(false).followSslRedirects(false).build().newWebSocket(request, listener)
+      // Cancelled while the ticket was fetched: the caller never gets this socket, so nobody else would close it.
+      if (!isActive) ws.cancel()
+      ws
     }
   }
 

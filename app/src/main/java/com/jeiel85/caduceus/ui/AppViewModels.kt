@@ -308,7 +308,7 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
   }
 
   fun cronAction(job: CronJob, action: String, doneMessage: String? = null) = viewModelScope.launch {
-    runCatching { withApi { it.cronAction(job.id, action) } }
+    runCatching { withApi { it.cronAction(job.id, action, job.profile) } }
       .onSuccess { doneMessage?.let { _toast.value = it }; refreshOverview() }
       .onFailure { e -> _toast.value = e.message }
   }

@@ -98,6 +98,8 @@ class ChatViewModel(
   private var arrivals: List<ThreadBlock> = emptyList()
   /** The session's own transcript was read (arrival rows alone do not count). */
   private var transcriptLoaded = false
+  /** Prompts an older Hermes refused while a turn ran ("session busy"); sent in order once the turn ends. */
+  private val held = ArrayDeque<String>()
   private var listeners: Job? = null
   private var retryJob: Job? = null
   private var attempt = 0
@@ -167,6 +169,7 @@ class ChatViewModel(
         onServerRequest(ServerRequest(r.opt("id").toString(), r.optString("method"), r.optJSONObject("params") ?: JSONObject()))
       }
       if (history != null) transcriptLoaded = true
+      if (!running) drainHeld()
       attempt = 0
     }
     result.onFailure { e ->
@@ -240,11 +243,16 @@ class ChatViewModel(
    * Sends [text] with [images] (docs/DECISIONS.md D-018): each photo is queued on the live session
    * (`image.attach_bytes`), then the prompt takes everything queued. A photo alone goes with
    * [photoOnlyText], since a prompt needs words. A [reply] goes in front of the words as Hermes' reply pointer (D-019).
+   *
+   * A message can go out while the bot is still working, as in Telegram (D-024): Hermes redirects the
+   * running turn or runs the message after it (its `busy_input_mode`). An older Hermes answers
+   * "session busy" instead; then the message waits here and goes out when the turn ends.
    */
   fun send(text: String, images: List<PreparedImage> = emptyList(), photoOnlyText: String = "", reply: ReplyQuote? = null) {
     val sid = liveSid ?: return
     val trimmed = text.trim().ifEmpty { if (images.isEmpty()) return else photoOnlyText.ifEmpty { "(photo)" } }
     val prompt = reply?.let { ReplyFormat.compose(it, trimmed) } ?: trimmed
+    val duringTurn = _state.value.busy
     _state.update {
       it.copy(
         messages = it.messages + ChatMessage("u-${System.nanoTime()}", Role.USER, trimmed, images = images.map(PreparedImage::thumb), reply = reply),
@@ -256,8 +264,32 @@ class ChatViewModel(
         images.forEach { img ->
           socket?.call("image.attach_bytes", JSONObject().put("session_id", sid).put("filename", "photo.jpg").put("ext", ".jpg").put("content_base64", base64(img.jpeg)), ATTACH_TIMEOUT_MS)
         }
-        socket?.call("prompt.submit", JSONObject().put("session_id", sid).put("text", prompt))
-      }.onFailure { e -> _state.update { it.copy(busy = false, error = e.message) } }
+        submit(sid, prompt)
+        // A turn that ended while this was on its way has nothing left to end the wait.
+        if (!_state.value.busy) drainHeld()
+      }.onFailure { e ->
+        // During a turn the bot is still working whatever became of this message: its own events end `busy`.
+        _state.update { it.copy(busy = if (duringTurn) it.busy else false, error = e.message) }
+      }
+    }
+  }
+
+  private suspend fun submit(sid: String, prompt: String) {
+    try {
+      socket?.call("prompt.submit", JSONObject().put("session_id", sid).put("text", prompt))
+    } catch (e: RpcException) {
+      if (!busyRefusal(e)) throw e
+      held.addLast(prompt)
+    }
+  }
+
+  /** The turn ended: the next message that waited for it goes out (it starts a turn of its own). */
+  private fun drainHeld() {
+    val sid = liveSid ?: return
+    val next = held.removeFirstOrNull() ?: return
+    _state.update { it.copy(busy = true) }
+    viewModelScope.launch {
+      runCatching { submit(sid, next) }.onFailure { e -> _state.update { it.copy(busy = false, error = e.message) } }
     }
   }
 
@@ -353,6 +385,7 @@ class ChatViewModel(
           }
           st.copy(messages = msgs, busy = false, thinking = false, status = null, error = if (failed) finalText else st.error)
         }
+        drainHeld()
         if (!foreground.value) {
           val reply = _state.value.messages.lastOrNull { it.role == Role.ASSISTANT }?.text.orEmpty()
           // A failed turn's text is the error itself; a finished one may have streamed without a final copy.
@@ -373,7 +406,10 @@ class ChatViewModel(
           )
         }
       }
-      "error" -> _state.update { it.copy(error = p.optString("message").ifEmpty { p.toString() }, busy = false) }
+      "error" -> {
+        _state.update { it.copy(error = p.optString("message").ifEmpty { p.toString() }, busy = false) }
+        drainHeld()
+      }
     }
   }
 
@@ -413,6 +449,10 @@ class ChatViewModel(
     const val RESUME_REFUSED = "resume_refused"
     /** `tui_gateway/methods_session.py` `_resume_guard`: refusals that a retry cannot change. */
     private const val RPC_KANBAN_OWNED = 4132
+    /** `prompt.submit` on a Hermes that takes no message while a turn runs. */
+    private const val RPC_SESSION_BUSY = 4009
+
+    fun busyRefusal(e: Throwable): Boolean = e is RpcException && e.code == RPC_SESSION_BUSY
     private const val RPC_RESUME_TOO_LARGE = 4130
     /** Messages read for a kanban run shown read-only: its end, as an older block in a bot's conversation shows. */
     private const val TRANSCRIPT_MESSAGES = 60

@@ -50,6 +50,13 @@ class CoreLogicTest {
     assertEquals(listOf(MdBlock.Code("", "streaming…")), blocks)
   }
 
+  @Test fun bareLinksEndWhereTheAddressDoes() {
+    assertEquals("https://a.example/x", MarkdownParser.bareUrl("https://a.example/x을"))
+    assertEquals("https://a.example/x", MarkdownParser.bareUrl("https://a.example/x."))
+    assertEquals("https://a.example/x?q=1", MarkdownParser.bareUrl("https://a.example/x?q=1,"))
+    assertEquals("https://a.example/a.b", MarkdownParser.bareUrl("https://a.example/a.b"))
+  }
+
   @Test fun originNormalization() {
     assertEquals("https://host.ts.net:9443/", Connection.normalizeOrigin("host.ts.net:9443")?.toString())
     assertEquals("http://100.1.2.3:9119/", Connection.normalizeOrigin(" http://100.1.2.3:9119/login?x=1 ")?.toString())

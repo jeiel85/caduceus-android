@@ -714,7 +714,8 @@ private fun Composer(
           voice.phase == VoicePhase.RECORDING ->
             FilledIconButton(onClick = voice.finish, modifier = Modifier.size(52.dp)) { Icon(Icons.Filled.Check, stringResource(R.string.chat_voice_done)) }
           voice.phase == VoicePhase.TRANSCRIBING -> Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) }
-          busy -> FilledIconButton(onClick = onStop, modifier = Modifier.size(52.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+          // While the bot works: Stop, or with something typed, send it on top (D-024).
+          busy && !send -> FilledIconButton(onClick = onStop, modifier = Modifier.size(52.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
             Icon(Icons.Filled.Stop, stringResource(R.string.chat_stop), tint = MaterialTheme.colorScheme.onErrorContainer)
           }
           // Nothing typed: the same place starts a voice message, as in Telegram.

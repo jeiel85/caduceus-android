@@ -85,6 +85,9 @@ fun ConnectScreen(
 ) {
   // Survive rotation (rememberSaveable); passwords, keys and proxy headers stay in memory only so
   // they never land in the saved-state Bundle.
+  // A new server keeps one id however often the form is sent: a second try after a failed one replaces
+  // the first instead of leaving it in the list.
+  val newId = rememberSaveable { java.util.UUID.randomUUID().toString() }
   var name by rememberSaveable { mutableStateOf(existing?.name ?: "Hermes") }
   var address by rememberSaveable { mutableStateOf(existing?.baseUrl ?: "") }
   var user by rememberSaveable { mutableStateOf(existing?.username ?: "") }
@@ -304,7 +307,7 @@ fun ConnectScreen(
             remoteHost = remoteHost.trim().ifEmpty { "127.0.0.1" }, remotePort = remotePort.toIntOrNull() ?: 9119,
             hostKeyFingerprint = hostKey,
           ) else null
-          val base = existing ?: ServerConfig(name = "", baseUrl = "", username = "")
+          val base = existing ?: ServerConfig(id = newId, name = "", baseUrl = "", username = "")
           onSubmit(
             ServerDraft(
               config = base.copy(

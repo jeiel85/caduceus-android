@@ -147,7 +147,14 @@ class HermesApi(private val http: OkHttpClient, private val origin: HttpUrl, pri
     return JSONObject(post("/api/audio/transcribe$q", body)).optString("transcript").trim()
   }
 
-  fun cronAction(jobId: String, action: String) { post("/api/cron/jobs/" + enc(jobId) + "/" + enc(action), JSONObject()) }
+  /**
+   * `pause` / `resume` / `trigger`. [profile] owns the job: without it an older server acts on its own
+   * profile's jobs only (a newer one takes it as a hint and finds the owner itself).
+   */
+  fun cronAction(jobId: String, action: String, profile: String? = null) {
+    val q = if (profile.isNullOrBlank()) "" else "?profile=" + enc(profile)
+    post("/api/cron/jobs/" + enc(jobId) + "/" + enc(action) + q, JSONObject())
+  }
 
   /** Single-use 30 s ticket for the `/api/ws` upgrade (`POST /api/auth/ws-ticket`). */
   fun wsTicket(): String = JSONObject(post("/api/auth/ws-ticket", JSONObject())).getString("ticket")
