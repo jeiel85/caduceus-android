@@ -33,6 +33,9 @@ class QuoteSeekTest {
   private fun block(n: Int, text: String) =
     ThreadBlock("b$n", n.toDouble(), ThreadBlock.Kind.CHAT, "page $n", listOf(StoredMessage(Role.ASSISTANT, text, n.toDouble())))
 
+  /** Lets the search run on: after asking for a page it waits a moment for the load to show. */
+  private fun settle() = repeat(QuoteJump.MAX_PAGES + 2) { rule.mainClock.advanceTimeBy(600); rule.waitForIdle() }
+
   private fun show(pages: List<ThreadBlock>): () -> Int {
     var loads = 0
     var history by mutableStateOf(emptyList<ThreadBlock>())
@@ -50,7 +53,7 @@ class QuoteSeekTest {
     // Oldest first: the quoted message is two pages up.
     val loads = show(listOf(block(1, "nothing"), block(2, "the old report"), block(3, "something else")))
     rule.onNodeWithText("the old report").performClick()
-    rule.waitForIdle()
+    settle()
     assertEquals(2, loads())
     // Scrolled up to the quoted message: it and the page after it are on screen, the reply that quoted it is below.
     rule.onNodeWithText("the old report").assertIsDisplayed()
@@ -70,16 +73,34 @@ class QuoteSeekTest {
       )
     }
     rule.onNodeWithText("the old report").performClick()
-    rule.waitForIdle()
+    settle()
     assertEquals(1, loads)
     // Not jumped to: the reply is still on screen.
     rule.onNodeWithText("then do that").assertIsDisplayed()
   }
 
+  @Test fun aLoadThatEndsAtOnceStillEndsTheSearch() {
+    // Offline: "load older" returns without anything changing on screen.
+    var loads = 0
+    rule.setContent {
+      ChatScreen(
+        state = ChatUiState(messages = listOf(reply), connecting = false), onBack = {}, onSend = { _, _, _, _ -> }, onStop = {}, onApproval = {},
+        hasOlder = true, onLoadOlder = { loads++ },
+      )
+    }
+    rule.onNodeWithText("the old report").performClick()
+    settle()
+    assertEquals(QuoteJump.MAX_PAGES, loads)
+    // The search ended: the same quote can be tapped again.
+    rule.onNodeWithText("the old report").performClick()
+    settle()
+    assertEquals(QuoteJump.MAX_PAGES * 2, loads)
+  }
+
   @Test fun aQuoteThatIsNowhereStopsAfterAFewPages() {
     val loads = show((1..20).map { block(it, "nothing $it") })
     rule.onNodeWithText("the old report").performClick()
-    rule.waitForIdle()
+    settle()
     assertEquals(QuoteJump.MAX_PAGES, loads())
   }
 }
