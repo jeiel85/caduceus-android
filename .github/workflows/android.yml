@@ -80,6 +80,13 @@ jobs:
           [ "$COUNT" = 1 ] || { echo "::error::app/build.gradle.kts sets versionName $COUNT times"; exit 1; }
           NAME="$(sed -n 's/^ *versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)"
           [ "v$NAME" = "$GITHUB_REF_NAME" ] || { echo "::error::versionName $NAME does not match tag $GITHUB_REF_NAME"; exit 1; }
+          # versionCode: set once, and above the latest release's (Play refuses a repeated code; a merge can bring back an old one).
+          CODES="$(grep -c '^ *versionCode = ' app/build.gradle.kts)"
+          [ "$CODES" = 1 ] || { echo "::error::app/build.gradle.kts sets versionCode $CODES times"; exit 1; }
+          CODE="$(sed -n 's/^ *versionCode = \([0-9]*\).*/\1/p' app/build.gradle.kts)"
+          LAST="$(curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/update.json" | python3 -c 'import json,sys; print(int(json.load(sys.stdin)["versionCode"]))')"
+          [ -n "$LAST" ] || { echo "::error::could not read the latest release's update.json"; exit 1; }
+          [ "$CODE" -gt "$LAST" ] || { echo "::error::versionCode $CODE is not above the latest release's $LAST"; exit 1; }
 
       # Two keys, one per channel (docs/DECISIONS.md D-004).
       - name: Restore release keystores

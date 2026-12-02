@@ -41,6 +41,9 @@ object BotThread {
   /** A conversation idle longer than this is not continued: the next message starts a new one. */
   const val CONTINUE_WINDOW_SEC = 12 * 3600.0
 
+  /** How long an open conversation waits before looking for arrivals again: [pollMs], doubled per failed look in a row, up to five minutes. */
+  fun pollDelay(pollMs: Long, failures: Int): Long = (pollMs shl failures.coerceIn(0, 4)).coerceAtMost(maxOf(pollMs, 300_000L))
+
   /**
    * Sources whose sessions are never continued here. `kanban`: a card's worker run; Hermes'
    * `session.resume` refuses it (error 4132, hermes_cli/kanban_resume_guard.py) so the dispatcher
@@ -141,7 +144,8 @@ object BotThread {
       val lastAlert = mine.maxByOrNull { it.atMs }
       val alertAt = (lastAlert?.atMs ?: 0L) / 1000.0
       val s = seen(p.name)
-      val unread = own.count { it.source != "telegram" && it.lastActiveEpochSec > s } + mine.count { it.atMs / 1000.0 > s }
+      // A kanban worker's run is the Tasks tab's news (its own badge and alerts), not this conversation's.
+      val unread = own.count { it.source != "telegram" && it.source != "kanban" && it.lastActiveEpochSec > s } + mine.count { it.atMs / 1000.0 > s }
       if (lastAlert != null && alertAt > (lastSession?.lastActiveEpochSec ?: 0.0)) {
         BotRow(p, lastAlert.body.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty(), alertAt, unread)
       } else {
@@ -244,10 +248,12 @@ class ThreadViewModel(
   }
 
   private suspend fun watchForArrivals() {
+    var failures = 0
     while (true) {
-      withTimeoutOrNull(pollMs) { nudge.receive() }
+      // A server that keeps failing is asked less often; an alert (the nudge) still looks at once.
+      withTimeoutOrNull(BotThread.pollDelay(pollMs, failures)) { nudge.receive() }
       foreground.first { it }
-      runCatching { checkArrivals() }
+      failures = try { checkArrivals(); 0 } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { failures + 1 }
     }
   }
 

@@ -151,7 +151,9 @@ class PushDetailWorker(context: Context, params: WorkerParameters) : CoroutineWo
         .setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.SECONDS)
         .build()
       // The notification is already up: failing to schedule the fill-in must never lose it.
-      runCatching { WorkManager.getInstance(context).enqueue(request) }
+      // The same event delivered twice (ntfy redelivers) reads once. The body is ntfy's copy, not part of what to read.
+      val name = "push-detail:" + data.keyValueMap.filterKeys { it != BODY }.toSortedMap().toString().hashCode()
+      runCatching { WorkManager.getInstance(context).enqueueUniqueWork(name, androidx.work.ExistingWorkPolicy.KEEP, request) }
         .onFailure { android.util.Log.w("PushDetailWorker", "fill-in not scheduled: ${it.javaClass.simpleName}") }
     }
   }
