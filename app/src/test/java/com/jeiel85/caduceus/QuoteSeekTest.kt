@@ -13,6 +13,7 @@ import com.jeiel85.caduceus.data.model.ChatMessage
 import com.jeiel85.caduceus.data.model.ReplyQuote
 import com.jeiel85.caduceus.data.model.Role
 import com.jeiel85.caduceus.data.model.StoredMessage
+import com.jeiel85.caduceus.data.net.ReplyFormat
 import com.jeiel85.caduceus.ui.chat.ChatScreen
 import com.jeiel85.caduceus.ui.chat.ChatUiState
 import com.jeiel85.caduceus.ui.chat.QuoteJump
@@ -55,6 +56,24 @@ class QuoteSeekTest {
     rule.onNodeWithText("the old report").assertIsDisplayed()
     rule.onNodeWithText("something else").assertIsDisplayed()
     rule.onAllNodesWithText("then do that").assertCountEquals(0)
+  }
+
+  @Test fun aPageThatLandsBelowTheTappedRowIsNotSearched() {
+    // The reply that quotes sits in a history block; the page read next is newer than it and holds the same words.
+    val quoting = ThreadBlock("q", 5.0, ThreadBlock.Kind.CHAT, "page 5", listOf(StoredMessage(Role.USER, ReplyFormat.compose(ReplyQuote("the old report", fromAgent = true), "then do that"), 5.0)))
+    var loads = 0
+    var history by mutableStateOf(listOf(quoting))
+    rule.setContent {
+      ChatScreen(
+        state = ChatUiState(connecting = false), onBack = {}, onSend = { _, _, _, _ -> }, onStop = {}, onApproval = {},
+        history = history, hasOlder = loads == 0, onLoadOlder = { loads++; history = history + block(9, "the old report") },
+      )
+    }
+    rule.onNodeWithText("the old report").performClick()
+    rule.waitForIdle()
+    assertEquals(1, loads)
+    // Not jumped to: the reply is still on screen.
+    rule.onNodeWithText("then do that").assertIsDisplayed()
   }
 
   @Test fun aQuoteThatIsNowhereStopsAfterAFewPages() {

@@ -2,8 +2,11 @@ package com.jeiel85.caduceus.ui.chat
 
 import com.jeiel85.caduceus.data.model.ReplyQuote
 
-/** A message row the chat list can scroll to: its index in the list, who wrote it and the words it shows. */
-data class JumpRow(val index: Int, val fromAgent: Boolean, val text: String)
+/**
+ * A message row the chat list can scroll to: its index in the list, who wrote it and the words it shows.
+ * [id] names the row whatever is loaded around it later (its block and place in it, or the live message's key).
+ */
+data class JumpRow(val index: Int, val fromAgent: Boolean, val text: String, val id: String = "")
 
 /** Tapping a quote scrolls to the message it quotes, as in Telegram. */
 object QuoteJump {

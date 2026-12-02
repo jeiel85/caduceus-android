@@ -129,8 +129,8 @@ import com.jeiel85.caduceus.ui.components.BrandMark
 import com.jeiel85.caduceus.ui.theme.Brand
 import com.jeiel85.caduceus.ui.theme.Mono
 
-/** A tapped quote being looked for: the row it was tapped on, and how many rows were above this session then. */
-private data class Seek(val quote: ReplyQuote, val before: Int, val above: Int)
+/** A tapped quote being looked for, and the id of the row it was tapped on (null: the reply bar's quote). */
+private data class Seek(val quote: ReplyQuote, val rowId: String?)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -205,27 +205,30 @@ fun ChatScreen(
       var i = if (hasOlder) 1 else 0
       history.forEach { b ->
         i++ // the block's label
-        b.messages.forEach { m ->
+        b.messages.forEachIndexed { n, m ->
           val words = if (m.role == Role.USER) ReplyFormat.parse(m.text).second else m.text
-          add(JumpRow(i++, m.role != Role.USER, words))
+          add(JumpRow(i++, m.role != Role.USER, words, id = b.key + "#" + n))
         }
       }
       if (showLive) i++
-      state.messages.forEach { m -> add(JumpRow(i++, m.role != Role.USER, m.text)) }
+      state.messages.forEach { m -> add(JumpRow(i++, m.role != Role.USER, m.text, id = "live#" + m.key)) }
     }
   }
   var flash by remember { mutableStateOf<Int?>(null) }
   LaunchedEffect(flash) { if (flash != null) { kotlinx.coroutines.delay(1400); flash = null } }
   val context = LocalContext.current
   // A quote whose message is further up than what is loaded: older pages are read until it shows (QuoteJump.step).
-  // [Seek.above] is the row count above this session when tapped, so the tapped row is still found after rows are added on top.
+  // The tapped row is found again by its id after each page: older blocks are placed by their start time, so they can
+  // land above or below it.
   var seeking by remember { mutableStateOf<Seek?>(null) }
   val pagesRead = remember { intArrayOf(0) }
   LaunchedEffect(seeking, jumpRows, hasOlder, loadingOlder) {
     val s = seeking ?: return@LaunchedEffect
     if (loadingOlder) return@LaunchedEffect
-    val at = QuoteJump.find(jumpRows, s.quote, s.before + (above - s.above))
-    when (QuoteJump.step(at != null, hasOlder, pagesRead[0])) {
+    // No id: the quote in the reply bar, below every row.
+    val before = if (s.rowId == null) Int.MAX_VALUE else jumpRows.firstOrNull { it.id == s.rowId }?.index
+    val at = before?.let { QuoteJump.find(jumpRows, s.quote, it) }
+    when (if (before == null) QuoteJump.Step.GIVE_UP else QuoteJump.step(at != null, hasOlder, pagesRead[0])) {
       QuoteJump.Step.JUMP -> {
         // Scrolled from [scope]: clearing [seeking] restarts this effect, which would cut the scroll short.
         seeking = null
@@ -242,7 +245,7 @@ fun ChatScreen(
   val jumpTo: (ReplyQuote, Int) -> Unit = { q, before ->
     haptics.tick()
     pagesRead[0] = 0
-    seeking = Seek(q, before, above)
+    seeking = Seek(q, jumpRows.firstOrNull { it.index == before }?.id)
   }
 
   Scaffold(
