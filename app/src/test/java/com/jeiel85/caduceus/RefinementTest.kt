@@ -230,6 +230,44 @@ class RefinementTest {
     assertTrue(retried.none { it })
   }
 
+  @Test fun replyLeftStreamingIsClosedAfterReconnect() {
+    fun msg(key: String, role: com.jeiel85.caduceus.data.model.Role, text: String, streaming: Boolean = false, tools: List<com.jeiel85.caduceus.data.model.ToolCall> = emptyList()) =
+      com.jeiel85.caduceus.data.model.ChatMessage(key, role, text, streaming = streaming, tools = tools)
+    val user = com.jeiel85.caduceus.data.model.Role.USER
+    val bot = com.jeiel85.caduceus.data.model.Role.ASSISTANT
+    val tool = com.jeiel85.caduceus.data.model.ToolCall("t1", "terminal", "ls", done = false)
+    val cut = listOf(msg("u", user, "hi"), msg("a", bot, "Half an ans", streaming = true, tools = listOf(tool)))
+
+    val stored = ChatViewModel.settleStreaming(cut, "Half an answer, whole.")
+    assertEquals("Half an answer, whole.", stored[1].text)
+    assertFalse(stored[1].streaming)
+    assertTrue("a tool the turn left open is over too", stored[1].tools.single().done)
+
+    val kept = ChatViewModel.settleStreaming(cut, null)
+    assertEquals("what had streamed stays when the transcript has no answer", "Half an ans", kept[1].text)
+    assertFalse(kept[1].streaming)
+
+    val empty = listOf(msg("u", user, "hi"), msg("a", bot, "", streaming = true))
+    assertEquals("an empty bubble is not left behind", listOf(empty[0]), ChatViewModel.settleStreaming(empty, null))
+
+    val done = listOf(msg("u", user, "hi"), msg("a", bot, "done"))
+    assertEquals("finished messages are not touched", done, ChatViewModel.settleStreaming(done, "other"))
+  }
+
+  @Test fun lastAnswerIsTheTranscriptsEndOnlyWhenTheBotWroteIt() {
+    fun rows(vararg r: Pair<String, String>) = org.json.JSONArray().apply { r.forEach { put(JSONObject().put("role", it.first).put("text", it.second)) } }
+    assertEquals("B", ChatViewModel.lastAnswer(rows("user" to "q", "assistant" to "A", "tool" to "x", "assistant" to "B")))
+    assertNull("the turn left no answer", ChatViewModel.lastAnswer(rows("assistant" to "old", "user" to "q")))
+    assertNull(ChatViewModel.lastAnswer(org.json.JSONArray()))
+  }
+
+  @Test fun onlySessionBusyHoldsAMessageForLater() {
+    fun rpc(code: Int) = com.jeiel85.caduceus.data.net.RpcException("refused", code)
+    assertTrue("an older Hermes takes no message during a turn: it waits for the turn's end", ChatViewModel.busyRefusal(rpc(4009)))
+    assertFalse("any other refusal is an error to show", ChatViewModel.busyRefusal(rpc(4002)))
+    assertFalse(ChatViewModel.busyRefusal(java.io.IOException("closed")))
+  }
+
   @Test fun refusedResumeStopsReconnecting() {
     fun rpc(code: Int) = com.jeiel85.caduceus.data.net.RpcException("refused", code)
     assertEquals(ChatViewModel.KANBAN_OWNED, ChatViewModel.finalCode(rpc(4132)))

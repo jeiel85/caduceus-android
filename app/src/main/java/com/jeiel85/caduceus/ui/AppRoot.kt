@@ -194,12 +194,15 @@ fun AppRoot(
         val existing = r.editId?.let { id -> servers.firstOrNull { it.id == id } }
         var submitted by remember { mutableStateOf(false) }
         BackHandler { route = Route.Main }
-        LaunchedEffect(link, submitted) { if (submitted && link is LinkState.Online) route = Route.Main }
+        // The state at the moment of sending: editing a server the app is online to starts from Online,
+        // which is not yet this attempt's answer (connecting begins a moment later, off the main thread).
+        var sentFrom by remember { mutableStateOf<LinkState?>(null) }
+        LaunchedEffect(link, submitted) { if (submitted && link is LinkState.Online && link !== sentFrom) route = Route.Main }
         ConnectScreen(
           existing = existing, hasSavedPassword = existing?.let { main.hasSavedPassword(it.id) } ?: false,
           savedHeaderNames = existing?.let { main.savedHeaderNames(it.id) } ?: emptyList(),
           link = if (submitted) link else LinkState.Idle,
-          onSubmit = { submitted = true; main.saveAndConnect(it) }, onBack = { route = Route.Main }, prefill = r.prefill,
+          onSubmit = { sentFrom = link; submitted = true; main.saveAndConnect(it) }, onBack = { route = Route.Main }, prefill = r.prefill,
         )
       }
       is Route.Chat -> {
@@ -220,7 +223,8 @@ fun AppRoot(
         val st by vm.state.collectAsStateWithLifecycle()
         LaunchedEffect(st.storedId) { st.storedId?.let { nav.storedIds[r.nonce] = it } }
         ChatScreen(
-          st, onBack = { route = Route.Main; dash.refreshSessions() }, onSend = { t, i, r -> vm.send(t, i, photoOnly, r) }, onStop = vm::stop, onApproval = vm::answerApproval,
+          st, onBack = { route = Route.Main; dash.refreshSessions() }, onSend = { t, i, r, f -> vm.send(t, i, photoOnly, r, f) }, onStop = vm::stop, onApproval = vm::answerApproval,
+          onCancelQueued = vm::cancelQueued, onPrefillTaken = vm::prefillTaken,
           onClarify = vm::answerClarify, onSkipClarify = vm::skipClarify, onRetry = vm::retryNow, onTranscribe = vm::transcribe,
         )
       }
@@ -254,7 +258,8 @@ fun AppRoot(
           LaunchedEffect(st.storedId) { st.storedId?.let { nav.storedIds[r.nonce] = it }; thread.live(st.storedId) }
           LaunchedEffect(ts.arrivals) { vm.showArrivals(ts.arrivals) }
           ChatScreen(
-            st, onBack = leave, onSend = { t, i, r -> vm.send(t, i, photoOnly, r) }, onStop = vm::stop, onApproval = vm::answerApproval,
+            st, onBack = leave, onSend = { t, i, r, f -> vm.send(t, i, photoOnly, r, f) }, onStop = vm::stop, onApproval = vm::answerApproval,
+            onCancelQueued = vm::cancelQueued, onPrefillTaken = vm::prefillTaken,
             onClarify = vm::answerClarify, onSkipClarify = vm::skipClarify, onRetry = vm::retryNow, onTranscribe = vm::transcribe,
             titleOverride = r.label,
             history = ts.blocks, hasOlder = ts.hasOlder, loadingOlder = ts.loadingOlder, onLoadOlder = thread::loadOlder,
@@ -337,8 +342,9 @@ private fun MainScaffold(
   val renamed = stringResource(R.string.chats_renamed)
   val deleted = stringResource(R.string.chats_deleted)
   val snack = remember { SnackbarHostState() }
-  LaunchedEffect(toast) { toast?.let { dash.consumeToast(); snack.showSnackbar(it) } }
-  LaunchedEffect(kanbanToast) { kanbanToast?.let { kanban.consumeToast(); snack.showSnackbar(it) } }
+  // Consumed after it was shown: consuming first changes this effect's key, which cancels the snackbar at once.
+  LaunchedEffect(toast) { toast?.let { snack.showSnackbar(it); dash.consumeToast() } }
+  LaunchedEffect(kanbanToast) { kanbanToast?.let { snack.showSnackbar(it); kanban.consumeToast() } }
   val active = servers.firstOrNull { it.id == main.activeId }
   // Cron results are notified from the background (on by default), so ask for the permission once here.
   val askNotifications = com.jeiel85.caduceus.ui.notify.rememberNotificationAsk()
@@ -471,7 +477,7 @@ private fun MainScaffold(
           }
           com.jeiel85.caduceus.ui.kanban.KanbanScreen(
             kanbanState, overview.profiles, taskGroup, onGroup = { taskGroup = it }, onRefresh = { kanban.refresh() },
-            onOpen = { go(Route.Task(it.id)) },
+            onOpen = { go(Route.Task(it.id)) }, tabs = pager,
           )
         }
         Tab.CRON -> {
@@ -513,7 +519,8 @@ fun failureText(f: LinkState.Failed): String = when (f.code) {
 private fun AdminRoute(page: AdminPage, main: MainViewModel, dash: DashboardViewModel, admin: AdminViewModel, onBack: () -> Unit, go: (Route) -> Unit) {
   val snack = remember { SnackbarHostState() }
   val toast by admin.toast.collectAsStateWithLifecycle()
-  LaunchedEffect(toast) { toast?.let { admin.consumeToast(); snack.showSnackbar(it) } }
+  val offline = stringResource(R.string.error_offline)
+  LaunchedEffect(toast) { toast?.let { snack.showSnackbar(if (it == AdminViewModel.OFFLINE) offline else it); admin.consumeToast() } }
   Box(Modifier.fillMaxSize()) {
     when (page) {
       AdminPage.USAGE -> {

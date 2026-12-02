@@ -18,6 +18,7 @@ import com.jeiel85.caduceus.data.ssh.SshTunnel
 import com.jeiel85.caduceus.data.store.Secret
 import com.jeiel85.caduceus.data.store.ServerStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -149,7 +150,10 @@ class Connection(private val baseHttp: OkHttpClient, private val store: ServerSt
         query.forEach { (k, v) -> addQueryParameter(k, v) }
       }.build().toString().replaceFirst("http", "ws")
       val request = okhttp3.Request.Builder().url(url).apply { headers.forEach { (k, v) -> header(k, v) } }.build()
-      client.newBuilder().followRedirects(false).followSslRedirects(false).build().newWebSocket(request, listener)
+      val ws = client.newBuilder().followRedirects(false).followSslRedirects(false).build().newWebSocket(request, listener)
+      // Cancelled while the ticket was fetched: the caller never gets this socket, so nobody else would close it.
+      if (!isActive) ws.cancel()
+      ws
     }
   }
 
@@ -270,8 +274,10 @@ class Connection(private val baseHttp: OkHttpClient, private val store: ServerSt
     /** True for addresses where plain http is acceptable: loopback, RFC1918/CGNAT (Tailscale), .local, *.ts.net. */
     fun isPrivateHost(host: String): Boolean {
       if (host == "localhost" || host.endsWith(".local") || host.endsWith(".ts.net") || host.endsWith(".internal")) return true
-      val parts = host.split('.').mapNotNull { it.toIntOrNull() }
-      if (parts.size != 4) return false
+      // Exactly four numeric labels: `10.0.0.1.example.com` is a public name, not a private address.
+      val labels = host.split('.')
+      val parts = labels.mapNotNull { it.toIntOrNull()?.takeIf { n -> n in 0..255 } }
+      if (labels.size != 4 || parts.size != 4) return false
       val (a, b) = parts[0] to parts[1]
       return a == 10 || a == 127 || (a == 192 && b == 168) || (a == 172 && b in 16..31) || (a == 100 && b in 64..127)
     }

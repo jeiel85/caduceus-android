@@ -46,6 +46,8 @@ class NtfySetupTest {
   /** The n-th `PUT /api/env` (1-based) answers 503, as a server going down midway. */
   @Volatile private var failPutNo = 0
   private var puts = 0
+  /** The failing PUT is applied before its 503: the answer was lost, not the write. */
+  @Volatile private var failedPutLands = false
   /** The n-th `DELETE /api/env` (1-based) answers 503. */
   @Volatile private var failDeleteNo = 0
   private var deletes = 0
@@ -81,7 +83,10 @@ class NtfySetupTest {
           }
           url.encodedPath == "/api/env" && request.method == "PUT" -> {
             val key = body!!.getString("key")
-            if (++puts == failPutNo) return json("""{"detail":"Service Unavailable"}""", 503)
+            if (++puts == failPutNo) {
+              if (failedPutLands) env.getValue(body.getString("profile"))[key] = body.getString("value")
+              return json("""{"detail":"Service Unavailable"}""", 503)
+            }
             if (key in locked) return json("""{"detail":"$key is managed by your administrator"}""", 400)
             env.getValue(body.getString("profile"))[key] = body.getString("value")
             writes += "env PUT ${body.getString("profile")} $key"
@@ -223,7 +228,9 @@ class NtfySetupTest {
     val e = runCatching { setup().apply(t1, null) }.exceptionOrNull()
     assertTrue(e is NtfySetup.Partial)
     val partial = (e as NtfySetup.Partial).record
-    assertEquals("the URL written before the outage is the app's", listOf("NTFY_SERVER_URL"), partial.written["default"])
+    // The write that got no answer may have reached the server, so it is recorded as the app's too
+    // (before 2026-12-02 only the answered one was, and a write that did land was later taken for the user's).
+    assertEquals("both keys are the app's", listOf("NTFY_SERVER_URL", "NTFY_TOPIC"), partial.written["default"])
     assertEquals(setOf("default"), partial.unfinished)
     assertTrue("no job is pointed at ntfy before its profile is ready", partial.ready.isEmpty())
     assertEquals("origin", deliver("w1"))
@@ -233,6 +240,46 @@ class NtfySetupTest {
     assertEquals(setOf("default", "writer"), rec.ready)
     assertNull(setup().remove(rec))
     assertTrue(env.values.all { it.isEmpty() })
+  }
+
+  @Test fun aWriteWhoseAnswerWasLostIsStillTheApps() {
+    failPutNo = 1
+    failedPutLands = true
+    val partial = (runCatching { setup().apply(t1, null) }.exceptionOrNull() as NtfySetup.Partial).record
+    assertTrue("the URL is on the server", env.getValue("default").containsKey("NTFY_SERVER_URL"))
+    failPutNo = 0
+    val rec = setup().apply(t1, partial)
+    assertTrue("the profile is not left out as the user's own setup", rec.skipped.isEmpty())
+    assertEquals(setOf("default", "writer"), rec.ready)
+    assertNull("turning it off takes the key out again", setup().remove(rec))
+    assertTrue(env.values.all { it.isEmpty() })
+  }
+
+  @Test fun aPassKilledAfterAWriteLeavesARecordThatClaimsIt() {
+    // The process dies right after the first write: only what the checkpoint saved survives.
+    var saved: NtfyRecord? = null
+    class Killed : RuntimeException()
+    runCatching {
+      setup().apply(t1, null) { rec ->
+        if (saved != null) throw Killed()
+        saved = NtfyRecord.decode(rec.encode())
+      }
+    }
+    assertEquals("saved before the write went out", listOf("NTFY_SERVER_URL"), saved!!.written["default"])
+    assertEquals(setOf("default"), saved!!.unfinished)
+    assertTrue(env.getValue("default").containsKey("NTFY_SERVER_URL"))
+    val rec = setup().apply(t1, saved)
+    assertTrue(rec.skipped.isEmpty())
+    assertEquals(setOf("default", "writer"), rec.ready)
+    assertNull(setup().remove(rec))
+    assertTrue(env.values.all { it.isEmpty() })
+  }
+
+  @Test fun aRefusedWriteIsNotRecordedAsWritten() {
+    locked = setOf("NTFY_TOPIC")
+    val rec = setup().apply(t1, null)
+    assertEquals(listOf("NTFY_SERVER_URL"), rec.written["default"])
+    assertTrue("default" in rec.refused)
   }
 
   @Test fun aRefusedServerMoveIsRetriedBeforeJobsMove() {

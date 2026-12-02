@@ -46,6 +46,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import com.jeiel85.caduceus.ui.InnerSwipeGuard
+import com.jeiel85.caduceus.ui.KeepSidewaysDrag
+import kotlinx.coroutines.flow.drop
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,7 +76,7 @@ import com.jeiel85.caduceus.ui.components.rememberHaptics
 import com.jeiel85.caduceus.ui.home.BotAvatar
 import kotlinx.coroutines.launch
 
-/** The Tasks tab (docs/DESIGN.md §3.9): four groups as a list, or the server's columns one at a time. */
+/** The Tasks tab (docs/DESIGN.md §3.9): four groups, each a list, or the server's columns; both page sideways. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun KanbanScreen(
@@ -80,14 +86,23 @@ fun KanbanScreen(
   onGroup: (TaskGroup) -> Unit,
   onRefresh: () -> Unit,
   onOpen: (KanbanTask) -> Unit,
+  /** The main tabs' pager this screen is a page of (see [InnerSwipeGuard]). */
+  tabs: androidx.compose.foundation.pager.PagerState,
 ) {
   var boardView by rememberSaveable { mutableStateOf(false) }
   val tasks = state.board?.tasks.orEmpty()
   val columns = KanbanRules.columns(tasks)
   val pager = rememberPagerState(initialPage = columns.indexOfFirst { it.second.isNotEmpty() }.coerceAtLeast(0)) { columns.size }
+  // The list pages sideways through the four groups, as the board does through its columns (docs/DESIGN.md §3.9).
+  val groups = rememberPagerState(initialPage = group.ordinal) { TaskGroup.entries.size }
+  LaunchedEffect(group) { if (groups.targetPage != group.ordinal) groups.animateScrollToPage(group.ordinal) }
+  // A swipe that settled on another group: tell the owner. Not the page it starts on, which may be a restored one.
+  LaunchedEffect(groups) { snapshotFlow { groups.settledPage }.drop(1).collect { onGroup(TaskGroup.entries[it]) } }
   val scope = rememberCoroutineScope()
-  Column(Modifier.fillMaxSize()) {
-    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+  val minFling = with(androidx.compose.ui.platform.LocalDensity.current) { 400.dp.toPx() }
+  val guard = remember(tabs, minFling) { InnerSwipeGuard(tabs, minFling) }
+  Column(Modifier.fillMaxSize().nestedScroll(guard)) {
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp).nestedScroll(KeepSidewaysDrag), verticalAlignment = Alignment.CenterVertically) {
       if (boardView) {
         // One chip per server column; a tap jumps straight to it.
         LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
@@ -104,7 +119,7 @@ fun KanbanScreen(
           items(TaskGroup.entries, key = { it.name }) { g ->
             val n = KanbanRules.count(tasks, g)
             FilterChip(
-              selected = g == group, onClick = { onGroup(g) },
+              selected = groups.targetPage == g.ordinal, onClick = { onGroup(g) },
               label = { Text(if (n > 0 && g != TaskGroup.DONE) "${groupLabel(g)} $n" else groupLabel(g)) },
             )
           }
@@ -124,7 +139,9 @@ fun KanbanScreen(
         state.board == null -> Box(Modifier.padding(16.dp)) { SkeletonList(rows = 4, height = 84.dp) }
         tasks.isEmpty() -> Message(stringResource(R.string.tasks_empty_board))
         boardView -> BoardView(columns, pager, profiles, onOpen)
-        else -> GroupList(tasks, group, profiles, onOpen)
+        else -> HorizontalPager(groups, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { TaskGroup.entries[it].name }) { page ->
+          GroupList(tasks, TaskGroup.entries[page], profiles, onOpen)
+        }
       }
     }
   }

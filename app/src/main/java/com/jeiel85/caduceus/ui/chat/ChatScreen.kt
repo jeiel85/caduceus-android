@@ -104,6 +104,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Mic
@@ -132,7 +135,7 @@ fun ChatScreen(
   state: ChatUiState,
   onBack: () -> Unit,
   /** The words and the photos attached to them (docs/DECISIONS.md D-018). */
-  onSend: (String, List<PreparedImage>, ReplyQuote?) -> Unit,
+  onSend: (String, List<PreparedImage>, ReplyQuote?, List<PreparedFile>) -> Unit,
   onStop: () -> Unit,
   onApproval: (String) -> Unit,
   /** A recorded voice message to text, by the server. */
@@ -151,8 +154,14 @@ fun ChatScreen(
   onNewConversation: (() -> Unit)? = null,
   /** A bot's conversation: its profile picture can be changed or removed from the top bar's menu. */
   avatar: AvatarEdit? = null,
+  /** Takes back a message that still waits on this phone (D-024). */
+  onCancelQueued: (String) -> Unit = {},
+  /** [ChatUiState.prefill] went into the message box. */
+  onPrefillTaken: () -> Unit = {},
 ) {
   var draft by rememberSaveable { mutableStateOf("") }
+  LaunchedEffect(state.prefill) { state.prefill?.let { draft = it; onPrefillTaken() } }
+  val speaker = rememberSpeaker()
   // The message being answered (docs/DECISIONS.md D-019), shown above the message box until sent or dismissed.
   var replyTo by rememberSaveable(stateSaver = replySaver) { mutableStateOf<ReplyQuote?>(null) }
   val agentName = titleOverride ?: "Hermes"
@@ -267,7 +276,7 @@ fun ChatScreen(
       Box(Modifier.weight(1f).fillMaxWidth()) {
         when {
           state.connecting -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-          state.messages.isEmpty() && !hasHistory -> EmptyChat(Modifier.align(Alignment.Center)) { haptics.confirm(); askNotifications(); onSend(it, emptyList(), null) }
+          state.messages.isEmpty() && !hasHistory -> EmptyChat(Modifier.align(Alignment.Center)) { haptics.confirm(); askNotifications(); onSend(it, emptyList(), null, emptyList()) }
           else -> LazyColumn(
             state = list,
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -294,7 +303,7 @@ fun ChatScreen(
                 }
                 val at = first + i
                 Flash(flash == at) {
-                  MessageRow(row, haptics, agentName, cron = b.kind == ThreadBlock.Kind.CRON, onQuote = { jumpTo(it, at) }) { replyTo = it }
+                  MessageRow(row, haptics, agentName, speaker, cron = b.kind == ThreadBlock.Kind.CRON, onQuote = { jumpTo(it, at) }) { replyTo = it }
                 }
               }
             }
@@ -306,7 +315,7 @@ fun ChatScreen(
               Column(Modifier.animateItem(fadeInSpec = null), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 // Something that reached the bot while this conversation is open starts with its own label.
                 state.arrivalLabels[m.key]?.let { BlockLabel(it) }
-                Flash(flash == at) { MessageRow(m, haptics, agentName, onQuote = { jumpTo(it, at) }) { q -> replyTo = q } }
+                Flash(flash == at) { MessageRow(m, haptics, agentName, speaker, onQuote = { jumpTo(it, at) }, onCancelQueued = { onCancelQueued(m.key) }) { q -> replyTo = q } }
               }
             }
             item(key = "tail") {
@@ -353,23 +362,41 @@ fun ChatScreen(
         photos = (photos + picked).distinct().take(ImagePrep.MAX_PHOTOS)
       }
       val voice = rememberVoiceInput(onTranscribe, onWords = { draft = if (draft.isBlank()) it else draft.trimEnd() + " " + it })
+      var files by rememberSaveable(stateSaver = uriListSaver) { mutableStateOf(emptyList<Uri>()) }
+      val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { picked ->
+        files = (files + picked).distinct().take(FilePrep.MAX_FILES)
+      }
+      val tooLarge = stringResource(R.string.chat_file_too_large, FilePrep.MAX_BYTES / (1024 * 1024))
       Composer(
         // No sending into a dead socket: while reconnecting or after a refused upgrade, Retry comes first.
         draft = draft, onDraft = { draft = it }, busy = state.busy, enabled = !state.connecting && !state.reconnecting && state.errorCode == null,
         photos = photos, onPickPhotos = { haptics.tick(); pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
         onRemovePhoto = { photos = photos - it }, voice = voice,
+        files = files, onPickFiles = { haptics.tick(); pickFiles.launch(arrayOf("*/*")) }, onRemoveFile = { files = files - it },
         reply = replyTo, agentName = agentName, onCancelReply = { haptics.tick(); replyTo = null },
         onQuote = { jumpTo(it, tailIndex) },
         onSend = {
           haptics.confirm(); askNotifications()
           val words = draft
           val chosen = photos
+          val docs = files
           val answering = replyTo
-          draft = ""; photos = emptyList(); replyTo = null
-          // Scaling a photo takes a moment: off the main thread, then the message goes out.
+          // Commands about this screen are the app's own: a new conversation, stopping the answer.
+          val local = SlashCommands.name(words).takeIf { chosen.isEmpty() && docs.isEmpty() && answering == null }
+          if (local == SlashCommands.NEW && onNewConversation != null) { draft = ""; onNewConversation(); return@Composer }
+          if (local == SlashCommands.STOP) { draft = ""; onStop(); return@Composer }
+          draft = ""; photos = emptyList(); files = emptyList(); replyTo = null
+          // Scaling a photo or reading a file takes a moment: off the main thread, then the message goes out.
           scope.launch {
             val ready = withContext(Dispatchers.IO) { chosen.mapNotNull { ImagePrep.prepare(context.contentResolver, it) } }
-            onSend(words, ready, answering)
+            val sending = withContext(Dispatchers.IO) { docs.map { it to prepareFile(context.contentResolver, it) } }
+            if (sending.any { it.second == null }) {
+              // Nothing goes out without a file the message was written about: the draft comes back to fix it.
+              android.widget.Toast.makeText(context, tooLarge, android.widget.Toast.LENGTH_LONG).show()
+              draft = words; photos = chosen; files = docs.filter { d -> sending.first { it.first == d }.second != null }; replyTo = answering
+              return@launch
+            }
+            onSend(words, ready, answering, sending.mapNotNull { it.second })
           }
         },
         onStop = { haptics.confirm(); onStop() },
@@ -424,9 +451,10 @@ private fun EmptyChat(modifier: Modifier, onSuggest: (String) -> Unit) {
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun MessageRow(
-  m: ChatMessage, haptics: Haptics, agentName: String, cron: Boolean = false,
+  m: ChatMessage, haptics: Haptics, agentName: String, speaker: Speaker, cron: Boolean = false,
   /** The quote in this message was tapped: scroll to the message it quotes. */
   onQuote: (ReplyQuote) -> Unit = {},
+  onCancelQueued: () -> Unit = {},
   onReply: (ReplyQuote) -> Unit,
 ) {
   val clipboard = LocalClipboardManager.current
@@ -451,7 +479,17 @@ private fun MessageRow(
             val bmp = remember(jpeg) { android.graphics.BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)?.asImageBitmap() }
             bmp?.let { Image(it, null, Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.FillWidth) }
           }
+          m.files.forEach { FileChip(it) }
           Text(m.text, color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodyLarge)
+          if (m.queued) {
+            // Sent while the bot was working (D-024): it runs when that answer ends.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Text(stringResource(R.string.chat_queued), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
+              if (m.held) androidx.compose.material3.TextButton(onClick = { haptics.tick(); onCancelQueued() }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                Text(stringResource(R.string.action_cancel), style = MaterialTheme.typography.labelSmall)
+              }
+            }
+          }
         }
       }
       androidx.compose.material3.DropdownMenu(menu, onDismissRequest = { menu = false }) {
@@ -476,7 +514,9 @@ private fun MessageRow(
     }
   } else {
     // Paced so chunks flow in rather than land in jumps (StreamReveal.kt).
-    val (shownText, revealing) = rememberRevealedText(m.text, m.streaming)
+    // Pictures and files the answer points at are shown under its words, once it is complete (D-025).
+    val (words, media) = remember(m.text, m.streaming) { if (m.streaming || m.commandOutput) m.text to emptyList() else MediaRefs.split(m.text) }
+    val (shownText, revealing) = rememberRevealedText(words, m.streaming)
     val typing = m.streaming || revealing
     val quote = { ReplyQuote(m.text, fromAgent = true, cron = cron || m.cronReport) }
     // Only a finished answer can be answered: a growing one would be quoted half-written.
@@ -503,12 +543,13 @@ private fun MessageRow(
           }
         }
       }
-      if (shownText.isNotEmpty()) {
+      if (shownText.isNotEmpty() || media.isNotEmpty()) {
         Row(verticalAlignment = Alignment.Top) {
           Box(Modifier.size(26.dp).clip(CircleShape).background(Brand.heroGradient), contentAlignment = Alignment.Center) { BrandMark(size = 18.dp) }
           Spacer(Modifier.size(10.dp))
           Column(Modifier.weight(1f)) {
-            MarkdownText(shownText)
+            if (m.commandOutput) Text(shownText, style = Mono) else MarkdownText(shownText)
+            if (media.isNotEmpty() && !typing) { Spacer(Modifier.size(8.dp)); BotMedia(media) }
             if (typing) StreamingCaret()
             if (!typing) {
               Row {
@@ -520,6 +561,13 @@ private fun MessageRow(
                 }
                 IconButton(onClick = { haptics.tick(); shareText(context, m.text) }, modifier = Modifier.size(32.dp).alpha(0.6f)) {
                   Icon(Icons.Filled.Share, stringResource(R.string.chat_share), Modifier.size(16.dp))
+                }
+                val reading = speaker.speaking == m.key
+                IconButton(onClick = { haptics.tick(); speaker.toggle(m.key, MarkdownParser.plain(words)) }, modifier = Modifier.size(32.dp).alpha(if (reading) 1f else 0.6f)) {
+                  Icon(
+                    if (reading) Icons.Filled.Stop else Icons.AutoMirrored.Filled.VolumeUp,
+                    stringResource(if (reading) R.string.chat_read_stop else R.string.chat_read_aloud), Modifier.size(16.dp),
+                  )
                 }
               }
             }
@@ -662,6 +710,7 @@ private fun Composer(
   draft: String, onDraft: (String) -> Unit, busy: Boolean, enabled: Boolean, onSend: () -> Unit, onStop: () -> Unit,
   photos: List<Uri>, onPickPhotos: () -> Unit, onRemovePhoto: (Uri) -> Unit, voice: VoiceInput,
   reply: ReplyQuote?, agentName: String, onCancelReply: () -> Unit, onQuote: (ReplyQuote) -> Unit,
+  files: List<Uri>, onPickFiles: () -> Unit, onRemoveFile: (Uri) -> Unit,
 ) {
   val ready = enabled && voice.phase == VoicePhase.IDLE
   val focus = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -689,10 +738,55 @@ private fun Composer(
           items(photos, key = { it.toString() }) { PhotoChip(it) { onRemovePhoto(it) } }
         }
       }
+      if (files.isNotEmpty()) {
+        val resolver = LocalContext.current.contentResolver
+        androidx.compose.foundation.lazy.LazyRow(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          items(files, key = { it.toString() }) { uri ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              FileChip(remember(uri) { fileName(resolver, uri) })
+              IconButton(onClick = { onRemoveFile(uri) }, modifier = Modifier.size(28.dp)) {
+                Icon(Icons.Filled.Close, stringResource(R.string.chat_file_remove), Modifier.size(16.dp))
+              }
+            }
+          }
+        }
+      }
+      // Typing a slash offers the commands (D-025); anything else after a slash still goes to the server as typed.
+      val commands = remember(draft) { SlashCommands.suggest(draft) }
+      if (commands.isNotEmpty() && enabled) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+          Column {
+            commands.forEach { c ->
+              Row(
+                Modifier.fillMaxWidth().clickable { onDraft("/" + c.name + if (c.takesArgument) " " else "") }.padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text("/" + c.name, style = Mono, color = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.size(12.dp))
+                Text(stringResource(c.about), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+              }
+            }
+          }
+        }
+      }
       Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
         if (voice.phase == VoicePhase.IDLE) {
-          IconButton(onClick = onPickPhotos, enabled = enabled && photos.size < ImagePrep.MAX_PHOTOS, modifier = Modifier.size(48.dp)) {
-            Icon(Icons.Filled.AddPhotoAlternate, stringResource(R.string.chat_attach_photo))
+          // One button for both kinds of attachment, as in Telegram: a photo, or any file.
+          var attach by remember { mutableStateOf(false) }
+          Box {
+            IconButton(onClick = { attach = true }, enabled = enabled, modifier = Modifier.size(48.dp)) {
+              Icon(Icons.Filled.AttachFile, stringResource(R.string.chat_attach))
+            }
+            androidx.compose.material3.DropdownMenu(attach, onDismissRequest = { attach = false }) {
+              androidx.compose.material3.DropdownMenuItem(
+                text = { Text(stringResource(R.string.chat_attach_photo)) }, leadingIcon = { Icon(Icons.Filled.AddPhotoAlternate, null) },
+                enabled = photos.size < ImagePrep.MAX_PHOTOS, onClick = { attach = false; onPickPhotos() },
+              )
+              androidx.compose.material3.DropdownMenuItem(
+                text = { Text(stringResource(R.string.chat_attach_file)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.InsertDriveFile, null) },
+                enabled = files.size < FilePrep.MAX_FILES, onClick = { attach = false; onPickFiles() },
+              )
+            }
           }
           TextField(
             value = draft, onValueChange = onDraft, enabled = enabled,
@@ -709,12 +803,13 @@ private fun Composer(
           RecordingBar(voice, Modifier.weight(1f))
         }
         Spacer(Modifier.size(8.dp))
-        val send = draft.isNotBlank() || photos.isNotEmpty()
+        val send = draft.isNotBlank() || photos.isNotEmpty() || files.isNotEmpty()
         when {
           voice.phase == VoicePhase.RECORDING ->
             FilledIconButton(onClick = voice.finish, modifier = Modifier.size(52.dp)) { Icon(Icons.Filled.Check, stringResource(R.string.chat_voice_done)) }
           voice.phase == VoicePhase.TRANSCRIBING -> Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) }
-          busy -> FilledIconButton(onClick = onStop, modifier = Modifier.size(52.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+          // While the bot works: Stop, or with something typed, send it on top (D-024).
+          busy && !send -> FilledIconButton(onClick = onStop, modifier = Modifier.size(52.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
             Icon(Icons.Filled.Stop, stringResource(R.string.chat_stop), tint = MaterialTheme.colorScheme.onErrorContainer)
           }
           // Nothing typed: the same place starts a voice message, as in Telegram.

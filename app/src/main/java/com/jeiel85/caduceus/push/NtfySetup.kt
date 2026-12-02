@@ -98,8 +98,13 @@ class NtfySetup(private val api: HermesApi, private val random: () -> String = {
    * Makes every profile able to post to ntfy and every cron job in those profiles deliver to [target]
    * as well. [jobs] the caller just read, if any. A refused write is recorded in the result; a
    * network failure is thrown as [Partial] carrying what was already changed, so it is not lost.
+   *
+   * [checkpoint] gets the record before each `.env` write, with the key about to be written already
+   * in it, and must save it. A write whose answer never came, or a process killed right after it,
+   * then leaves a record that says the key is the app's: without that the next pass would find the
+   * key on the server, take it for the user's own setup and leave the profile out for good.
    */
-  fun apply(target: NtfyTarget, before: NtfyRecord?, jobs: List<CronJob>? = null): NtfyRecord {
+  fun apply(target: NtfyTarget, before: NtfyRecord?, jobs: List<CronJob>? = null, checkpoint: (NtfyRecord) -> Unit = {}): NtfyRecord {
     val written = before?.written.orEmpty().mapValues { it.value.toMutableList() }.toMutableMap()
     val skipped = before?.skipped.orEmpty().toMutableSet()
     val refused = before?.refused.orEmpty().toMutableMap()
@@ -110,6 +115,17 @@ class NtfySetup(private val api: HermesApi, private val random: () -> String = {
       server = server, topic = target.topic, oldTopics = oldLeft,
       written = written, skipped = skipped, refused = refused, unfinished = unfinished, moving = moving, jobs = count, failedJobs = failed,
     )
+    fun write(p: String, keys: MutableList<String>, key: String, value: String) {
+      if (key !in keys) keys += key
+      checkpoint(record(old, before?.jobs ?: 0, before?.failedJobs ?: 0, before?.server ?: target.server))
+      try {
+        api.putEnv(key, value, p)
+      } catch (e: ApiException) {
+        // Refused: the key is certainly not there. After an outage it may be, so it stays recorded.
+        if (refusal(e)) keys -= key
+        throw e
+      }
+    }
     try {
       for (p in api.profiles().map { it.name }.filter { it.isNotEmpty() }) {
         // A move this pass, or one the server refused before: the record's server is already the new one then.
@@ -137,10 +153,10 @@ class NtfySetup(private val api: HermesApi, private val random: () -> String = {
             unfinished -= p
             continue
           }
-          if (NTFY_SERVER !in set) { api.putEnv(NTFY_SERVER, target.server, p); keys += NTFY_SERVER }
+          if (NTFY_SERVER !in set) write(p, keys, NTFY_SERVER, target.server)
           // Hermes' ntfy platform starts only with a topic of its own to read. Nothing should ever post
           // there, so it is random, written once and not kept on the phone.
-          if (NTFY_TOPIC !in set) { api.putEnv(NTFY_TOPIC, random(), p); keys += NTFY_TOPIC }
+          if (NTFY_TOPIC !in set) write(p, keys, NTFY_TOPIC, random())
           unfinished -= p
         } catch (e: ApiException) {
           if (!refusal(e)) throw e

@@ -448,4 +448,23 @@
   <string name="settings_notif_tasks">작업 알림</string>
   <string name="settings_notif_tasks_caption">칸반 작업에서 봇이 질문하거나, 작업이 멈추거나, 봇이 작업을 끝내면 알립니다. 크론 결과와 함께 약 15분마다 확인하고, \"모든 알림을 ntfy로\"와 서버의 대화 알림 훅이 있으면 바로 옵니다. 질문에는 알림에서 바로 답할 수 있습니다.</string>
   <string name="settings_notif_tasks_off">꺼져 있습니다. 작업 탭에는 나를 기다리는 일이 그대로 보입니다.</string>
+  <string name="chat_attach">첨부</string>
+  <string name="chat_attach_file">파일</string>
+  <string name="chat_file_remove">파일 빼기</string>
+  <string name="chat_file_too_large">파일을 읽을 수 없거나 %1$dMB를 넘습니다. 아무것도 보내지 않았습니다.</string>
+  <string name="chat_queued">지금 답이 끝나면 처리됩니다</string>
+  <string name="chat_read_aloud">읽어 주기</string>
+  <string name="chat_read_stop">읽기 멈추기</string>
+  <string name="media_on_server">서버에 있는 파일</string>
+  <string name="media_unavailable">앱에서 열 수 없는 파일입니다</string>
+  <string name="media_show_image">사진 보기: %1$s</string>
+  <string name="slash_new">새 대화 시작</string>
+  <string name="slash_stop">답변 멈추기</string>
+  <string name="slash_retry">마지막 메시지 다시 보내기</string>
+  <string name="slash_undo">마지막 주고받은 것 되돌리기</string>
+  <string name="slash_model">모델 보기·바꾸기</string>
+  <string name="slash_compress">맥락 줄이기</string>
+  <string name="slash_usage">지금까지 쓴 토큰·비용</string>
+  <string name="slash_status">이 세션의 상태</string>
+  <string name="slash_help">모든 명령</string>
 </resources>

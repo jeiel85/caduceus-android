@@ -131,6 +131,15 @@ object MarkdownParser {
 
   private val inline = Regex("(`[^`]+`)|(\\*\\*[^*]+\\*\\*)|(__[^_]+__)|(\\*[^*\\s][^*]*\\*)|(\\[[^\\]]+\\]\\((https?://[^)\\s]+)\\))|(https?://[^\\s)]+)")
 
+  /**
+   * The address in a bare link as written in a sentence: without the full stop or comma that ends the
+   * sentence, and without words attached to it ("https://a.example/x을 참고").
+   */
+  fun bareUrl(run: String): String {
+    val ascii = run.indexOfFirst { it.code > 0x7E }.let { if (it < 0) run else run.substring(0, it) }
+    return ascii.trimEnd { it in ".,;:!?'\"" }
+  }
+
   fun inline(text: String, codeBg: Color, linkColor: Color): AnnotatedString = buildAnnotatedString {
     var last = 0
     for (m in inline.findAll(text)) {
@@ -145,7 +154,11 @@ object MarkdownParser {
           val url = m.groupValues[6]
           withLink(LinkAnnotation.Url(url, TextLinkStyles(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)))) { append(label) }
         }
-        else -> withLink(LinkAnnotation.Url(t, TextLinkStyles(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)))) { append(t) }
+        else -> {
+          val url = bareUrl(t)
+          withLink(LinkAnnotation.Url(url, TextLinkStyles(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)))) { append(url) }
+          append(t.substring(url.length))
+        }
       }
       last = m.range.last + 1
     }

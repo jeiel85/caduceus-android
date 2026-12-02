@@ -49,7 +49,7 @@ class HermesSocket(private val http: OkHttpClient) {
 
   private val ids = AtomicLong(1)
   private val pending = ConcurrentHashMap<String, CompletableDeferred<JSONObject>>()
-  private var ws: WebSocket? = null
+  @Volatile private var ws: WebSocket? = null
   private val ready = CompletableDeferred<Unit>()
 
   private val _state = MutableStateFlow(State.IDLE)
@@ -79,9 +79,21 @@ class HermesSocket(private val http: OkHttpClient) {
     // OkHttp runs no network interceptors for WebSocket calls, so the proxy headers go on the
     // upgrade request itself; redirects are off so they cannot follow one to another origin.
     val request = Request.Builder().url(wsUrl).apply { proxyHeaders.forEach { (k, v) -> header(k, v) } }.build()
-    ws = http.newBuilder().followRedirects(false).followSslRedirects(false).build().newWebSocket(request, Listener())
-    withTimeout(20_000) { ready.await() }
-    _state.value = State.READY
+    val opened = http.newBuilder().followRedirects(false).followSslRedirects(false).build().newWebSocket(request, Listener())
+    ws = opened
+    try {
+      withTimeout(20_000) { ready.await() }
+    } catch (e: Throwable) {
+      // No `gateway.ready` in time, or the caller went away: nobody keeps this socket, so it must not
+      // stay open behind the caller's back (the ping keeps a silent one alive for good).
+      opened.cancel()
+      ws = null
+      _state.value = State.CLOSED
+      throw e
+    }
+    // Not a plain assignment: a socket that closed right after `gateway.ready` must stay CLOSED, or
+    // Connection.socket() keeps handing out a dead one.
+    _state.compareAndSet(State.CONNECTING, State.READY)
     runCatching { call("client.capabilities", JSONObject().put("server_requests", true)) }
   }
 

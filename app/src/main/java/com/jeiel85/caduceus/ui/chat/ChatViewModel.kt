@@ -60,6 +60,8 @@ data class ChatUiState(
   val errorCode: String? = null,
   /** In a bot's conversation: the first row of each block that arrived while open → that block, for its label (D-023). */
   val arrivalLabels: Map<String, ThreadBlock> = emptyMap(),
+  /** Words a command put back for the message box (`/undo`); the screen takes them once. */
+  val prefill: String? = null,
 )
 
 /** A user's pick made outside the chat screen — from a notification action. */
@@ -98,6 +100,10 @@ class ChatViewModel(
   private var arrivals: List<ThreadBlock> = emptyList()
   /** The session's own transcript was read (arrival rows alone do not count). */
   private var transcriptLoaded = false
+  /** Prompts an older Hermes refused while a turn ran ("session busy"); sent in order once the turn ends. */
+  private val held = ArrayDeque<Pair<String, String>>()
+  /** The running turn was redirected by a message sent into it: its answer goes on below that message. */
+  private var redirected = false
   private var listeners: Job? = null
   private var retryJob: Job? = null
   private var attempt = 0
@@ -150,12 +156,16 @@ class ChatViewModel(
         (0 until history.length()).mapNotNull { i -> history.optJSONObject(i)?.let(::historyMessage) }
           .let { if (hidePrompt) cronReport(withoutPrompt(it)) else it }
       } else _state.value.messages
+      val running = res.optBoolean("running") || res.optString("status") == "streaming"
+      // The turn ended while the socket was down: its `message.complete` never came, so the reply left
+      // mid-stream is closed here, with the stored answer when the resume brought the transcript.
+      val settled = if (running) msgs else settleStreaming(msgs, history?.let(::lastAnswer))
       _state.update {
         it.copy(
-          messages = BotThread.placeArrivals(msgs, arrivals), storedId = storedSessionId, model = info?.optString("model").orEmpty().ifEmpty { it.model },
+          messages = BotThread.placeArrivals(settled, arrivals), storedId = storedSessionId, model = info?.optString("model").orEmpty().ifEmpty { it.model },
           profile = info?.optString("profile_name")?.ifEmpty { null } ?: it.profile,
           connecting = false, reconnecting = false, reconnectAttempt = 0,
-          busy = res.optBoolean("running") || res.optString("status") == "streaming",
+          busy = running, thinking = it.thinking && running, status = if (running) it.status else null,
         )
       }
       // Questions still waiting from before a reconnect come back with the resume (tui_gateway/server_requests.py).
@@ -163,6 +173,7 @@ class ChatViewModel(
         onServerRequest(ServerRequest(r.opt("id").toString(), r.optString("method"), r.optJSONObject("params") ?: JSONObject()))
       }
       if (history != null) transcriptLoaded = true
+      if (!running) drainHeld()
       attempt = 0
     }
     result.onFailure { e ->
@@ -236,14 +247,25 @@ class ChatViewModel(
    * Sends [text] with [images] (docs/DECISIONS.md D-018): each photo is queued on the live session
    * (`image.attach_bytes`), then the prompt takes everything queued. A photo alone goes with
    * [photoOnlyText], since a prompt needs words. A [reply] goes in front of the words as Hermes' reply pointer (D-019).
+   *
+   * A message can go out while the bot is still working, as in Telegram (D-024): Hermes redirects the
+   * running turn or runs the message after it (its `busy_input_mode`). An older Hermes answers
+   * "session busy" instead; then the message waits here and goes out when the turn ends.
    */
-  fun send(text: String, images: List<PreparedImage> = emptyList(), photoOnlyText: String = "", reply: ReplyQuote? = null) {
+  fun send(
+    text: String, images: List<PreparedImage> = emptyList(), photoOnlyText: String = "", reply: ReplyQuote? = null,
+    files: List<PreparedFile> = emptyList(),
+  ) {
     val sid = liveSid ?: return
-    val trimmed = text.trim().ifEmpty { if (images.isEmpty()) return else photoOnlyText.ifEmpty { "(photo)" } }
+    val bare = images.isEmpty() && files.isEmpty()
+    if (bare && reply == null && SlashCommands.name(text) != null) return command(text.trim())
+    val trimmed = text.trim().ifEmpty { if (bare) return else if (images.isNotEmpty()) photoOnlyText.ifEmpty { "(photo)" } else files.joinToString(", ") { it.name } }
     val prompt = reply?.let { ReplyFormat.compose(it, trimmed) } ?: trimmed
+    val duringTurn = _state.value.busy
+    val key = "u-${System.nanoTime()}"
     _state.update {
       it.copy(
-        messages = it.messages + ChatMessage("u-${System.nanoTime()}", Role.USER, trimmed, images = images.map(PreparedImage::thumb), reply = reply),
+        messages = it.messages + ChatMessage(key, Role.USER, trimmed, images = images.map(PreparedImage::thumb), reply = reply, files = files.map(PreparedFile::name)),
         busy = true, error = null,
       )
     }
@@ -252,8 +274,103 @@ class ChatViewModel(
         images.forEach { img ->
           socket?.call("image.attach_bytes", JSONObject().put("session_id", sid).put("filename", "photo.jpg").put("ext", ".jpg").put("content_base64", base64(img.jpeg)), ATTACH_TIMEOUT_MS)
         }
-        socket?.call("prompt.submit", JSONObject().put("session_id", sid).put("text", prompt))
-      }.onFailure { e -> _state.update { it.copy(busy = false, error = e.message) } }
+        // A file is stored in the session's workspace; the prompt names it with the reference Hermes hands back.
+        val refs = files.map { f ->
+          val res = socket?.call("file.attach", JSONObject().put("session_id", sid).put("name", f.name).put("data_url", "data:${f.mime};base64," + base64(f.bytes)), ATTACH_TIMEOUT_MS)
+          res?.optString("ref_text").orEmpty().ifEmpty { throw RpcException("The server did not store ${f.name}", 0) }
+        }
+        submit(sid, FilePrep.withRefs(prompt, refs), key)
+        // A turn that ended while this was on its way has nothing left to end the wait.
+        if (!_state.value.busy) drainHeld()
+      }.onFailure { e ->
+        // During a turn the bot is still working whatever became of this message: its own events end `busy`.
+        _state.update { it.copy(busy = if (duringTurn) it.busy else false, error = e.message) }
+      }
+    }
+  }
+
+  /** [key]: the user message this prompt is shown as, to mark it while it waits; null for one not on screen. */
+  private suspend fun submit(sid: String, prompt: String, key: String? = null) {
+    val status = try {
+      socket?.call("prompt.submit", JSONObject().put("session_id", sid).put("text", prompt))?.optString("status").orEmpty()
+    } catch (e: RpcException) {
+      if (!busyRefusal(e)) throw e
+      held.addLast((key ?: "") to prompt)
+      mark(key) { it.copy(queued = true, held = true) }
+      return
+    }
+    when (status) {
+      // Runs after the turn in progress.
+      "queued" -> mark(key) { it.copy(queued = true) }
+      // The turn in progress took it in: what it writes from here on answers this message, so it goes below it.
+      "redirected" -> _state.update { st ->
+        redirected = true
+        st.copy(messages = st.messages.mapNotNull { m ->
+          if (m.role != Role.ASSISTANT || !m.streaming) m
+          else if (m.text.isBlank() && m.tools.isEmpty()) null
+          else m.copy(streaming = false, tools = m.tools.map { it.copy(done = true) })
+        })
+      }
+    }
+  }
+
+  private fun mark(key: String?, change: (ChatMessage) -> ChatMessage) {
+    if (key == null) return
+    _state.update { st -> st.copy(messages = st.messages.map { if (it.key == key) change(it) else it }) }
+  }
+
+  /** Takes back a message that still waits on this phone ([ChatMessage.held]); one the server holds cannot be. */
+  fun cancelQueued(key: String) {
+    if (!held.removeAll { it.first == key }) return
+    _state.update { st -> st.copy(messages = st.messages.filterNot { it.key == key }) }
+  }
+
+  /**
+   * A slash command, as typed (D-025). `slash.exec` answers most with text; a skill or a command that
+   * needs the live agent is refused there with 4018 and goes through `command.dispatch` instead
+   * (tui_gateway/methods_tools.py). Either may hand back a prompt to send (`type: send`).
+   */
+  private fun command(text: String) {
+    val sid = liveSid ?: return
+    _state.update { it.copy(messages = it.messages + ChatMessage("u-${System.nanoTime()}", Role.USER, text), error = null) }
+    viewModelScope.launch {
+      runCatching {
+        val res = try {
+          socket?.call("slash.exec", JSONObject().put("session_id", sid).put("command", text), COMMAND_TIMEOUT_MS)
+        } catch (e: RpcException) {
+          if (e.code != RPC_USE_DISPATCH) throw e
+          socket?.call(
+            "command.dispatch",
+            JSONObject().put("session_id", sid).put("name", SlashCommands.name(text)).put("arg", SlashCommands.argument(text)), COMMAND_TIMEOUT_MS,
+          )
+        } ?: return@runCatching
+        val prompt = res.optString("message").takeIf { it.isNotBlank() && res.optString("type") in PROMPT_RESULTS }
+        if (prompt != null) {
+          res.optString("notice").takeIf { it.isNotBlank() }?.let { n ->
+            _state.update { it.copy(messages = it.messages + ChatMessage("c-${System.nanoTime()}", Role.ASSISTANT, n.trim(), commandOutput = true)) }
+          }
+          _state.update { it.copy(busy = true) }
+          submit(sid, prompt)
+          return@runCatching
+        }
+        // /undo hands the message it took back for the user to edit and send again.
+        if (res.optString("type") == "prefill") _state.update { it.copy(prefill = res.optString("message").ifBlank { null }) }
+        val out = listOf(res.optString("notice"), res.optString("output"), res.optString("warning")).filter { it.isNotBlank() }.joinToString("\n\n")
+        if (out.isNotBlank()) {
+          _state.update { it.copy(messages = it.messages + ChatMessage("c-${System.nanoTime()}", Role.ASSISTANT, out.trim(), commandOutput = true)) }
+        }
+      }.onFailure { e -> _state.update { it.copy(error = e.message) } }
+    }
+  }
+
+  /** The turn ended: the next message that waited for it goes out (it starts a turn of its own). */
+  private fun drainHeld() {
+    val sid = liveSid ?: return
+    val (key, next) = held.removeFirstOrNull() ?: return
+    mark(key.ifEmpty { null }) { it.copy(queued = false, held = false) }
+    _state.update { it.copy(busy = true) }
+    viewModelScope.launch {
+      runCatching { submit(sid, next, key.ifEmpty { null }) }.onFailure { e -> _state.update { it.copy(busy = false, error = e.message) } }
     }
   }
 
@@ -291,6 +408,8 @@ class ChatViewModel(
     _state.update { it.copy(clarify = null) }
   }
 
+  fun prefillTaken() = _state.update { it.copy(prefill = null) }
+
   fun dismissError() = _state.update { it.copy(error = null, errorCode = null) }
 
   private fun onServerRequest(req: ServerRequest) {
@@ -326,7 +445,10 @@ class ChatViewModel(
     val p = ev.payload
     when (ev.type) {
       "message.start" -> _state.update { st ->
-        st.copy(busy = true, messages = st.messages + ChatMessage("a-" + p.optString("turn_id", System.nanoTime().toString()), Role.ASSISTANT, "", streaming = true))
+        redirected = false
+        // The turn that starts is the one the oldest waiting message asked for.
+        val waiting = st.messages.firstOrNull { it.queued && !it.held }?.key
+        st.copy(busy = true, messages = st.messages.map { if (it.key == waiting) it.copy(queued = false) else it } + ChatMessage("a-" + p.optString("turn_id", System.nanoTime().toString()), Role.ASSISTANT, "", streaming = true))
       }
       "message.delta" -> appendToStreaming(p.optString("text"))
       "thinking.delta", "reasoning.delta" -> _state.update { it.copy(thinking = p.optString("text").isNotEmpty()) }
@@ -343,12 +465,17 @@ class ChatViewModel(
           val msgs = st.messages.toMutableList()
           val idx = msgs.indexOfLast { it.role == Role.ASSISTANT && it.streaming }
           if (idx >= 0) {
-            msgs[idx] = msgs[idx].copy(text = finalText.ifEmpty { msgs[idx].text }, streaming = false)
-          } else if (finalText.isNotEmpty()) {
+            // After a redirect the final copy holds the whole turn, part of which already stands above the
+            // message that redirected it: the part streamed since is kept as it is.
+            val whole = if (redirected) msgs[idx].text.ifEmpty { finalText } else finalText.ifEmpty { msgs[idx].text }
+            msgs[idx] = msgs[idx].copy(text = whole, streaming = false)
+          } else if (finalText.isNotEmpty() && !redirected) {
             msgs += ChatMessage("a-${System.nanoTime()}", Role.ASSISTANT, finalText)
           }
           st.copy(messages = msgs, busy = false, thinking = false, status = null, error = if (failed) finalText else st.error)
         }
+        redirected = false
+        drainHeld()
         if (!foreground.value) {
           val reply = _state.value.messages.lastOrNull { it.role == Role.ASSISTANT }?.text.orEmpty()
           // A failed turn's text is the error itself; a finished one may have streamed without a final copy.
@@ -369,7 +496,10 @@ class ChatViewModel(
           )
         }
       }
-      "error" -> _state.update { it.copy(error = p.optString("message").ifEmpty { p.toString() }, busy = false) }
+      "error" -> {
+        _state.update { it.copy(error = p.optString("message").ifEmpty { p.toString() }, busy = false) }
+        drainHeld()
+      }
     }
   }
 
@@ -409,6 +539,16 @@ class ChatViewModel(
     const val RESUME_REFUSED = "resume_refused"
     /** `tui_gateway/methods_session.py` `_resume_guard`: refusals that a retry cannot change. */
     private const val RPC_KANBAN_OWNED = 4132
+    /** `prompt.submit` on a Hermes that takes no message while a turn runs. */
+    private const val RPC_SESSION_BUSY = 4009
+    /** `slash.exec`: this command runs through `command.dispatch`. */
+    private const val RPC_USE_DISPATCH = 4018
+    /** A slash worker starts on first use and a command may call a model (/compress). */
+    private const val COMMAND_TIMEOUT_MS = 120_000L
+    /** `command.dispatch` results that carry a prompt to send as the user's next message. */
+    private val PROMPT_RESULTS = setOf("send", "skill")
+
+    fun busyRefusal(e: Throwable): Boolean = e is RpcException && e.code == RPC_SESSION_BUSY
     private const val RPC_RESUME_TOO_LARGE = 4130
     /** Messages read for a kanban run shown read-only: its end, as an older block in a bot's conversation shows. */
     private const val TRANSCRIPT_MESSAGES = 60
@@ -432,6 +572,29 @@ class ChatViewModel(
       if (text.isBlank()) return null
       val (reply, words) = if (role == Role.USER) ReplyFormat.parse(text) else null to text
       return ChatMessage("h-" + o.optString("row_id", System.nanoTime().toString()), role, words, reply = reply)
+    }
+
+    /**
+     * The answer a resumed transcript ends with: its last row with text, when the bot wrote it. Null
+     * when the user's message is the last one (the turn left no answer).
+     */
+    internal fun lastAnswer(history: JSONArray): String? =
+      (0 until history.length()).mapNotNull { i -> history.optJSONObject(i)?.let(::historyMessage) }
+        .lastOrNull()?.takeIf { it.role == Role.ASSISTANT }?.text
+
+    /**
+     * [msgs] after a reconnect that found no turn running: a reply still marked as streaming is over.
+     * It takes [answer] (the stored final text) when there is one, keeps what had streamed otherwise,
+     * and is dropped when nothing of it is left to show.
+     */
+    internal fun settleStreaming(msgs: List<ChatMessage>, answer: String?): List<ChatMessage> {
+      val last = msgs.indexOfLast { it.role == Role.ASSISTANT && it.streaming }
+      if (last < 0) return msgs
+      return msgs.mapIndexedNotNull { i, m ->
+        if (m.role != Role.ASSISTANT || !m.streaming) return@mapIndexedNotNull m
+        val text = if (i == last && !answer.isNullOrBlank()) answer else m.text
+        if (text.isBlank() && m.tools.isEmpty()) null else m.copy(text = text, streaming = false, tools = m.tools.map { it.copy(done = true) })
+      }
     }
 
     /** [msgs] without their first user message (a cron run's prompt). */

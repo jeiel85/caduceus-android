@@ -45,8 +45,15 @@ class KanbanApi(private val api: HermesApi) {
       return parseCreated(api.post("$BASE/tasks", payload))
     }
     val created = parseCreated(api.post("$BASE/tasks", payload))
-    val parked = setStatus(created.id, KanbanStatus.SCHEDULED)
-    return if (assignee.isNullOrBlank()) parked else assign(parked, assignee)
+    return try {
+      val parked = setStatus(created.id, KanbanStatus.SCHEDULED)
+      if (assignee.isNullOrBlank()) parked else assign(parked, assignee)
+    } catch (e: Exception) {
+      // Half made: it may sit where the dispatcher takes cards from, and a second try would add another.
+      // Taken back, so a failed create leaves nothing behind.
+      runCatching { delete(created.id) }.onFailure(e::addSuppressed)
+      throw e
+    }
   }
 
   fun comment(id: String, body: String) {
@@ -88,8 +95,18 @@ class KanbanApi(private val api: HermesApi) {
 
   /** Marks [task] done by hand; [note] is the evidence the server asks for. */
   fun complete(task: KanbanTask, note: String): KanbanTask {
-    if (task.status in NOT_DIRECTLY_DONE) setStatus(task.id, KanbanStatus.READY)
-    return patch(task.id, JSONObject().put("status", KanbanStatus.DONE).put("summary", note.trim()))
+    val viaReady = task.status in NOT_DIRECTLY_DONE
+    if (viaReady) setStatus(task.id, KanbanStatus.READY)
+    return try {
+      patch(task.id, JSONObject().put("status", KanbanStatus.DONE).put("summary", note.trim()))
+    } catch (e: Exception) {
+      // Not finished after all: out of `ready` again, where a bot would start it. Back where it was,
+      // or parked when the server does not allow that move.
+      if (viaReady) {
+        runCatching { setStatus(task.id, task.status) }.recoverCatching { setStatus(task.id, KanbanStatus.SCHEDULED) }.onFailure(e::addSuppressed)
+      }
+      throw e
+    }
   }
 
   /**

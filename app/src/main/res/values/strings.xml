@@ -453,4 +453,23 @@
   <string name="settings_notif_tasks">Task alerts</string>
   <string name="settings_notif_tasks_caption">Tells you when a bot asks a question on a Kanban task, a task stops, or a bot finishes one. Checked with the cron results about every 15 minutes; with \"Every alert through ntfy\" and the chat-alert hook on the server it comes at once. Answer a question right from the alert.</string>
   <string name="settings_notif_tasks_off">Off. The Tasks tab still shows what waits on you.</string>
+  <string name="chat_attach">Attach</string>
+  <string name="chat_attach_file">A file</string>
+  <string name="chat_file_remove">Remove the file</string>
+  <string name="chat_file_too_large">A file could not be read or is over %1$d MB. Nothing was sent.</string>
+  <string name="chat_queued">Waiting for the answer in progress</string>
+  <string name="chat_read_aloud">Read aloud</string>
+  <string name="chat_read_stop">Stop reading</string>
+  <string name="media_on_server">File on the server</string>
+  <string name="media_unavailable">The app cannot open this file</string>
+  <string name="media_show_image">Show picture: %1$s</string>
+  <string name="slash_new">Start a new conversation</string>
+  <string name="slash_stop">Stop the answer</string>
+  <string name="slash_retry">Send the last message again</string>
+  <string name="slash_undo">Take back the last exchange</string>
+  <string name="slash_model">Show or change the model</string>
+  <string name="slash_compress">Shorten the context</string>
+  <string name="slash_usage">Tokens and cost so far</string>
+  <string name="slash_status">This session\'s status</string>
+  <string name="slash_help">Every command</string>
 </resources>

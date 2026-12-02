@@ -7,6 +7,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.unit.Velocity
+import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.floor
 
 /*
@@ -24,6 +29,51 @@ import kotlin.math.floor
 @Composable
 internal fun MainTabPager(state: PagerState, modifier: Modifier = Modifier, page: @Composable (Int) -> Unit) {
   HorizontalPager(state, modifier, beyondViewportPageCount = 1) { page(it) }
+}
+
+/**
+ * For a tab whose content pages sideways itself (the Tasks tab's groups and columns): one drag moves
+ * either that content or the main tabs, never both. Without it, a drag that reaches the content's
+ * last page carries on into the next tab. A drag that starts where the content cannot move still
+ * reaches the main tabs. Put on an ancestor of the content, inside the tab's page.
+ *
+ * Such a drag moves [tabs] through nested scrolling, and a pager takes no fling from its children
+ * (the release speed is dropped, so a flick snapped back to the same tab). The guard settles [tabs]
+ * itself for a release faster than [minFling] px/s: on to the tab the flick points at.
+ */
+internal class InnerSwipeGuard(private val tabs: PagerState, private val minFling: Float) : NestedScrollConnection {
+  private var moved = false
+
+  override suspend fun onPreFling(available: Velocity): Velocity {
+    val offset = tabs.currentPageOffsetFraction
+    if (moved || offset == 0f || abs(available.x) < minFling) return Velocity.Zero
+    // A finger moving left (negative speed) brings in the next tab.
+    val position = tabs.currentPage + offset
+    val target = (if (available.x < 0) ceil(position) else floor(position)).toInt().coerceIn(0, tabs.pageCount - 1)
+    tabs.animateScrollToPage(target)
+    return Velocity(available.x, 0f)
+  }
+
+  override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+    if (consumed.x != 0f) moved = true
+    return if (moved) Offset(available.x, 0f) else Offset.Zero
+  }
+
+  override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+    // The drag is over (a release without speed ends here too).
+    val was = moved
+    moved = false
+    return if (was) Velocity(available.x, 0f) else Velocity.Zero
+  }
+}
+
+/**
+ * For a row of chips inside a tab: a sideways drag on it never turns the main tabs. A row whose chips
+ * all fit cannot scroll, so every drag on it would otherwise go to the tabs.
+ */
+internal object KeepSidewaysDrag : NestedScrollConnection {
+  override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset = Offset(available.x, 0f)
+  override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity = Velocity(available.x, 0f)
 }
 
 /**
