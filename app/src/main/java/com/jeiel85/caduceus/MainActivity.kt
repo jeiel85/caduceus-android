@@ -23,6 +23,11 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun handleLink(intent: android.content.Intent?) {
+    // Something shared from another app: kept until the user picks the bot it goes to.
+    com.jeiel85.caduceus.ui.chat.SharedContent.from(intent) { contentResolver.getType(it) }?.let {
+      container.incomingShare.value = it
+      return
+    }
     // A tapped reply or cron notification; only servers saved on this device are opened.
     com.jeiel85.caduceus.ui.notify.OpenChat.from(intent)?.takeIf { container.store.get(it.serverId) != null }?.let {
       container.openChat.value = it
@@ -38,11 +43,14 @@ class MainActivity : ComponentActivity() {
 
   override fun onStart() {
     super.onStart()
+    container.appLock.onStart()
     container.foreground.value = true
   }
 
   override fun onStop() {
     container.foreground.value = false
+    // A rotation is not leaving the app.
+    if (!isChangingConfigurations) container.appLock.onStop()
     super.onStop()
   }
 
@@ -57,11 +65,19 @@ class MainActivity : ComponentActivity() {
     if (savedInstanceState == null && !fromHistory) handleLink(intent)
     com.jeiel85.caduceus.update.UpdateHooks.onAppStart(this, intent)
     com.jeiel85.caduceus.watch.ActivityScheduler.sync(this)
+    com.jeiel85.caduceus.ui.lock.AppLock.applyTo(this, container.appLock.enabled)
     setContent {
       val main: MainViewModel = viewModel()
       val theme by main.theme.collectAsStateWithLifecycle()
+      val locked by container.appLock.locked.collectAsStateWithLifecycle()
+      // The app leaves the composition while locked, so nothing of it (a dialog, a screen reader's view)
+      // stays reachable; what its screens had saved comes back with it.
+      val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
       CaduceusTheme(theme) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { AppRoot(main) }
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+          if (locked) com.jeiel85.caduceus.ui.lock.LockScreen(container.appLock)
+          else saved.SaveableStateProvider("app") { AppRoot(main) }
+        }
       }
     }
   }

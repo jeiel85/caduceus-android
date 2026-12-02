@@ -231,6 +231,11 @@ fun SessionsScreen(
   onRename: (SessionSummary, String) -> Unit,
   onDelete: (SessionSummary) -> Unit,
   onLoadMore: () -> Unit = {},
+  onPin: (SessionSummary, Boolean) -> Unit = { _, _ -> },
+  /** Archives a session (true) or brings it back to the list (false). */
+  onArchive: (SessionSummary, Boolean) -> Unit = { _, _ -> },
+  /** Switches the session list between the list and the archive ([SessionsState.archived]). */
+  onArchivedView: (Boolean) -> Unit = {},
 ) {
   var renaming by remember { mutableStateOf<SessionSummary?>(null) }
   var deleting by remember { mutableStateOf<SessionSummary?>(null) }
@@ -272,17 +277,22 @@ fun SessionsScreen(
         return@LazyColumn
       }
       if (state.query.isBlank()) item(key = "by-bot") {
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-          TextButton(onClick = { onByBot(true) }) { Text(stringResource(R.string.chats_by_bot)) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+          // The archive is a view of the session list, so it leads back there, not to the bots.
+          if (state.archived) TextButton(onClick = { onArchivedView(false) }) { Text(stringResource(R.string.chats_archive_leave)) }
+          else {
+            TextButton(onClick = { onByBot(true) }) { Text(stringResource(R.string.chats_by_bot)) }
+            TextButton(onClick = { onArchivedView(true) }) { Text(stringResource(R.string.chats_archive_show)) }
+          }
         }
       }
       if (!state.loading && state.items.isEmpty()) item {
-        Text(stringResource(R.string.chats_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(24.dp))
+        Text(stringResource(if (state.archived && state.query.isBlank()) R.string.chats_archive_empty else R.string.chats_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(24.dp))
       }
       if (state.loading && state.items.isEmpty()) item { SkeletonList(rows = 5) }
       items(state.items, key = { it.key }) { s ->
         // No swipe-to-delete here: a sideways swipe changes the category (long press still deletes).
-        Box(Modifier.animateItem()) { SessionRow(s, labelOf(s.profile), onOpen, onRename = { renaming = it }, onDelete = { deleting = it }) }
+        Box(Modifier.animateItem()) { SessionRow(s, labelOf(s.profile), onOpen, onRename = { renaming = it }, onDelete = { deleting = it }, onPin = onPin, onArchive = onArchive) }
       }
       // Reaching this row asks for the next page (the server caps a page at 100).
       val total = state.total
@@ -300,7 +310,10 @@ fun SessionsScreen(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SessionRow(s: SessionSummary, bot: String?, onOpen: (SessionSummary) -> Unit, onRename: (SessionSummary) -> Unit, onDelete: (SessionSummary) -> Unit) {
+private fun SessionRow(
+  s: SessionSummary, bot: String?, onOpen: (SessionSummary) -> Unit, onRename: (SessionSummary) -> Unit, onDelete: (SessionSummary) -> Unit,
+  onPin: (SessionSummary, Boolean) -> Unit, onArchive: (SessionSummary, Boolean) -> Unit,
+) {
   var menu by remember { mutableStateOf(false) }
   val src = remember { MutableInteractionSource() }
   val haptics = rememberHaptics()
@@ -328,6 +341,12 @@ private fun SessionRow(s: SessionSummary, bot: String?, onOpen: (SessionSummary)
         IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.chats_more)) }
         DropdownMenu(menu, { menu = false }) {
           DropdownMenuItem(text = { Text(stringResource(R.string.chats_rename)) }, onClick = { menu = false; onRename(s) })
+          if (!s.archived) DropdownMenuItem(
+            text = { Text(stringResource(if (s.pinned) R.string.chats_unpin else R.string.chats_pin)) }, onClick = { menu = false; onPin(s, !s.pinned) },
+          )
+          DropdownMenuItem(
+            text = { Text(stringResource(if (s.archived) R.string.chats_unarchive else R.string.chats_archive)) }, onClick = { menu = false; onArchive(s, !s.archived) },
+          )
           DropdownMenuItem(text = { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; onDelete(s) })
         }
       }

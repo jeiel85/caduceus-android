@@ -20,6 +20,10 @@ class AppContainer(context: Context) {
   val store = ServerStore(context.getSharedPreferences("caduceus", Context.MODE_PRIVATE), KeystoreSecretBox())
   val connection = Connection(http, store)
   val settings = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+  /** The app lock (docs/DECISIONS.md D-026). */
+  val appLock = com.jeiel85.caduceus.ui.lock.AppLock(settings)
+  /** Text, photos or files another app shared to this one; consumed by AppRoot, which asks for the bot. */
+  val incomingShare = kotlinx.coroutines.flow.MutableStateFlow<com.jeiel85.caduceus.ui.chat.SharedContent?>(null)
   /** A connect link opened from outside (QR via the camera app, a tapped link); consumed by AppRoot. */
   val incomingLink = kotlinx.coroutines.flow.MutableStateFlow<com.jeiel85.caduceus.data.ConnectLink?>(null)
   /** True while an activity is started; chats post notifications only when it is false. */

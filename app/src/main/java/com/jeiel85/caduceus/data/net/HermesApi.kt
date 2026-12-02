@@ -74,19 +74,44 @@ class HermesApi(private val http: OkHttpClient, private val origin: HttpUrl, pri
    * process runs as (default), so "All" uses the cross-profile `/api/profiles/sessions`, and a search
    * asks each profile (the search route has no all-profiles form).
    */
-  fun sessions(profile: String?, limit: Int = 50, query: String? = null, offset: Int = 0): SessionPage {
-    if (profile.isNullOrBlank()) return if (query.isNullOrBlank()) allProfileSessions(limit, offset) else searchAllProfiles(query, limit)
-    val path = (if (query.isNullOrBlank()) "/api/sessions?order=recent&limit=$limit&offset=$offset" else "/api/sessions/search?limit=$limit&q=" + enc(query)) +
+  fun sessions(profile: String?, limit: Int = 50, query: String? = null, offset: Int = 0, archived: Boolean = false): SessionPage {
+    // The archive is a list of its own (`archived=only`); a search already looks through both.
+    val which = if (archived) "&archived=only" else ""
+    if (profile.isNullOrBlank()) return if (query.isNullOrBlank()) allProfileSessions(limit, offset, which) else searchAllProfiles(query, limit)
+    val path = (if (query.isNullOrBlank()) "/api/sessions?order=recent&limit=$limit&offset=$offset$which" else "/api/sessions/search?limit=$limit&q=" + enc(query)) +
       "&profile=" + enc(profile)
     return parseSessions(get(path), searched = !query.isNullOrBlank())
   }
 
-  private fun allProfileSessions(limit: Int, offset: Int): SessionPage = try {
-    parseSessions(get("/api/profiles/sessions?profile=all&order=recent&limit=$limit&offset=$offset"), searched = false)
+  private fun allProfileSessions(limit: Int, offset: Int, which: String): SessionPage = try {
+    parseSessions(get("/api/profiles/sessions?profile=all&order=recent&limit=$limit&offset=$offset$which"), searched = false)
   } catch (e: ApiException) {
     // A server without the cross-profile list: its own profile's sessions, as before.
     if (e.code != 404) throw e
-    parseSessions(get("/api/sessions?order=recent&limit=$limit&offset=$offset"), searched = false)
+    parseSessions(get("/api/sessions?order=recent&limit=$limit&offset=$offset$which"), searched = false)
+  }
+
+  /**
+   * Pins or archives a session (`PATCH /api/sessions/{id}`, the route a rename uses); a null flag is left
+   * as it is. [profile] owns the session.
+   */
+  fun setSessionFlags(id: String, profile: String?, pinned: Boolean? = null, archived: Boolean? = null) {
+    val body = JSONObject().apply {
+      pinned?.let { put("pinned", it) }
+      archived?.let { put("archived", it) }
+      if (!profile.isNullOrBlank()) put("profile", profile)
+    }
+    patch("/api/sessions/" + enc(id), body)
+  }
+
+  /**
+   * The providers this profile is signed in to and their models (`GET /api/model/options`), for the
+   * chat's model picker. Null on a server without the route (404).
+   */
+  fun modelOptions(profile: String?): ModelOptions? = try {
+    parseModelOptions(get("/api/model/options" + if (profile.isNullOrBlank()) "" else "?profile=" + enc(profile)))
+  } catch (e: ApiException) {
+    if (e.code == 404) null else throw e
   }
 
   private fun searchAllProfiles(query: String, limit: Int): SessionPage {
@@ -357,10 +382,22 @@ internal fun parseSessions(body: String, searched: Boolean): SessionPage {
       lastActiveEpochSec = it.optDouble("last_active", 0.0).takeIf { a -> a > 0 } ?: started,
       pinned = it.optBoolean("pinned"),
       profile = it.optStringOrNull("profile"),
+      archived = it.optBoolean("archived"),
     )
   }.filter { it.id.isNotEmpty() }
   val total = if (searched || root == null || !root.has("total")) null else root.optInt("total")
   return SessionPage(items, total)
+}
+
+/** `/api/model/options`: providers without a model to pick are left out. */
+internal fun parseModelOptions(body: String): ModelOptions {
+  val o = JSONObject(body)
+  val providers = o.optJSONArray("providers").objects().mapNotNull { p ->
+    val slug = p.optString("slug").ifEmpty { return@mapNotNull null }
+    val models = p.optJSONArray("models")?.let { a -> (0 until a.length()).mapNotNull { i -> a.optString(i).ifEmpty { null } } }.orEmpty()
+    if (models.isEmpty()) null else ModelProvider(slug, p.optString("name").ifEmpty { slug }, models)
+  }
+  return ModelOptions(providers, o.optString("model"), o.optString("provider"))
 }
 
 /** The newest assistant row with text in a `/api/sessions/{id}/messages` page, or null. */

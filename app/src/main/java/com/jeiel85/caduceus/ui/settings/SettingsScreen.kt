@@ -14,6 +14,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Edit
@@ -74,6 +77,10 @@ fun SettingsScreen(
   onEdit: (ServerConfig) -> Unit,
   onDelete: (ServerConfig) -> Unit,
   onAdd: () -> Unit,
+  /** The connection check in progress or just done (its dialog). */
+  check: com.jeiel85.caduceus.data.CheckResult? = null,
+  onCheck: (ServerConfig) -> Unit = {},
+  onCheckDismiss: () -> Unit = {},
 ) {
   val uri = LocalUriHandler.current
   var confirm by remember { mutableStateOf<ServerConfig?>(null) }
@@ -91,6 +98,7 @@ fun SettingsScreen(
             Text(s.ssh?.let { "ssh ${it.user}@${it.host}:${it.port} → ${it.remoteHost}:${it.remotePort}" } ?: s.baseUrl,
               style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
           }
+          IconButton(onClick = { onCheck(s) }) { Icon(Icons.Filled.NetworkCheck, stringResource(R.string.check_title)) }
           IconButton(onClick = { onEdit(s) }) { Icon(Icons.Filled.Edit, null) }
           IconButton(onClick = { confirm = s }) { Icon(Icons.Filled.Delete, stringResource(R.string.action_delete)) }
         }
@@ -121,6 +129,8 @@ fun SettingsScreen(
         }
       }
     }
+    item { SectionTitle(stringResource(R.string.settings_security)) }
+    item { GlassCard { com.jeiel85.caduceus.ui.lock.AppLockSetting() } }
     item { SectionTitle(stringResource(R.string.settings_notifications)) }
     item { GlassCard { NotificationSettings() } }
     item { GlassCard { AlertLogSettings() } }
@@ -136,6 +146,7 @@ fun SettingsScreen(
       }
     }
   }
+  check?.let { c -> ConnectionCheckDialog(c, onCheckDismiss) }
   confirm?.let { s ->
     AlertDialog(
       onDismissRequest = { confirm = null },
@@ -144,6 +155,44 @@ fun SettingsScreen(
       dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(R.string.action_cancel)) } },
     )
   }
+}
+
+/** A saved server checked step by step: where it stops is where the problem is. */
+@Composable
+private fun ConnectionCheckDialog(c: com.jeiel85.caduceus.data.CheckResult, onDismiss: () -> Unit) {
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(stringResource(R.string.check_title_for, c.serverName)) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (c.running) Row(verticalAlignment = Alignment.CenterVertically) {
+          androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+          Spacer(Modifier.size(10.dp))
+          Text(stringResource(R.string.check_running))
+        }
+        c.steps.forEach { step ->
+          val label = stringResource(when (step.stage) {
+            com.jeiel85.caduceus.data.CheckStep.Stage.REACH -> R.string.check_reach
+            com.jeiel85.caduceus.data.CheckStep.Stage.SIGN_IN -> R.string.check_sign_in
+            com.jeiel85.caduceus.data.CheckStep.Stage.API -> R.string.check_api
+            com.jeiel85.caduceus.data.CheckStep.Stage.GATEWAY -> R.string.check_gateway
+          })
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            when (step.ok) {
+              true -> Icon(Icons.Filled.CheckCircle, stringResource(R.string.check_ok), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+              false -> Icon(Icons.Filled.Cancel, stringResource(R.string.check_failed), tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+              null -> Icon(Icons.Filled.RadioButtonUnchecked, stringResource(R.string.check_skipped), tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(18.dp))
+            }
+            Spacer(Modifier.size(10.dp))
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            if (step.detail.isNotEmpty()) Text(step.detail, style = MaterialTheme.typography.bodySmall, color = if (step.ok == false) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+          }
+        }
+        c.failure?.let { Text(com.jeiel85.caduceus.ui.failureText(it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+      }
+    },
+    confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_ok)) } },
+  )
 }
 
 /** The host alert log the 15-minute check also reads (docs/DECISIONS.md D-015). */

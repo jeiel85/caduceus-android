@@ -8,6 +8,8 @@
   <!-- Voice messages (docs/DECISIONS.md D-018): asked for only when the user taps the microphone in a chat. -->
   <uses-permission android:name="android.permission.RECORD_AUDIO" />
   <uses-feature android:name="android.hardware.microphone" android:required="false" />
+  <!-- The app lock's unlock prompt (docs/DECISIONS.md D-026). A normal permission: Android grants it without asking. -->
+  <uses-permission android:name="android.permission.USE_BIOMETRIC" />
   <!-- WorkManager (background cron check, D-013) never runs as a foreground service here: drop its
        foreground-service entry and permission so the Play build declares no foreground service (D-010). -->
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
@@ -49,7 +51,7 @@
     <activity
       android:name=".MainActivity"
       android:exported="true"
-      android:launchMode="singleTop"
+      android:launchMode="singleTask"
       android:windowSoftInputMode="adjustResize">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
@@ -61,6 +63,17 @@
         <category android:name="android.intent.category.DEFAULT" />
         <category android:name="android.intent.category.BROWSABLE" />
         <data android:scheme="caduceus" android:host="connect" />
+      </intent-filter>
+      <!-- Shared from another app: text, photos or files go to a bot the user picks (docs/DECISIONS.md D-027). -->
+      <intent-filter>
+        <action android:name="android.intent.action.SEND" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="*/*" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.SEND_MULTIPLE" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="*/*" />
       </intent-filter>
     </activity>
     <receiver android:name=".ui.notify.InputActionReceiver" android:exported="false" />

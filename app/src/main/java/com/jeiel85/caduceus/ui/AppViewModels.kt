@@ -78,6 +78,39 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
   fun reconnect() { c.store.activeServerId?.let { id -> c.store.get(id)?.let { connect(it) } } }
 
+  private val _check = MutableStateFlow<com.jeiel85.caduceus.data.CheckResult?>(null)
+  /** The connection check started from the settings, while its dialog is open. */
+  val check: StateFlow<com.jeiel85.caduceus.data.CheckResult?> = _check.asStateFlow()
+
+  /**
+   * Checks a saved server step by step: connects to it anew (it becomes the active server), then times
+   * one API call and opens the gateway socket chats use.
+   */
+  fun checkConnection(server: ServerConfig) {
+    if (_check.value?.running == true) return
+    _check.value = com.jeiel85.caduceus.data.CheckResult(server.id, server.name, running = true)
+    c.store.activeServerId = server.id
+    viewModelScope.launch {
+      c.connection.connect(server)
+      val link = c.connection.state.value
+      val api = c.connection.api
+      var ms: Long? = null
+      var gateway: String? = null
+      if (link is LinkState.Online && api != null) {
+        ms = runCatching { withContext(Dispatchers.IO) { val t = System.nanoTime(); api.status(); (System.nanoTime() - t) / 1_000_000 } }.getOrNull()
+        gateway = runCatching { c.connection.socket() }.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName }
+      }
+      // Dismissed meanwhile: nothing to show.
+      _check.update { cur ->
+        cur?.takeIf { it.serverId == server.id }?.copy(
+          running = false, steps = com.jeiel85.caduceus.data.ConnectionCheck.steps(link, ms, gateway), failure = link as? LinkState.Failed,
+        )
+      }
+    }
+  }
+
+  fun dismissCheck() { _check.value = null }
+
   /** Saves the draft and connects with it; returns immediately (watch [link]). */
   fun saveAndConnect(d: ServerDraft) {
     val s = c.store
@@ -128,6 +161,8 @@ data class SessionsState(
   val loadingMore: Boolean = false,
   val profile: String? = null,
   val query: String = "",
+  /** Showing the archive instead of the list. */
+  val archived: Boolean = false,
   val loading: Boolean = false,
   val error: String? = null,
 )
@@ -152,8 +187,9 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
   val bots: StateFlow<List<com.jeiel85.caduceus.ui.chat.BotRow>> =
     kotlinx.coroutines.flow.combine(_overview, _sessions, c.alertHistory.entries, _seenTick) { o, s, alerts, _ ->
       val server = c.store.activeServerId.orEmpty()
-      // Search results are not the recent list; keep the rows built from the last unfiltered load.
-      if (s.query.isNotBlank()) return@combine lastBots
+      // Search results and the archive are not the recent list; keep the rows built from the last unfiltered load,
+      // also while the list is read again after leaving the archive.
+      if (s.query.isNotBlank() || s.archived || (s.loading && s.items.isEmpty() && lastBots.isNotEmpty())) return@combine lastBots
       com.jeiel85.caduceus.ui.chat.BotThread.rows(o.profiles, s.items, alerts.filter { it.serverId == server }) { p -> seen(server, p) }
         .also { lastBots = it }
     }.kotlinx_stateIn()
@@ -274,7 +310,7 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     val s = _sessions.value
     val gen = ++generation
     _sessions.update { it.copy(loading = true, error = null) }
-    runCatching { withApi { it.sessions(s.profile, PAGE, s.query.ifBlank { null }) } }
+    runCatching { withApi { it.sessions(s.profile, PAGE, s.query.ifBlank { null }, archived = s.archived) } }
       .onSuccess { page ->
         if (gen != generation) return@onSuccess
         _sessions.update { it.copy(items = page.items, total = page.total, nextOffset = page.items.size, loading = false) }
@@ -290,7 +326,7 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     val gen = generation
     _sessions.update { it.copy(loadingMore = true) }
     viewModelScope.launch {
-      runCatching { withApi { it.sessions(s.profile, PAGE, null, offset = s.nextOffset) } }
+      runCatching { withApi { it.sessions(s.profile, PAGE, null, offset = s.nextOffset, archived = s.archived) } }
         .onSuccess { page ->
           _sessions.update { st ->
             // A reload or filter change happened meanwhile: this page belongs to the old list.
@@ -331,6 +367,30 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
 
   fun deleteSession(s: SessionSummary, done: String) = viewModelScope.launch {
     runCatching { withApi { it.deleteSession(s.id, s.profile ?: _sessions.value.profile) } }
+      .onSuccess {
+        _toast.value = done
+        _sessions.update { st -> st.copy(items = st.items.filterNot { it.key == s.key }, total = st.total?.minus(1), nextOffset = (st.nextOffset - 1).coerceAtLeast(0)) }
+      }
+      .onFailure { e -> _toast.value = e.message }
+  }
+
+  /** Switches between the list and the archive. */
+  fun showArchived(on: Boolean) {
+    if (_sessions.value.archived == on) return
+    _sessions.update { it.copy(archived = on, items = emptyList(), total = null, nextOffset = 0) }
+    refreshSessions()
+  }
+
+  fun pinSession(s: SessionSummary, pinned: Boolean, done: String) = viewModelScope.launch {
+    runCatching { withApi { it.setSessionFlags(s.id, s.profile ?: _sessions.value.profile, pinned = pinned) } }
+      // Reloaded: the server decides where a pinned session stands in the list.
+      .onSuccess { _toast.value = done; refreshSessions() }
+      .onFailure { e -> _toast.value = e.message }
+  }
+
+  /** Archives a session, or brings it back: either way it leaves the list on screen. */
+  fun archiveSession(s: SessionSummary, archived: Boolean, done: String) = viewModelScope.launch {
+    runCatching { withApi { it.setSessionFlags(s.id, s.profile ?: _sessions.value.profile, archived = archived) } }
       .onSuccess {
         _toast.value = done
         _sessions.update { st -> st.copy(items = st.items.filterNot { it.key == s.key }, total = st.total?.minus(1), nextOffset = (st.nextOffset - 1).coerceAtLeast(0)) }

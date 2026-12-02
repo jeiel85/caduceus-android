@@ -1,0 +1,1 @@
+Pick the model and thinking effort per chat from the conversation menu. Pin or archive sessions in the chat list, and share a whole conversation as text. Share text, photos and files from other apps to a bot. Settings adds an app lock (fingerprint, face or screen lock) and a connection check for each server.

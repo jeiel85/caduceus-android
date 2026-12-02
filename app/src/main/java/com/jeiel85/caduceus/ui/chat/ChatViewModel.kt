@@ -62,6 +62,8 @@ data class ChatUiState(
   val arrivalLabels: Map<String, ThreadBlock> = emptyMap(),
   /** Words a command put back for the message box (`/undo`); the screen takes them once. */
   val prefill: String? = null,
+  /** The model sheet (docs/DECISIONS.md D-028). */
+  val picker: ModelPickerState = ModelPickerState(),
 )
 
 /** A user's pick made outside the chat screen — from a notification action. */
@@ -360,6 +362,74 @@ class ChatViewModel(
           _state.update { it.copy(messages = it.messages + ChatMessage("c-${System.nanoTime()}", Role.ASSISTANT, out.trim(), commandOutput = true)) }
         }
       }.onFailure { e -> _state.update { it.copy(error = e.message) } }
+    }
+  }
+
+  /**
+   * The model sheet was opened: the profile's model list (`/api/model/options`) and this chat's
+   * thinking effort (`config.get reasoning`) are read. Either may be missing on an older Hermes.
+   */
+  fun loadModelChoices() {
+    val sid = liveSid
+    val api = connection.api
+    _state.update { it.copy(picker = it.picker.copy(loading = true, error = null)) }
+    viewModelScope.launch {
+      val options = runCatching { withContext(Dispatchers.IO) { api?.modelOptions(_state.value.profile ?: profile) } }
+      val effort = if (sid == null) null else runCatching {
+        socket?.call("config.get", JSONObject().put("key", "reasoning").put("session_id", sid))?.optString("value")
+      }.getOrNull()?.ifEmpty { null }
+      _state.update {
+        it.copy(picker = it.picker.copy(
+          loading = false, options = options.getOrNull() ?: it.picker.options, unavailable = api != null && options.isSuccess && options.getOrNull() == null,
+          error = options.exceptionOrNull()?.message, effort = effort ?: it.picker.effort,
+        ))
+      }
+    }
+  }
+
+  /**
+   * Switches this chat to [model] of [provider] (`config.set model`, session-scoped: the profile's
+   * default stays). Hermes may ask to confirm an expensive model first; [confirmed] answers that.
+   */
+  fun setModel(provider: String, model: String, confirmed: Boolean = false) {
+    val sid = liveSid ?: return
+    _state.update { it.copy(picker = it.picker.copy(busy = true, error = null, confirm = null)) }
+    viewModelScope.launch {
+      runCatching {
+        socket?.call(
+          "config.set",
+          JSONObject().put("session_id", sid).put("key", "model").put("value", ModelPick.value(model, provider)).put("confirm_expensive_model", confirmed),
+          COMMAND_TIMEOUT_MS,
+        )
+      }.onSuccess { res ->
+        _state.update { st ->
+          when {
+            res == null -> st.copy(picker = st.picker.copy(busy = false))
+            res.optBoolean("confirm_required") -> st.copy(picker = st.picker.copy(busy = false, confirm = ModelConfirm(provider, model, res.optString("confirm_message"))))
+            else -> {
+              // Hermes' own note on the switch (a model it could not check, a switch that waits for the turn to end).
+              val note = res.optString("warning").trim()
+              st.copy(
+                model = res.optString("value").ifEmpty { model }, picker = st.picker.copy(busy = false),
+                messages = if (note.isEmpty()) st.messages else st.messages + ChatMessage("c-${System.nanoTime()}", Role.ASSISTANT, note, commandOutput = true),
+              )
+            }
+          }
+        }
+      }.onFailure { e -> _state.update { it.copy(picker = it.picker.copy(busy = false, error = e.message ?: e.javaClass.simpleName)) } }
+    }
+  }
+
+  fun dismissModelConfirm() = _state.update { it.copy(picker = it.picker.copy(confirm = null)) }
+
+  /** Sets this chat's thinking effort (`config.set reasoning`, session-scoped). */
+  fun setEffort(effort: String) {
+    val sid = liveSid ?: return
+    _state.update { it.copy(picker = it.picker.copy(busy = true, error = null)) }
+    viewModelScope.launch {
+      runCatching { socket?.call("config.set", JSONObject().put("session_id", sid).put("key", "reasoning").put("value", effort)) }
+        .onSuccess { res -> _state.update { it.copy(picker = it.picker.copy(busy = false, effort = res?.optString("value")?.ifEmpty { null } ?: effort)) } }
+        .onFailure { e -> _state.update { it.copy(picker = it.picker.copy(busy = false, error = e.message ?: e.javaClass.simpleName)) } }
     }
   }
 

@@ -78,10 +78,18 @@ data class SessionSummary(
   val pinned: Boolean = false,
   /** The profile that owns it (the server tags every row); rename, delete and open act there. */
   val profile: String? = null,
+  /** Put away by the user: left out of the list unless archived sessions are asked for. */
+  val archived: Boolean = false,
 ) {
   /** Ids are only unique within one profile's store: the "All" list mixes profiles. */
   val key: String get() = "${profile.orEmpty()}/$id"
 }
+
+/** One provider's models as the picker lists them (`/api/model/options`). */
+data class ModelProvider(val slug: String, val name: String, val models: List<String>)
+
+/** What a chat can switch to, and what the profile uses now. */
+data class ModelOptions(val providers: List<ModelProvider>, val model: String, val provider: String)
 
 /** One page of `/api/sessions`; [total] is null for search results, which are not paged. */
 data class SessionPage(val items: List<SessionSummary>, val total: Int?)

@@ -128,7 +128,11 @@ internal sealed interface Route {
    * A bot's whole conversation on one server (docs/DECISIONS.md D-016): two servers can both have a
    * "default" bot. [fresh] starts a new session instead of continuing the latest.
    */
-  data class Thread(val serverId: String, val profile: String, val label: String, val fresh: Boolean = false, val nonce: Long = System.nanoTime()) : Route
+  data class Thread(
+    val serverId: String, val profile: String, val label: String, val fresh: Boolean = false, val nonce: Long = System.nanoTime(),
+    /** Shared from another app: put into the message box when the conversation opens. */
+    val share: com.jeiel85.caduceus.ui.chat.SharedContent? = null,
+  ) : Route
   data class Connect(val editId: String?, val prefill: com.jeiel85.caduceus.data.ConnectLink? = null) : Route
   data class Admin(val page: AdminPage) : Route
   /** One kanban card on the active server (docs/DECISIONS.md D-020). */
@@ -189,6 +193,24 @@ fun AppRoot(
     return
   }
 
+  // Shared from another app: the user picks the bot, and its conversation opens with the content in the message box.
+  val incomingShare = LocalContext.current.container.incomingShare
+  val share0 by incomingShare.collectAsStateWithLifecycle()
+  share0?.takeIf { route !is Route.Connect }?.let { shared ->
+    val overview by dash.overview.collectAsStateWithLifecycle()
+    val avatars by dash.avatars.collectAsStateWithLifecycle()
+    androidx.compose.runtime.CompositionLocalProvider(com.jeiel85.caduceus.ui.home.LocalBotAvatars provides avatars) {
+      com.jeiel85.caduceus.ui.chat.ShareTargetDialog(
+        shared, if (link is LinkState.Online) overview.profiles else emptyList(),
+        onPick = { p ->
+          incomingShare.value = null
+          main.activeId?.let { route = Route.Thread(it, p.name, p.label, share = shared) }
+        },
+        onDismiss = { incomingShare.value = null },
+      )
+    }
+  }
+
   AnimatedContent(route, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "route") { r ->
     when (r) {
       is Route.Connect -> {
@@ -214,7 +236,8 @@ fun AppRoot(
         val owner = remember(r.nonce) { nav.storeOwner(r.nonce) }
         val activity = androidx.activity.compose.LocalActivity.current
         androidx.compose.runtime.DisposableEffect(r.nonce) {
-          onDispose { if (activity?.isChangingConfigurations != true) nav.release(r.nonce) }
+          // Locking takes the screen away, not the chat: its live session is kept like across a rotation.
+          onDispose { if (activity?.isChangingConfigurations != true && !c.appLock.locked.value) nav.release(r.nonce) }
         }
         val vm: ChatViewModel = viewModel(
           viewModelStoreOwner = owner,
@@ -227,6 +250,7 @@ fun AppRoot(
           st, onBack = { route = Route.Main; dash.refreshSessions() }, onSend = { t, i, r, f -> vm.send(t, i, photoOnly, r, f) }, onStop = vm::stop, onApproval = vm::answerApproval,
           onCancelQueued = vm::cancelQueued, onPrefillTaken = vm::prefillTaken,
           onClarify = vm::answerClarify, onSkipClarify = vm::skipClarify, onRetry = vm::retryNow, onTranscribe = vm::transcribe,
+          models = remember(vm) { modelControls(vm) },
         )
       }
       is Route.Thread -> {
@@ -237,7 +261,7 @@ fun AppRoot(
         val activity = androidx.activity.compose.LocalActivity.current
         androidx.compose.runtime.DisposableEffect(r.nonce) {
           dash.markBotSeen(r.profile)
-          onDispose { if (activity?.isChangingConfigurations != true) nav.release(r.nonce) }
+          onDispose { if (activity?.isChangingConfigurations != true && !c.appLock.locked.value) nav.release(r.nonce) }
         }
         val thread: com.jeiel85.caduceus.ui.chat.ThreadViewModel = viewModel(
           viewModelStoreOwner = owner, key = "thread-${r.nonce}",
@@ -262,7 +286,7 @@ fun AppRoot(
             st, onBack = leave, onSend = { t, i, r, f -> vm.send(t, i, photoOnly, r, f) }, onStop = vm::stop, onApproval = vm::answerApproval,
             onCancelQueued = vm::cancelQueued, onPrefillTaken = vm::prefillTaken,
             onClarify = vm::answerClarify, onSkipClarify = vm::skipClarify, onRetry = vm::retryNow, onTranscribe = vm::transcribe,
-            titleOverride = r.label,
+            titleOverride = r.label, share = r.share, models = remember(vm) { modelControls(vm) },
             history = ts.blocks, hasOlder = ts.hasOlder, loadingOlder = ts.loadingOlder, onLoadOlder = thread::loadOlder,
             onNewConversation = { route = Route.Thread(r.serverId, r.profile, r.label, fresh = true) },
             avatar = rememberAvatarEdit(dash, r.profile),
@@ -345,6 +369,8 @@ private fun MainScaffold(
   val toast by dash.toast.collectAsStateWithLifecycle()
   val renamed = stringResource(R.string.chats_renamed)
   val deleted = stringResource(R.string.chats_deleted)
+  val pinnedDone = stringResource(R.string.chats_pin_done); val unpinnedDone = stringResource(R.string.chats_unpin_done)
+  val archivedDone = stringResource(R.string.chats_archive_done); val unarchivedDone = stringResource(R.string.chats_unarchive_done)
   val snack = remember { SnackbarHostState() }
   // Consumed after it was shown: consuming first changes this effect's key, which cancels the snackbar at once.
   LaunchedEffect(toast) { toast?.let { snack.showSnackbar(it); dash.consumeToast() } }
@@ -476,6 +502,9 @@ private fun MainScaffold(
             onRefresh = { dash.refreshOverview(); dash.refreshSessions() }, onOpen = { go(Route.Chat(it.id, it.profile, it.title)) },
             onRename = { s, t -> dash.renameSession(s, t, renamed) }, onDelete = { dash.deleteSession(it, deleted) },
             onLoadMore = dash::loadMoreSessions,
+            onPin = { s, on -> dash.pinSession(s, on, if (on) pinnedDone else unpinnedDone) },
+            onArchive = { s, on -> dash.archiveSession(s, on, if (on) archivedDone else unarchivedDone) },
+            onArchivedView = dash::showArchived,
           )
         }
         Tab.TASKS -> androidx.compose.runtime.CompositionLocalProvider(com.jeiel85.caduceus.ui.home.LocalBotAvatars provides avatars) {
@@ -575,6 +604,7 @@ private fun AdminRoute(page: AdminPage, main: MainViewModel, dash: DashboardView
       }
       AdminPage.SETTINGS -> {
         val servers by main.servers.collectAsStateWithLifecycle(); val theme by main.theme.collectAsStateWithLifecycle()
+        val check by main.check.collectAsStateWithLifecycle()
         val activity = androidx.activity.compose.LocalActivity.current!!
         AdminFrame(stringResource(R.string.manage_settings), false, null, onBack, null) {
           SettingsScreen(
@@ -582,6 +612,7 @@ private fun AdminRoute(page: AdminPage, main: MainViewModel, dash: DashboardView
             language = AppLocale.get(activity), onLanguage = { AppLocale.set(activity, it); activity.recreate() },
             onSelect = { main.connect(it) }, onEdit = { go(Route.Connect(it.id)) }, onDelete = { main.remove(it.id) },
             onAdd = { go(Route.Connect(null)) },
+            check = check, onCheck = main::checkConnection, onCheckDismiss = main::dismissCheck,
           )
         }
       }
@@ -609,6 +640,11 @@ private fun LinkBanner(link: LinkState, onRetry: () -> Unit, onEdit: () -> Unit)
     }
   }
 }
+
+private fun modelControls(vm: ChatViewModel) = com.jeiel85.caduceus.ui.chat.ModelControls(
+  onOpen = vm::loadModelChoices, onModel = { p, m -> vm.setModel(p, m) }, onEffort = vm::setEffort,
+  onConfirm = { c -> vm.setModel(c.provider, c.model, confirmed = true) }, onDismissConfirm = vm::dismissModelConfirm,
+)
 
 /** Why Hermes refused a profile picture (`profiles.set_asset` error codes), in the app's words; null for anything else. */
 internal fun avatarRefusal(code: Int?): Int? = when (code) {
