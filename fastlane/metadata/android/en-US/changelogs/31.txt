@@ -1,0 +1,1 @@
+Tidied the Tasks tab. The list/board switch moved to the top bar, so the group chips are no longer cut off. An empty group now says so in the middle of the page.
