@@ -147,7 +147,7 @@ class HermesApi(private val http: OkHttpClient, private val origin: HttpUrl, pri
     return JSONObject(post("/api/audio/transcribe$q", body)).optString("transcript").trim()
   }
 
-  fun cronAction(jobId: String, action: String) { post("/api/cron/jobs/$jobId/$action", JSONObject()) }
+  fun cronAction(jobId: String, action: String) { post("/api/cron/jobs/" + enc(jobId) + "/" + enc(action), JSONObject()) }
 
   /** Single-use 30 s ticket for the `/api/ws` upgrade (`POST /api/auth/ws-ticket`). */
   fun wsTicket(): String = JSONObject(post("/api/auth/ws-ticket", JSONObject())).getString("ticket")

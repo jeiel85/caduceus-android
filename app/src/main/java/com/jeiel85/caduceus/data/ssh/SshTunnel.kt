@@ -51,7 +51,13 @@ class SshTunnel(
     s.setServerAliveCountMax(3)
     s.timeout = 15_000
     s.connect(15_000)
-    val port = s.setPortForwardingL("127.0.0.1", 0, config.remoteHost, config.remotePort)
+    val port = try {
+      s.setPortForwardingL("127.0.0.1", 0, config.remoteHost, config.remotePort)
+    } catch (e: Exception) {
+      // Signed in but the forward was refused: the session is not kept, so close it here.
+      runCatching { s.disconnect() }
+      throw e
+    }
     session = s
     return port
   }

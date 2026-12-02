@@ -150,12 +150,16 @@ class ChatViewModel(
         (0 until history.length()).mapNotNull { i -> history.optJSONObject(i)?.let(::historyMessage) }
           .let { if (hidePrompt) cronReport(withoutPrompt(it)) else it }
       } else _state.value.messages
+      val running = res.optBoolean("running") || res.optString("status") == "streaming"
+      // The turn ended while the socket was down: its `message.complete` never came, so the reply left
+      // mid-stream is closed here, with the stored answer when the resume brought the transcript.
+      val settled = if (running) msgs else settleStreaming(msgs, history?.let(::lastAnswer))
       _state.update {
         it.copy(
-          messages = BotThread.placeArrivals(msgs, arrivals), storedId = storedSessionId, model = info?.optString("model").orEmpty().ifEmpty { it.model },
+          messages = BotThread.placeArrivals(settled, arrivals), storedId = storedSessionId, model = info?.optString("model").orEmpty().ifEmpty { it.model },
           profile = info?.optString("profile_name")?.ifEmpty { null } ?: it.profile,
           connecting = false, reconnecting = false, reconnectAttempt = 0,
-          busy = res.optBoolean("running") || res.optString("status") == "streaming",
+          busy = running, thinking = it.thinking && running, status = if (running) it.status else null,
         )
       }
       // Questions still waiting from before a reconnect come back with the resume (tui_gateway/server_requests.py).
@@ -432,6 +436,29 @@ class ChatViewModel(
       if (text.isBlank()) return null
       val (reply, words) = if (role == Role.USER) ReplyFormat.parse(text) else null to text
       return ChatMessage("h-" + o.optString("row_id", System.nanoTime().toString()), role, words, reply = reply)
+    }
+
+    /**
+     * The answer a resumed transcript ends with: its last row with text, when the bot wrote it. Null
+     * when the user's message is the last one (the turn left no answer).
+     */
+    internal fun lastAnswer(history: JSONArray): String? =
+      (0 until history.length()).mapNotNull { i -> history.optJSONObject(i)?.let(::historyMessage) }
+        .lastOrNull()?.takeIf { it.role == Role.ASSISTANT }?.text
+
+    /**
+     * [msgs] after a reconnect that found no turn running: a reply still marked as streaming is over.
+     * It takes [answer] (the stored final text) when there is one, keeps what had streamed otherwise,
+     * and is dropped when nothing of it is left to show.
+     */
+    internal fun settleStreaming(msgs: List<ChatMessage>, answer: String?): List<ChatMessage> {
+      val last = msgs.indexOfLast { it.role == Role.ASSISTANT && it.streaming }
+      if (last < 0) return msgs
+      return msgs.mapIndexedNotNull { i, m ->
+        if (m.role != Role.ASSISTANT || !m.streaming) return@mapIndexedNotNull m
+        val text = if (i == last && !answer.isNullOrBlank()) answer else m.text
+        if (text.isBlank() && m.tools.isEmpty()) null else m.copy(text = text, streaming = false, tools = m.tools.map { it.copy(done = true) })
+      }
     }
 
     /** [msgs] without their first user message (a cron run's prompt). */

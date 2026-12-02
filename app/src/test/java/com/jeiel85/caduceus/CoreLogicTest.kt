@@ -65,6 +65,9 @@ class CoreLogicTest {
     assertFalse(Connection.isPrivateHost("100.200.1.1"))
     assertFalse(Connection.isPrivateHost("8.8.8.8"))
     assertFalse(Connection.isPrivateHost("example.com"))
+    assertFalse("a public name that starts like a private address", Connection.isPrivateHost("10.0.0.1.example.com"))
+    assertFalse(Connection.isPrivateHost("192.168.0.4.nip.io"))
+    assertFalse(Connection.isPrivateHost("10.0.0.999"))
   }
 
   @Test fun serverRoundTripKeepsSshSettings() {
