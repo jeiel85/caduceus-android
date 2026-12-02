@@ -139,6 +139,18 @@ class HermesApi(private val http: OkHttpClient, private val origin: HttpUrl, pri
     if (e.code == 404) false else throw e
   }
 
+  /**
+   * A picture the agent wrote on the server (`GET /api/media`, hermes_cli/web_routers/files.py): only
+   * image types under Hermes' own images, screenshots and cache folders are served; anything else is
+   * refused (403/415), which the caller shows as a file it cannot open.
+   */
+  fun media(path: String): ByteArray {
+    val url = JSONObject(get("/api/media?path=" + enc(path))).optString("data_url")
+    val comma = url.indexOf(',')
+    if (!url.startsWith("data:") || comma < 0) throw ApiException("The server returned no image", 0)
+    return android.util.Base64.decode(url.substring(comma + 1), android.util.Base64.DEFAULT)
+  }
+
   /** Speech to text (`POST /api/audio/transcribe`); an empty string when nothing was heard. */
   fun transcribe(audio: ByteArray, mime: String, profile: String?): String {
     val dataUrl = "data:$mime;base64," + android.util.Base64.encodeToString(audio, android.util.Base64.NO_WRAP)

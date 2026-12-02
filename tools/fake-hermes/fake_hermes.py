@@ -21,7 +21,8 @@ refuses that key with 400, as a managed install does), FAKE_SSH_PORT=<n> (SSH po
 about half a second apart instead of 12 characters every 30 ms, as a gateway that batches tokens does).
 `GET /fake/ntfy` shows every profile's NTFY_* keys and each cron job's `deliver`; `GET /fake/prompts` lists the
 prompts received (a reply arrives with its `[Replying to…: "…"]` pointer, which the canned answers ignore); `image.attach_bytes` and
-`POST /api/audio/transcribe` are answered (a photo is counted in the next reply, a recording becomes a fixed sentence); `POST /fake/cron?profile=writer&name=New` adds a job. A prompt containing "ask" / "질문" gets a
+`file.attach` (listed by `GET /fake/files`), `slash.exec` / `command.dispatch` (/help /status /usage /model /compress, /retry and /undo through dispatch), `GET /api/media` and
+`POST /api/audio/transcribe` are answered (a prompt containing "picture" / "사진 보여" answers with `MEDIA:` markers for a picture and a PDF) (a photo is counted in the next reply, a recording becomes a fixed sentence); `POST /fake/cron?profile=writer&name=New` adds a job. A prompt containing "ask" / "질문" gets a
 `clarify` request; "rm " / "delete" / "삭제" an `approval`. Running a cron job from the app
 marks it finished right away, so the background cron check (every 15 min, or forced with
 `adb shell cmd jobscheduler run -f com.jeiel85.caduceus <job id>`) has a run to notify.
@@ -96,6 +97,15 @@ ENV = {p["name"]: {} for p in PROFILES}
 if os.environ.get("FAKE_NTFY_OWN") in ENV:
     ENV[os.environ["FAKE_NTFY_OWN"]].update({"NTFY_SERVER_URL": "https://ntfy.example.org", "NTFY_TOPIC": "users-own-topic"})
 ENV_LOCKED = os.environ.get("FAKE_ENV_LOCKED")
+# Files received by `file.attach` (name, size, type), for `GET /fake/files`.
+FILES = []
+SLASH_OUT = {
+    "help": "/new  /stop  /retry  /undo  /model  /compress  /usage  /status",
+    "status": "session: live\nmodel: claude-haiku-5-5\nmessages: 4",
+    "usage": "input 12,480 tokens\noutput 2,960 tokens\ncost $0.021",
+    "model": "model: claude-haiku-5-5",
+    "compress": "Context compressed: 18,200 -> 6,400 tokens",
+}
 # Photos queued per live session by `image.attach_bytes` until the next prompt.
 ATTACHED = {}
 TURNS = {}
@@ -374,6 +384,23 @@ async def env_delete(req):
     return web.json_response({"ok": True, "key": key, "removed": True, "found": True})
 
 
+MEDIA_HOME = "/home/hermes/.hermes"
+
+
+async def media(req):
+    # hermes_cli/web_routers/files.py: pictures under the Hermes home's images/screenshots/cache only.
+    path = req.query.get("path", "")
+    if not any(path.startswith(MEDIA_HOME + "/" + d + "/") for d in ("images", "screenshots", "cache")):
+        return web.json_response({"detail": "Path not allowed"}, status=403)
+    if path.rsplit(".", 1)[-1].lower() not in ("png", "jpg", "jpeg", "gif", "webp", "bmp"):
+        return web.json_response({"detail": "Unsupported media type"}, status=415)
+    return web.json_response({"data_url": "data:image/png;base64," + base64.b64encode(solid_png(46, 125, 107, 240)).decode()})
+
+
+async def fake_files(_):
+    return web.json_response({"files": FILES})
+
+
 async def audio_transcribe(req):
     body = await req.json()
     if not str(body.get("data_url", "")).startswith("data:audio/"):
@@ -496,6 +523,12 @@ async def gateway_ws(req):
             await event("message.delta", sid, {"text": reply, "turn_id": turn})
             await event("message.complete", sid, {"text": reply, "status": "complete"})
             return
+        if "picture" in text.lower() or "사진 보여" in text:
+            # A file to deliver is a MEDIA: marker in the text; only the messaging platforms turn it into an upload.
+            reply = ("차트를 만들었습니다.\n\nMEDIA:" if ANSWER_KO else "Here is the chart.\n\nMEDIA:") + MEDIA_HOME + "/cache/chart.png\nMEDIA:" + MEDIA_HOME + "/cache/report.pdf"
+            await event("message.delta", sid, {"text": reply, "turn_id": turn})
+            await event("message.complete", sid, {"text": reply, "status": "complete"})
+            return
         await event("tool.start", sid, {"tool_id": "t1", "name": "terminal", "preview": "hermes status"})
         await asyncio.sleep(0.6)
         await event("tool.complete", sid, {"tool_id": "t1", "name": "terminal", "summary": "ok"})
@@ -533,6 +566,31 @@ async def gateway_ws(req):
             ATTACHED.setdefault(p.get("session_id"), []).append(len(raw))
             await send({"jsonrpc": "2.0", "id": mid, "result": {"attached": True, "count": len(ATTACHED[p.get("session_id")]), "bytes": len(raw),
                                                                  "text": "[User attached image: upload_%d.jpg]" % len(raw)}})
+        elif method == "file.attach":
+            # tui_gateway/methods_prompt.py: the file lands in the session's workspace and the prompt names it.
+            head, _, data = (p.get("data_url") or "").partition(",")
+            raw = base64.b64decode(data, validate=True)
+            name = os.path.basename(p.get("name") or "file")
+            FILES.append({"name": name, "bytes": len(raw), "mime": head[5:].split(";")[0]})
+            await send({"jsonrpc": "2.0", "id": mid, "result": {"attached": True, "name": name, "path": "/workspace/uploads/" + name,
+                                                                 "ref_path": "uploads/" + name, "ref_text": "@file:uploads/" + name, "uploaded": True}})
+        elif method == "slash.exec":
+            # tui_gateway/methods_tools.py: text for most commands; some must go through command.dispatch (4018).
+            word = (p.get("command") or "").strip().lstrip("/").split(" ")[0].lower()
+            if word in ("retry", "undo"):
+                await send({"jsonrpc": "2.0", "id": mid, "error": {"code": 4018, "message": "use command.dispatch"}})
+            elif word in SLASH_OUT:
+                await send({"jsonrpc": "2.0", "id": mid, "result": {"output": SLASH_OUT[word]}})
+            else:
+                await send({"jsonrpc": "2.0", "id": mid, "error": {"code": 4004, "message": "unknown command: /" + word}})
+        elif method == "command.dispatch":
+            last = PROMPTS[-1] if PROMPTS else "hello"
+            if p.get("name") == "retry":
+                await send({"jsonrpc": "2.0", "id": mid, "result": {"type": "send", "message": last}})
+            elif p.get("name") == "undo":
+                await send({"jsonrpc": "2.0", "id": mid, "result": {"type": "prefill", "message": last, "notice": "Took back the last exchange."}})
+            else:
+                await send({"jsonrpc": "2.0", "id": mid, "error": {"code": 4018, "message": "not a quick/plugin/skill command: " + str(p.get("name"))}})
         elif method == "prompt.submit":
             if os.environ.get("FAKE_BUSY_REFUSES") and p["session_id"] in TURNS and TURNS[p["session_id"]].locked():
                 # An older Hermes: no message while a turn runs.
@@ -761,7 +819,7 @@ MANAGE_ROUTES = [
     ("GET", "/api/logs", logs), ("PATCH", "/api/sessions/{id}", session_patch), ("DELETE", "/api/sessions/{id}", session_delete),
     ("GET", "/api/cron/jobs/{id}/runs", cron_runs), ("GET", "/api/sessions/{id}/messages", session_messages),
     ("PUT", "/api/cron/jobs/{id}", cron_update), ("GET", "/api/env", env_get), ("PUT", "/api/env", env_put),
-    ("DELETE", "/api/env", env_delete), ("POST", "/api/audio/transcribe", audio_transcribe), ("GET", "/fake/ntfy", fake_ntfy), ("GET", "/fake/prompts", fake_prompts), ("POST", "/fake/cron", fake_cron),
+    ("DELETE", "/api/env", env_delete), ("POST", "/api/audio/transcribe", audio_transcribe), ("GET", "/api/media", media), ("GET", "/fake/files", fake_files), ("GET", "/fake/ntfy", fake_ntfy), ("GET", "/fake/prompts", fake_prompts), ("POST", "/fake/cron", fake_cron),
 ]
 
 

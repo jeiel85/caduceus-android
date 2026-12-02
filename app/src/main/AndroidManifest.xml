@@ -25,6 +25,13 @@
     <package android:name="com.android.vending" />
   </queries>
 
+  <!-- Reading an answer aloud uses the phone's own speech engine (docs/DECISIONS.md D-025). -->
+  <queries>
+    <intent>
+      <action android:name="android.intent.action.TTS_SERVICE" />
+    </intent>
+  </queries>
+
   <application
     android:name=".CaduceusApp"
     android:allowBackup="false"

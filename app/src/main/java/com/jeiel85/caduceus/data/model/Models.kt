@@ -116,6 +116,14 @@ data class ChatMessage(
   val reply: ReplyQuote? = null,
   /** A scheduled run's report (the continued cron session's answer): a reply to it is framed as reference only (D-019). */
   val cronReport: Boolean = false,
+  /** Names of the files sent with a user message (D-025). */
+  val files: List<String> = emptyList(),
+  /** A user message sent while the bot was working that waits for the turn to end (D-024). */
+  val queued: Boolean = false,
+  /** [queued] on this phone only (an older Hermes took no message during a turn): it can still be taken back. */
+  val held: Boolean = false,
+  /** What a slash command printed: shown as it came, not as the bot's words. */
+  val commandOutput: Boolean = false,
 )
 
 /**
