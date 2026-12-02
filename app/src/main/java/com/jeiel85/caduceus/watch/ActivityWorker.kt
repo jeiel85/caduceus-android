@@ -47,6 +47,7 @@ class ActivityWorker(context: Context, params: WorkerParameters) : CoroutineWork
           .forEach { c.activityNotifier.task(server.id, server.name, it) }
       },
     ).run { isStopped }
+    WatchPrefs.checkedNow(applicationContext)
     ntfyCleanup()
     return Result.success()
   }
@@ -65,6 +66,12 @@ object WatchPrefs {
   private const val KEY_CRON = "watch_cron"
   private const val KEY_KANBAN = "watch_kanban"
   private const val KEY_ALERT_DIR = "watch_alert_dir"
+
+  private const val KEY_CHECKED = "watch_checked_ms"
+
+  /** When the background check last ran to its end (0: never): Android may run it much later than every 15 minutes. */
+  fun lastCheckedMs(context: Context) = context.container.settings.getLong(KEY_CHECKED, 0L)
+  fun checkedNow(context: Context) = context.container.settings.edit().putLong(KEY_CHECKED, System.currentTimeMillis()).apply()
 
   fun cronAlerts(context: Context) = context.container.settings.getBoolean(KEY_CRON, true)
 

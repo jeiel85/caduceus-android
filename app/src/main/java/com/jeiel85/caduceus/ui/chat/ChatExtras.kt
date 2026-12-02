@@ -18,6 +18,21 @@ object FilePrep {
 
   /** Where the words end and Hermes' file references begin in a stored message. */
   fun withRefs(prompt: String, refs: List<String>): String = if (refs.isEmpty()) prompt else prompt + "\n\n" + refs.joinToString("\n")
+
+  /**
+   * The reverse of [withRefs] for a message read back from history: the user's words, and the names of the
+   * files it ended with. Only a closing block made of nothing but `@file:` lines counts.
+   */
+  fun splitRefs(text: String): Pair<String, List<String>> {
+    val lines = text.trimEnd().split('\n')
+    val start = lines.indexOfLast { !it.startsWith(REF) || it.length == REF.length } + 1
+    if (start == lines.size || (start > 0 && lines[start - 1].isNotBlank())) return text to emptyList()
+    val names = lines.drop(start).map { it.removePrefix(REF).trim().trim('"', '\'', '`').trimEnd('/').substringAfterLast('/').substringAfterLast('\\') }
+    if (names.any { it.isEmpty() }) return text to emptyList()
+    return lines.take(start).joinToString("\n").trimEnd() to names
+  }
+
+  private const val REF = "@file:"
 }
 
 /** A slash command the app offers; the server knows more, and anything typed after a slash is sent to it. */

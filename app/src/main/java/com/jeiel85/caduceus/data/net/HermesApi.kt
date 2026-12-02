@@ -90,7 +90,10 @@ class HermesApi(private val http: OkHttpClient, private val origin: HttpUrl, pri
   }
 
   private fun searchAllProfiles(query: String, limit: Int): SessionPage {
-    val hits = profiles().flatMap { p -> sessions(p.name, limit, query).items.map { if (it.profile == null) it.copy(profile = p.name) else it } }
+    // One profile whose store cannot be searched must not hide what the others found.
+    val found = profiles().map { p -> runCatching { sessions(p.name, limit, query).items.map { if (it.profile == null) it.copy(profile = p.name) else it } } }
+    if (found.isNotEmpty() && found.all { it.isFailure }) throw found.first().exceptionOrNull()!!
+    val hits = found.flatMap { it.getOrDefault(emptyList()) }
     return SessionPage(hits.distinctBy { it.key }.sortedByDescending { it.lastActiveEpochSec }.take(limit), null)
   }
 

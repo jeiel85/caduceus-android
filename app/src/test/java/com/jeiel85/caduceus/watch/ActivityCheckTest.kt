@@ -42,6 +42,8 @@ class ActivityCheckTest {
   @Volatile private var lastRun = "2026-11-29T07:30:04+09:00"
   @Volatile private var lastStatus = "ok"
   @Volatile private var acceptToken = true
+  /** `/api/cron/jobs` answers 500. */
+  @Volatile private var cronBroken = false
   /** The job's run history, newest first: by default one agent run (a session). */
   @Volatile private var runs = """{"runs":[{"id":"cron_w1_20261129","started_at":1.0,"end_reason":"completed","message_count":2}]}"""
   @Volatile private var answer = "원고 3개를 올렸습니다."
@@ -68,7 +70,7 @@ class ActivityCheckTest {
           "/api/fs/read-text" -> alertFiles[request.requestUrl!!.queryParameter("path")!!.substringAfterLast('/')]
             ?.let { json(JSONObject().put("text", it).toString()) } ?: json("{}", 404)
           "/api/profiles" -> if (authed) json("""{"profiles":[{"name":"mail","bot_title":"뵈뵈 · 메일"}]}""") else json("""{"detail":"Not authenticated"}""", 401)
-          "/api/cron/jobs" -> if (!authed) json("{}", 401) else json(
+          "/api/cron/jobs" -> if (!authed) json("{}", 401) else if (cronBroken) json("{}", 500) else json(
             """[{"id":"w1","name":"IT 뉴스 Threads 원고","profile":"writer","profile_name":"writer","enabled":true,
                  "last_run_at":"$lastRun","last_status":"$lastStatus","last_error":${if (lastStatus == "error") "\"boom\"" else "null"}}]""",
           )
@@ -132,6 +134,19 @@ class ActivityCheckTest {
     assertEquals("names refreshed for the alert", listOf("뵈뵈 · 메일"), names)
     pass()
     assertEquals("nothing twice", 2, alerts.size)
+  }
+
+  @Test fun aFailingCronListDoesNotHoldBackTheAlertLog() = runBlocking {
+    val (st, _) = storeWithServer()
+    val alerts = mutableListOf<AlertLog.Entry>()
+    val check = ActivityCheck(OkHttpClient(), st, live = null, prefs = prefs("cb" + System.nanoTime()), notify = { _, _, _, _ -> },
+      alertDir = "/opt/alerts/", alert = { _, e -> alerts += e }, names = { _, _ -> })
+    alertFiles["alerts-2026-12-03.log"] = "=== 2026-12-03 01:00:00 KST [mail]\nold\n\n"
+    check.run()
+    cronBroken = true
+    alertFiles["alerts-2026-12-03.log"] = alertFiles["alerts-2026-12-03.log"] + "=== 2026-12-03 02:00:00 KST [mail]\ndisk almost full\n\n"
+    check.run()
+    assertEquals(listOf("disk almost full"), alerts.map { it.text })
   }
 
   @Test fun firstPassOnlyRecordsThenANewRunIsNotified() = runBlocking {

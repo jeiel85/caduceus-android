@@ -132,7 +132,8 @@ internal sealed interface Route {
   data class Connect(val editId: String?, val prefill: com.jeiel85.caduceus.data.ConnectLink? = null) : Route
   data class Admin(val page: AdminPage) : Route
   /** One kanban card on the active server (docs/DECISIONS.md D-020). */
-  data class Task(val id: String) : Route
+  /** [back]: the cards opened on the way here (a linked parent or child), so Back returns to them. */
+  data class Task(val id: String, val back: List<String> = emptyList()) : Route
   data object Center : Route
 }
 
@@ -282,7 +283,9 @@ fun AppRoot(
         )
       }
       is Route.Task -> {
-        val back: () -> Unit = { kanban.close(); route = Route.Main }
+        val back: () -> Unit = {
+          if (r.back.isEmpty()) { kanban.close(); route = Route.Main } else route = Route.Task(r.back.last(), r.back.dropLast(1))
+        }
         BackHandler { back() }
         androidx.compose.runtime.DisposableEffect(r.id) {
           kanban.open(r.id); kanban.watch()
@@ -309,7 +312,7 @@ fun AppRoot(
               onAssign = { p -> s.detail?.task?.let { kanban.assign(it, p, assigned) } },
               onArchive = { kanban.archive(r.id, archived, back) },
               onDelete = { kanban.delete(r.id, deleted, back) },
-              onOpenTask = { id -> route = Route.Task(id) },
+              onOpenTask = { id -> if (id != r.id) route = Route.Task(id, (r.back + r.id).takeLast(20)) },
             ),
           )
         }

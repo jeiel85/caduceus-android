@@ -67,11 +67,14 @@ class ActivityCheck(
         own!!.connect(server).getOrThrow()
         own.api ?: return
       }
-      val jobs = withContext(Dispatchers.IO) { api.cronJobs() }
-      if (cron) checkCron(api, server, jobs)
+      // The cron list failing (one bad answer) must not hold back the alert log and the board: they are read anyway,
+      // and the failure is reported after them.
+      val jobs = runCatching { withContext(Dispatchers.IO) { api.cronJobs() } }
+      jobs.onSuccess { if (cron) checkCron(api, server, it) }
       alertDir?.let { dir -> optional("alert log") { checkAlertLog(api, server, dir) } }
       kanban?.let { tell -> optional("kanban") { checkKanban(api, server, tell) } }
-      ntfy?.invoke(server, api, jobs)
+      val list = jobs.getOrThrow()
+      ntfy?.invoke(server, api, list)
     } finally {
       own?.disconnect()
     }

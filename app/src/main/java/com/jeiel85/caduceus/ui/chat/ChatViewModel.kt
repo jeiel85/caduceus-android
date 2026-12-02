@@ -570,8 +570,10 @@ class ChatViewModel(
       val role = when (o.optString("role")) { "user" -> Role.USER; "assistant" -> Role.ASSISTANT; else -> return null }
       val text = com.jeiel85.caduceus.data.net.userVisible(o.optString("text").ifEmpty { o.optString("content") }, role == Role.USER)
       if (text.isBlank()) return null
-      val (reply, words) = if (role == Role.USER) ReplyFormat.parse(text) else null to text
-      return ChatMessage("h-" + o.optString("row_id", System.nanoTime().toString()), role, words, reply = reply)
+      val (reply, said) = if (role == Role.USER) ReplyFormat.parse(text) else null to text
+      // Files sent with it come back as the references the prompt ended with: shown as the chips they were sent as.
+      val (words, files) = if (role == Role.USER) FilePrep.splitRefs(said) else said to emptyList()
+      return ChatMessage("h-" + o.optString("row_id", System.nanoTime().toString()), role, words, reply = reply, files = files)
     }
 
     /**

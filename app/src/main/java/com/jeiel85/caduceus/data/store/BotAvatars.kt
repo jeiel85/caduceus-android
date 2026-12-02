@@ -37,6 +37,12 @@ class BotAvatars(private val dir: File) {
     File(dir, key(serverId)).deleteRecursively()
   }
 
+  /** Drops the pictures of [serverId]'s bots that are not in [profiles] (deleted on the server). */
+  @Synchronized fun keepOnly(serverId: String, profiles: Set<String>) {
+    val names = profiles.mapTo(HashSet()) { key(it) + ".png" }
+    File(dir, key(serverId)).listFiles()?.forEach { if (it.name.endsWith(".png") && it.name !in names) it.delete() }
+  }
+
   private fun file(serverId: String, profile: String) = File(File(dir, key(serverId)), key(profile) + ".png")
 
   private companion object {

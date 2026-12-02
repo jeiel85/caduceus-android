@@ -54,6 +54,24 @@
 - **승인은 폰에서 가장 가치가 큰 기능입니다.** 에이전트가 승인 대기로 멈춰 있는 시간을 줄여 줍니다.
 - **화면 수를 늘리기보다 자주 하는 일을 짧게 만듭니다.** 기능이 많은 앱일수록 "복잡하다"는 평이 따라옵니다.
 
+### 2.4 다른 클라이언트 재조사 (2026-12-03)
+각 앱의 README·스토어 페이지에 적힌 것만 옮겼습니다(직접 설치해 보지는 않았습니다).
+
+| 앱 | 플랫폼 | 연결 | 우리에게 없는 것 |
+|---|---|---|---|
+| [Hermes Mobile](https://github.com/Hy4ri/hermes-mobile) (F-Droid, ★527) | Android | 대시보드 REST + WS, mTLS·CF Access·SSH 터널 | 알림에서 바로 답장, 앱 잠금, 크론 생성·편집, env 키 편집, 테마 7종, 런처 바로가기(새 대화·기록) |
+| [Ares](https://github.com/rusty4444/ares) (★605) | Android·iOS·데스크톱 | API 서버(:8642) 또는 대시보드 `/api/ws` | 세션 고정·분기·내보내기, 채팅별 모델·생각 강도, 초안 보존, 넓은 화면 2단, 대시보드 자동 탐색 |
+| [Kyllene](https://github.com/Giton22/kyllene) (★429) | Android·Wear OS | 대시보드 직결, SSO | 연결 진단 버튼, 메시지 편집·재생성, 채팅별 비용·컨텍스트, 암호화 오프라인 사본, 생체 잠금, 워치 |
+| [Console](https://github.com/xP3ta/hermes-console) (★148) | Android | 대시보드, 서버 명령 한 줄 → QR | 여러 프로필 방(그룹 대화), SSH 터미널·SFTP |
+| [Hermes Pocket](https://github.com/traveler3022/Hermes-Pocket) | Android | 폰 안에서 실행 또는 서버 | 체크포인트 되돌리기, 그룹 대화, HTML 위젯 표시 |
+| [Hermex](https://github.com/uzairansaruzi/hermex) (★2.0k) | iOS | 대시보드, Tailscale Serve | 세션 고정·보관·내보내기, 메모리·SOUL 편집, 공유 확장, 오프라인 캐시, Live Activities |
+| [HUI+](https://github.com/robbyczgw-cla/hermes-ui-plus) | Android·PWA | 자체 브리지 | 승인 카드의 위험도 표시, 폼·투표형 답변, 공유 시트 |
+| ScarfGo, ERMIS, Onepilot, Hermes Wear Kit | iOS·Wear OS | SSH 또는 호스팅 | (채팅 중심이 아니거나 유료·호스팅형) |
+
+**우리가 이미 가진 것**: 스트리밍·도구 표시, 승인·질문, 작업 중 보내기, 사진·파일 첨부, 음성 입력·읽어 주기, 슬래시 명령, 인용 답장, 프로필별 봇 대화, 서버 여러 개, 크론(실행·일시정지·이력), 칸반, 스킬·MCP 토글, 사용량, 로그, QR 설정, SSH 터널, ntfy(UnifiedPush) 알림, 알림에서 작업 답하기, 대화 바로가기.
+
+**여러 앱에 있는데 우리에게 없는 것(흔한 순)**: 채팅별 모델·생각 강도 고르기(우리는 `/model`만), 세션 고정·보관·내보내기, 메모리 보기·편집, 앱 잠금(생체), 크론 생성·편집, 다른 앱에서 공유받기, 오프라인 캐시, 넓은 화면 2단, 테마 여러 종. 구현 여부는 `docs/BACKLOG.md`의 제안 절에 적습니다.
+
 ---
 
 ## 3. 기능 목록
