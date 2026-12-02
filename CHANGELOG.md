@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.16.1 - 2026-12-03
+
+- Tasks tab: the list/board switch moved to the top bar, so the group chips are no longer cut off by it. The chip row uses the whole width, lines up with the cards and keeps the selected chip in view.
+- Tasks tab: an empty group, an empty board and a load error are shown in the middle of the page with an icon instead of at the top-left.
+
 ## v0.16.0 - 2026-12-02
 
 - New: send while the bot is working. With something typed, the stop button becomes send. Hermes either steers the running answer or runs your message after it; a waiting message says so, and on an older Hermes (which refuses a message mid-answer) the app holds it, sends it when the answer ends, and lets you cancel it meanwhile.
