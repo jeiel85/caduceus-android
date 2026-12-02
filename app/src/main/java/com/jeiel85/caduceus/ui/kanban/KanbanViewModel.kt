@@ -117,10 +117,10 @@ class KanbanViewModel(app: Application) : AndroidViewModel(app) {
     runCatching { withApi { it.board() } }
       .onSuccess { b ->
         if (gen != generation) return@onSuccess
-        val wasMissing = _state.value.unavailable
         _state.update { it.copy(board = b, loading = false, error = null, unavailable = false) }
-        // The plugin came back (installed, or the server fixed): live updates resume for a visible tab.
-        if (wasMissing && watchers > 0 && watchJob?.isActive != true) restartWatch()
+        // The board loads again after the watch stopped on a missing plugin (whatever failed in between):
+        // live updates resume for a visible tab. A running watch (this load may be its own) is left alone.
+        if (watchers > 0 && watchJob?.isActive != true) restartWatch()
       }
       .onFailure { e ->
         if (gen != generation) return@onFailure
