@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -27,7 +28,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material.icons.filled.ViewKanban
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -61,7 +64,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -88,8 +93,9 @@ fun KanbanScreen(
   onOpen: (KanbanTask) -> Unit,
   /** The main tabs' pager this screen is a page of (see [InnerSwipeGuard]). */
   tabs: androidx.compose.foundation.pager.PagerState,
+  /** The server's columns instead of the four groups; switched from the top bar (AppRoot). */
+  boardView: Boolean,
 ) {
-  var boardView by rememberSaveable { mutableStateOf(false) }
   val tasks = state.board?.tasks.orEmpty()
   val columns = KanbanRules.columns(tasks)
   val pager = rememberPagerState(initialPage = columns.indexOfFirst { it.second.isNotEmpty() }.coerceAtLeast(0)) { columns.size }
@@ -102,34 +108,32 @@ fun KanbanScreen(
   val minFling = with(androidx.compose.ui.platform.LocalDensity.current) { 400.dp.toPx() }
   val guard = remember(tabs, minFling) { InnerSwipeGuard(tabs, minFling) }
   Column(Modifier.fillMaxSize().nestedScroll(guard)) {
-    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp).nestedScroll(KeepSidewaysDrag), verticalAlignment = Alignment.CenterVertically) {
+    // The chips run the full width, on the same 16dp edge as the cards below; chips that do not fit scroll
+    // off the screen's edge, and the row follows the page so the selected chip is never out of sight.
+    val chips = rememberLazyListState()
+    val selected = if (boardView) pager.currentPage else groups.targetPage
+    LaunchedEffect(boardView, selected) { chips.animateScrollToItem((selected - 1).coerceAtLeast(0)) }
+    LazyRow(
+      Modifier.fillMaxWidth().nestedScroll(KeepSidewaysDrag), state = chips,
+      horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+    ) {
       if (boardView) {
         // One chip per server column; a tap jumps straight to it.
-        LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
-          items(columns.size) { i ->
-            val (status, cards) = columns[i]
-            FilterChip(
-              selected = pager.currentPage == i, onClick = { scope.launch { pager.animateScrollToPage(i) } },
-              label = { Text("${columnLabel(status)} ${cards.size}") },
-            )
-          }
+        items(columns.size) { i ->
+          val (status, cards) = columns[i]
+          FilterChip(
+            selected = pager.currentPage == i, onClick = { scope.launch { pager.animateScrollToPage(i) } },
+            label = { Text("${columnLabel(status)} ${cards.size}") },
+          )
         }
       } else {
-        LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
-          items(TaskGroup.entries, key = { it.name }) { g ->
-            val n = KanbanRules.count(tasks, g)
-            FilterChip(
-              selected = groups.targetPage == g.ordinal, onClick = { onGroup(g) },
-              label = { Text(if (n > 0 && g != TaskGroup.DONE) "${groupLabel(g)} $n" else groupLabel(g)) },
-            )
-          }
+        items(TaskGroup.entries, key = { it.name }) { g ->
+          val n = KanbanRules.count(tasks, g)
+          FilterChip(
+            selected = groups.targetPage == g.ordinal, onClick = { onGroup(g) },
+            label = { Text(if (n > 0 && g != TaskGroup.DONE) "${groupLabel(g)} $n" else groupLabel(g)) },
+          )
         }
-      }
-      IconButton(onClick = { boardView = !boardView }) {
-        Icon(
-          if (boardView) Icons.AutoMirrored.Filled.ViewList else Icons.Filled.ViewKanban,
-          stringResource(if (boardView) R.string.tasks_view_list else R.string.tasks_view_board),
-        )
       }
     }
     PullToRefreshBox(isRefreshing = state.loading, onRefresh = onRefresh, modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -147,23 +151,42 @@ fun KanbanScreen(
   }
 }
 
+/** Words in the middle of the page (above the New task button); a list, so pulling down still refreshes. */
 @Composable
-private fun Message(text: String) {
-  LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(32.dp)) {
-    item { Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge) }
+private fun Message(text: String, icon: ImageVector = Icons.Filled.ViewKanban) {
+  LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 32.dp, end = 32.dp, bottom = 96.dp)) {
+    item {
+      Column(
+        Modifier.fillParentMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
+      ) {
+        Icon(icon, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.outline)
+        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+      }
+    }
+  }
+}
+
+/** The list/board switch for the main top bar while the Tasks tab shows. */
+@Composable
+fun BoardViewButton(boardView: Boolean, onChange: (Boolean) -> Unit) {
+  IconButton(onClick = { onChange(!boardView) }) {
+    Icon(
+      if (boardView) Icons.AutoMirrored.Filled.ViewList else Icons.Filled.ViewKanban,
+      stringResource(if (boardView) R.string.tasks_view_list else R.string.tasks_view_board),
+    )
   }
 }
 
 @Composable
 private fun GroupList(tasks: List<KanbanTask>, group: TaskGroup, profiles: List<Profile>, onOpen: (KanbanTask) -> Unit) {
   val sections = KanbanRules.sections(tasks, group)
+  if (sections.isEmpty()) {
+    if (group == TaskGroup.NEEDS_YOU) Message(stringResource(R.string.tasks_empty_needs_you), Icons.Filled.TaskAlt)
+    else Message(stringResource(R.string.tasks_empty_group), Icons.Filled.Inbox)
+    return
+  }
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-    if (sections.isEmpty()) item {
-      Text(
-        stringResource(if (group == TaskGroup.NEEDS_YOU) R.string.tasks_empty_needs_you else R.string.tasks_empty_group),
-        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 24.dp, horizontal = 8.dp),
-      )
-    }
     sections.forEach { (section, cards) ->
       item(key = "s-" + section.name) { SectionTitle(sectionLabel(section)) }
       items(cards, key = { it.id }) { t -> Box(Modifier.animateItem()) { TaskCard(t, profiles, section, onOpen) } }

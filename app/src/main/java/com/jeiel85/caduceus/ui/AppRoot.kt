@@ -330,6 +330,7 @@ private fun MainScaffold(
   val kanbanToast by kanban.toast.collectAsStateWithLifecycle()
   var taskGroup by rememberSaveable { mutableStateOf(com.jeiel85.caduceus.ui.kanban.TaskGroup.NEEDS_YOU) }
   var creating by rememberSaveable { mutableStateOf(false) }
+  var boardView by rememberSaveable { mutableStateOf(false) }
   val bots by dash.bots.collectAsStateWithLifecycle()
   val avatars by dash.avatars.collectAsStateWithLifecycle()
   var byBot by rememberSaveable { mutableStateOf(true) }
@@ -380,7 +381,13 @@ private fun MainScaffold(
     topBar = {
       CenterAlignedTopAppBar(
         title = { Text(stringResource(shown.label), style = MaterialTheme.typography.titleLarge) },
-        actions = { com.jeiel85.caduceus.ui.notify.NotificationCenterButton { go(Route.Center) } },
+        actions = {
+          // The Tasks tab's list/board switch sits here so its chips get the whole width (docs/DESIGN.md §3.9).
+          if (shown == Tab.TASKS && link is LinkState.Online && !kanbanState.board?.tasks.isNullOrEmpty()) {
+            com.jeiel85.caduceus.ui.kanban.BoardViewButton(boardView) { boardView = it }
+          }
+          com.jeiel85.caduceus.ui.notify.NotificationCenterButton { go(Route.Center) }
+        },
         colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background),
       )
     },
@@ -477,7 +484,7 @@ private fun MainScaffold(
           }
           com.jeiel85.caduceus.ui.kanban.KanbanScreen(
             kanbanState, overview.profiles, taskGroup, onGroup = { taskGroup = it }, onRefresh = { kanban.refresh() },
-            onOpen = { go(Route.Task(it.id)) }, tabs = pager,
+            onOpen = { go(Route.Task(it.id)) }, tabs = pager, boardView = boardView,
           )
         }
         Tab.CRON -> {
