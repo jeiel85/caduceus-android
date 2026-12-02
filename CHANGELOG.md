@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.16.0 - 2026-12-02
+
+- New: send while the bot is working. With something typed, the stop button becomes send. Hermes either steers the running answer or runs your message after it; a waiting message says so, and on an older Hermes (which refuses a message mid-answer) the app holds it, sends it when the answer ends, and lets you cancel it meanwhile.
+- New: attach any file, not only photos. The attach button offers a photo or a file: up to 4 files of 20 MB each per message.
+- New: pictures the bot sends are shown under its answer. Pictures stored on the Hermes server load at once; a picture on the web loads when you tap it. Other files the bot points at are shown by name (the dashboard serves pictures only).
+- New: slash commands. Typing "/" offers /new, /stop, /retry, /undo, /model, /compress, /usage, /status and /help; any other command is sent to Hermes as typed.
+- New: read aloud. A speaker button under an answer reads it with the phone's speech engine.
+- Tasks tab: swipe sideways between its groups. One drag moves either the groups or the main tabs, never both, and a drag on the chip row no longer changes tab.
+- Fix: a reply cut off by a reconnect is closed instead of growing forever; a socket opened after the screen left is closed.
+- Fix: a message shown in a snackbar could come back after it was dismissed; a server added twice in a row no longer overwrites the first; Manage shows the new server's data after switching; a bare link no longer swallows the Korean text or punctuation after it; pausing or running a cron job of another profile reaches that profile.
+- Fix: an ntfy setup interrupted midway is finished on the next pass and cleaned up when turned off; a task that could not be parked or assigned is not left behind half-created; Manage says when an action failed because the phone is offline; editing a server no longer leaves the screen before the new connection is up.
+
 ## v0.15.0 - 2026-12-02
 
 - New: a bot's conversation now updates while it is open, as in Telegram. A cron result, a task run or a host alert that reaches the bot shows up at the end of the chat, with its label, without leaving and opening the conversation again. The app checks every 20 seconds while it is in front, and at once when an alert arrives. If you scrolled up to read, it does not pull you down.
