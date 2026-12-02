@@ -1,0 +1,1 @@
+Tapping a quote now loads older history to reach the quoted message. A reopened conversation shows sent files as chips, and Back from a linked task returns to the card you came from. Settings shows when the background check last ran. Several fixes to alerts, search and the picture cache.

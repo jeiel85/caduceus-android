@@ -37,6 +37,14 @@ class ChatGestureTest {
     assertNull(QuoteJump.find(rows, ReplyQuote("  ", fromAgent = false), before = 99))
   }
 
+  @Test fun aQuoteFurtherUpReadsOlderPagesAFewAtMost() {
+    assertEquals(QuoteJump.Step.JUMP, QuoteJump.step(found = true, hasOlder = true, pagesRead = 0))
+    assertEquals(QuoteJump.Step.LOAD, QuoteJump.step(found = false, hasOlder = true, pagesRead = 0))
+    assertEquals(QuoteJump.Step.LOAD, QuoteJump.step(found = false, hasOlder = true, pagesRead = QuoteJump.MAX_PAGES - 1))
+    assertEquals(QuoteJump.Step.GIVE_UP, QuoteJump.step(found = false, hasOlder = true, pagesRead = QuoteJump.MAX_PAGES))
+    assertEquals(QuoteJump.Step.GIVE_UP, QuoteJump.step(found = false, hasOlder = false, pagesRead = 0))
+  }
+
   @Test fun theRowFollowsTheFingerThenResists() {
     assertEquals(0f, rubber(-10f, 64f, 96f))
     assertEquals(40f, rubber(40f, 64f, 96f))

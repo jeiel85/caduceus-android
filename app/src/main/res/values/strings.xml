@@ -349,6 +349,8 @@
   <string name="avatar_saved">Profile picture changed. A Telegram bot gets it within a few minutes.</string>
   <string name="avatar_removed">Profile picture removed.</string>
   <string name="avatar_unreadable">That photo could not be read.</string>
+  <string name="avatar_too_big">Hermes refused the picture: it is too big. Try a smaller photo.</string>
+  <string name="avatar_bad_format">Hermes refused the picture: it cannot use this kind of image.</string>
   <string name="avatar_failed">Could not change the profile picture: %1$s</string>
   <!-- Tasks tab (Hermes kanban, D-020) -->
   <string name="nav_tasks">Tasks</string>

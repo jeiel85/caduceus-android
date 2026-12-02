@@ -115,6 +115,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import com.jeiel85.caduceus.R
 import com.jeiel85.caduceus.data.model.ApprovalRequest
@@ -128,6 +129,9 @@ import com.jeiel85.caduceus.data.net.ReplyFormat
 import com.jeiel85.caduceus.ui.components.BrandMark
 import com.jeiel85.caduceus.ui.theme.Brand
 import com.jeiel85.caduceus.ui.theme.Mono
+
+/** A tapped quote being looked for, and the id of the row it was tapped on (null: the reply bar's quote). */
+private data class Seek(val quote: ReplyQuote, val rowId: String?, val tap: Int)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -202,27 +206,60 @@ fun ChatScreen(
       var i = if (hasOlder) 1 else 0
       history.forEach { b ->
         i++ // the block's label
-        b.messages.forEach { m ->
+        b.messages.forEachIndexed { n, m ->
           val words = if (m.role == Role.USER) ReplyFormat.parse(m.text).second else m.text
-          add(JumpRow(i++, m.role != Role.USER, words))
+          add(JumpRow(i++, m.role != Role.USER, words, id = b.key + "#" + n))
         }
       }
       if (showLive) i++
-      state.messages.forEach { m -> add(JumpRow(i++, m.role != Role.USER, m.text)) }
+      state.messages.forEach { m -> add(JumpRow(i++, m.role != Role.USER, m.text, id = "live#" + m.key)) }
     }
   }
   var flash by remember { mutableStateOf<Int?>(null) }
   LaunchedEffect(flash) { if (flash != null) { kotlinx.coroutines.delay(1400); flash = null } }
   val context = LocalContext.current
-  val jumpTo: (ReplyQuote, Int) -> Unit = { q, before ->
-    val at = QuoteJump.find(jumpRows, q, before)
-    if (at == null) {
-      android.widget.Toast.makeText(context, R.string.chat_quote_missing, android.widget.Toast.LENGTH_SHORT).show()
-    } else {
-      haptics.tick()
-      follow = false
-      scope.launch { list.animateScrollToItem(at); flash = at }
+  // A quote whose message is further up than what is loaded: older pages are read until it shows (QuoteJump.step).
+  // The tapped row is found again by its id after each page: older blocks are placed by their start time, so they can
+  // land above or below it.
+  var seeking by remember { mutableStateOf<Seek?>(null) }
+  val taps = remember { intArrayOf(0) }
+  val rowsNow by androidx.compose.runtime.rememberUpdatedState(jumpRows)
+  val olderNow by androidx.compose.runtime.rememberUpdatedState(hasOlder)
+  val loadingNow by androidx.compose.runtime.rememberUpdatedState(loadingOlder)
+  LaunchedEffect(seeking) {
+    val s = seeking ?: return@LaunchedEffect
+    var pagesRead = 0
+    while (true) {
+      snapshotFlow { loadingNow }.first { !it }
+      // No id: the quote in the reply bar, below every row.
+      val before = if (s.rowId == null) Int.MAX_VALUE else rowsNow.firstOrNull { it.id == s.rowId }?.index
+      val at = before?.let { QuoteJump.find(rowsNow, s.quote, it) }
+      when (if (before == null) QuoteJump.Step.GIVE_UP else QuoteJump.step(at != null, olderNow, pagesRead)) {
+        QuoteJump.Step.JUMP -> {
+          // Scrolled from [scope]: clearing [seeking] cancels this effect, which would cut the scroll short.
+          follow = false
+          scope.launch { list.animateScrollToItem(at!!); flash = at }
+          break
+        }
+        QuoteJump.Step.LOAD -> {
+          pagesRead++
+          onLoadOlder()
+          // A load shows as loading and then as done, which the top of the loop waits for. One that ends at once
+          // (offline, nothing to read) never shows as loading: after a short wait the search goes on, and so ends.
+          kotlinx.coroutines.withTimeoutOrNull(500) { snapshotFlow { loadingNow }.first { it } }
+        }
+        QuoteJump.Step.GIVE_UP -> {
+          android.widget.Toast.makeText(context, R.string.chat_quote_missing, android.widget.Toast.LENGTH_SHORT).show()
+          break
+        }
+      }
     }
+    seeking = null
+  }
+  val jumpTo: (ReplyQuote, Int) -> Unit = { q, before ->
+    haptics.tick()
+    // Numbered, so tapping the same quote again starts a new search.
+    seeking = Seek(q, jumpRows.firstOrNull { it.index == before }?.id, ++taps[0])
   }
 
   Scaffold(

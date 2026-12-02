@@ -60,6 +60,13 @@ class HardeningTest {
     assertEquals(emptyList<String>(), bot.files)
   }
 
+  @Test fun aRefusedProfilePictureSaysWhy() {
+    assertEquals(R.string.avatar_too_big, com.jeiel85.caduceus.ui.avatarRefusal(4069))
+    assertEquals(R.string.avatar_bad_format, com.jeiel85.caduceus.ui.avatarRefusal(4070))
+    assertEquals(null, com.jeiel85.caduceus.ui.avatarRefusal(4001))
+    assertEquals(null, com.jeiel85.caduceus.ui.avatarRefusal(null))
+  }
+
   @Test fun aKanbanWorkersRunIsNotUnreadInChats() {
     val bot = Profile("ezra", "", "", false, false, 0, "")
     fun session(id: String, source: String) = SessionSummary(
