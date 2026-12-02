@@ -120,6 +120,12 @@ class ActivityNotifier(
 
   fun clearReply(sessionId: String) = nm.cancel(TAG_REPLY, replyId(sessionId))
 
+  /** Task alerts were turned off: the ones already up go too, like the baselines. */
+  fun clearTasks() {
+    val system = context.getSystemService(android.app.NotificationManager::class.java)
+    system.activeNotifications.filter { it.tag == TAG_TASK }.forEach { nm.cancel(it.tag, it.id) }
+  }
+
   /** [result] is the run's final answer (markdown), shown under the status when known. */
   fun cronFinished(server: ServerConfig, job: CronJob, runSessionId: String?, result: String? = null) {
     val open = OpenChat(server.id, runSessionId, job.profile.ifEmpty { "default" }, job.name)
@@ -452,7 +458,11 @@ class ActivityNotifier(
     const val TAG_CRON = "cron"
     const val TAG_PUSH = "push"
     const val TAG_ALERT = "alert"
-    const val TAG_INPUT = "input"
+    /**
+     * Not [InputNotifier.TAG]: app start clears that tag (the live socket's requests die with the process),
+     * while an ntfy approval or question stays answerable (tapping it reopens the chat with its open requests).
+     */
+    const val TAG_INPUT = "hook_input"
     const val TAG_TASK = "task"
     /** A sent answer's confirmation goes away by itself after this long. */
     private const val SENT_TIMEOUT_MS = 8_000L

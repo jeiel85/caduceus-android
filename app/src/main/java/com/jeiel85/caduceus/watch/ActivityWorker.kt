@@ -74,9 +74,13 @@ object WatchPrefs {
   fun setKanbanAlerts(context: Context, on: Boolean) {
     context.container.settings.edit().putBoolean(KEY_KANBAN, on).apply()
     // Turned back on later: what changed in between is not news.
-    if (!on) baselines(context).edit().apply {
-      baselines(context).all.keys.filter { it.startsWith(ActivityCheck.KANBAN_PREFIX) }.forEach(::remove)
-    }.apply()
+    if (!on) {
+      baselines(context).edit().apply {
+        baselines(context).all.keys.filter { it.startsWith(ActivityCheck.KANBAN_PREFIX) }.forEach(::remove)
+      }.apply()
+      // Alerts already up belong to the switch too: turned off means no task alerts on the phone.
+      context.container.activityNotifier.clearTasks()
+    }
     ActivityScheduler.sync(context)
   }
 

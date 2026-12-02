@@ -86,4 +86,14 @@ class ReplyFormatTest {
     assertEquals(Role.ASSISTANT, a.role)
     assertNull(a.reply)
   }
+
+  @Test fun aListPreviewShowsTheUserWordsNotThePointer() {
+    val whole = ReplyFormat.compose(ReplyQuote(draft, fromAgent = true), "올려")
+    assertEquals("올려", ReplyFormat.preview(whole))
+    // Hermes cuts previews short, often inside the quote: the quoted words are all there is.
+    assertEquals("이 메시지에 답장으로", ReplyFormat.preview(whole.take(48)))
+    assertEquals("a cron report's pointer too", "올려", ReplyFormat.preview(ReplyFormat.compose(ReplyQuote("report", fromAgent = true, cron = true), "올려")))
+    assertEquals("line breaks folded into spaces", "올려", ReplyFormat.preview("[Replying to your previous message: \"짧은 글\"] 올려"))
+    assertEquals("plain text is left alone", "[Replying] to nothing", ReplyFormat.preview("[Replying] to nothing"))
+  }
 }

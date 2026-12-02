@@ -155,4 +155,14 @@ class AlertHistoryTest {
     assertTrue("an ntfy alert has no chat: tapping it opens the center", tap.getBooleanExtra(OpenChat.EXTRA_OPEN_CENTER, false))
     assertEquals(2, h.entries.value.size)
   }
+
+  @Test fun aRemovedServerTakesItsAlertsAlong() {
+    val history = AlertHistory(app.getSharedPreferences("ah_forget" + System.nanoTime(), Context.MODE_PRIVATE))
+    val now = System.currentTimeMillis()
+    history.record(entry("a", now).copy(serverId = "gone"))
+    history.record(entry("b", now).copy(serverId = "kept"))
+    history.record(entry("c", now))
+    history.forgetServer("gone")
+    assertEquals(setOf("b", "c"), history.entries.value.map { it.id }.toSet())
+  }
 }

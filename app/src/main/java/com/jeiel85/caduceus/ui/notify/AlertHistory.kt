@@ -115,6 +115,12 @@ class AlertHistory(private val prefs: SharedPreferences, private val now: () -> 
 
   @Synchronized fun clear() = save(emptyList())
 
+  /** A saved server was removed: its alerts go too (they could no longer open anything). ntfy alerts with no server stay. */
+  @Synchronized fun forgetServer(serverId: String) {
+    val kept = _entries.value.filter { it.serverId != serverId }
+    if (kept.size != _entries.value.size) save(kept)
+  }
+
   /** Everything recorded so far counts as seen (the center was opened or left). */
   @Synchronized fun markAllRead() {
     pruneExpired()

@@ -103,4 +103,22 @@ class ChatExtrasTest {
       server.shutdown()
     }
   }
+
+  @Test fun aSharedMessageStaysUnderTheBinderLimit() {
+    assertEquals("short text goes whole", "hi", com.jeiel85.caduceus.ui.chat.ChatShare.capped("hi"))
+    val long = "가".repeat(com.jeiel85.caduceus.ui.chat.ChatShare.MAX_CHARS + 10)
+    val cut = com.jeiel85.caduceus.ui.chat.ChatShare.capped(long)
+    assertTrue(cut.length <= com.jeiel85.caduceus.ui.chat.ChatShare.MAX_CHARS + 2)
+    assertTrue(cut.endsWith("\n…"))
+    // An emoji (two chars) straddling the cut is dropped whole, not split.
+    val emoji = "a".repeat(com.jeiel85.caduceus.ui.chat.ChatShare.MAX_CHARS - 1) + "😀" + "tail"
+    assertFalse(Character.isHighSurrogate(com.jeiel85.caduceus.ui.chat.ChatShare.capped(emoji).removeSuffix("\n…").last()))
+  }
+
+  @Test fun aServerPictureIsCachedUnderItsServer() {
+    val local = MediaRef("images/a.png", "")
+    assertTrue(com.jeiel85.caduceus.ui.chat.mediaKey("s1", local) != com.jeiel85.caduceus.ui.chat.mediaKey("s2", local))
+    val web = MediaRef("https://example.com/a.png", "")
+    assertEquals("a web picture is the same everywhere", com.jeiel85.caduceus.ui.chat.mediaKey("s1", web), com.jeiel85.caduceus.ui.chat.mediaKey("s2", web))
+  }
 }
