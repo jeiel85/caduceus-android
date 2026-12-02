@@ -162,6 +162,10 @@ fun ChatScreen(
   onCancelQueued: (String) -> Unit = {},
   /** [ChatUiState.prefill] went into the message box. */
   onPrefillTaken: () -> Unit = {},
+  /** Shared from another app: goes into the message box once, for the user to read and send. */
+  share: SharedContent? = null,
+  /** The model and thinking effort of this chat; null where they cannot be changed. */
+  models: ModelControls? = null,
 ) {
   var draft by rememberSaveable { mutableStateOf("") }
   LaunchedEffect(state.prefill) { state.prefill?.let { draft = it; onPrefillTaken() } }
@@ -262,6 +266,9 @@ fun ChatScreen(
     seeking = Seek(q, jumpRows.firstOrNull { it.index == before }?.id, ++taps[0])
   }
 
+  var modelSheet by rememberSaveable { mutableStateOf(false) }
+  if (modelSheet && models != null) ModelSheet(state.picker, state.model, models) { modelSheet = false }
+
   Scaffold(
     topBar = {
       CenterAlignedTopAppBar(
@@ -277,19 +284,34 @@ fun ChatScreen(
           onNewConversation?.let { go ->
             IconButton(onClick = { haptics.tick(); go() }) { Icon(Icons.Filled.Add, stringResource(R.string.thread_new_conversation)) }
           }
-          avatar?.let { a ->
+          val canExport = state.messages.any { it.text.isNotBlank() } || history.any { it.messages.isNotEmpty() }
+          // The model can be changed only in a live session: not while connecting, not in a read-only transcript.
+          val canPick = models != null && !state.connecting && !state.reconnecting && state.errorCode == null
+          if (avatar != null || canExport || canPick) {
             var menu by remember { mutableStateOf(false) }
-            val pickAvatar = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(a.onPick) }
+            // Registered whether or not there is a picture to change: a launcher cannot come and go with the menu.
+            val pickAvatar = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let { avatar?.onPick?.invoke(it) } }
+            val you = stringResource(R.string.export_you)
+            val exportTitle = titleOverride ?: state.title
             Box {
               IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.chats_more)) }
               androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
-                androidx.compose.material3.DropdownMenuItem(
-                  text = { Text(stringResource(R.string.avatar_change)) },
-                  onClick = { menu = false; pickAvatar.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                if (canPick) androidx.compose.material3.DropdownMenuItem(
+                  text = { Text(stringResource(R.string.model_menu)) }, onClick = { menu = false; modelSheet = true },
                 )
-                if (a.hasPicture) androidx.compose.material3.DropdownMenuItem(
-                  text = { Text(stringResource(R.string.avatar_remove)) }, onClick = { menu = false; a.onRemove() },
+                if (canExport) androidx.compose.material3.DropdownMenuItem(
+                  text = { Text(stringResource(R.string.export_menu)) },
+                  onClick = { menu = false; shareText(context, ChatExport.text(exportTitle, you, agentName, history, state.messages)) },
                 )
+                avatar?.let { a ->
+                  androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(stringResource(R.string.avatar_change)) },
+                    onClick = { menu = false; pickAvatar.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                  )
+                  if (a.hasPicture) androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(stringResource(R.string.avatar_remove)) }, onClick = { menu = false; a.onRemove() },
+                  )
+                }
               }
             }
           }
@@ -400,6 +422,15 @@ fun ChatScreen(
       }
       val voice = rememberVoiceInput(onTranscribe, onWords = { draft = if (draft.isBlank()) it else draft.trimEnd() + " " + it })
       var files by rememberSaveable(stateSaver = uriListSaver) { mutableStateOf(emptyList<Uri>()) }
+      // Saved, so a rotation does not put the shared content back after it was sent or cleared.
+      var shareTaken by rememberSaveable { mutableStateOf(false) }
+      LaunchedEffect(share) {
+        if (share == null || shareTaken) return@LaunchedEffect
+        shareTaken = true
+        if (share.text.isNotBlank()) draft = if (draft.isBlank()) share.text else draft.trimEnd() + "\n" + share.text
+        photos = (photos + share.photos).distinct().take(ImagePrep.MAX_PHOTOS)
+        files = (files + share.files).distinct().take(FilePrep.MAX_FILES)
+      }
       val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { picked ->
         files = (files + picked).distinct().take(FilePrep.MAX_FILES)
       }

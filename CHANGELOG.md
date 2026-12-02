@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.17.0 - 2026-12-03
+
+- Model and thinking effort per chat: a conversation's menu opens a sheet with the models the bot is signed in to and the effort levels. A pick applies to that chat only; an expensive model asks first, in Hermes' own words. A server without the model list says so (`/model <name>` still works).
+- Pin and archive in the session list ("Show each conversation"): a session's menu pins it, archives it, or moves it back; "Archived chats" shows the archive.
+- Share the conversation: a conversation's menu hands its text (older parts included, who wrote what) to the share sheet.
+- Share to Caduceus: text, photos and files shared from another app go into the message box of the bot you pick. Nothing is sent until you press send.
+- App lock (Settings → Security): the phone's fingerprint, face or screen lock is asked for when the app opens and after it was away for a minute. Notifications still arrive and can be answered from the notification. Uses the platform prompt, so no new library; the build now declares `USE_BIOMETRIC`, which Android grants without asking.
+- Connection check (Settings → Servers): each saved server has a check button that connects anew and shows where it stops: reach, sign-in, dashboard API (with the round trip), chat connection.
+- Not checked on a device or against a real server: see `docs/BACKLOG.md`.
+
 ## v0.16.2 - 2026-12-03
 
 - Tapping a quote whose message is further up than what is loaded now reads older pages (five at most) until it shows, instead of only saying it is not on screen.

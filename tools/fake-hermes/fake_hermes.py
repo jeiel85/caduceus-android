@@ -22,7 +22,7 @@ about half a second apart instead of 12 characters every 30 ms, as a gateway tha
 `GET /fake/ntfy` shows every profile's NTFY_* keys and each cron job's `deliver`; `GET /fake/prompts` lists the
 prompts received (a reply arrives with its `[Replying to…: "…"]` pointer, which the canned answers ignore); `image.attach_bytes` and
 `file.attach` (listed by `GET /fake/files`), `slash.exec` / `command.dispatch` (/help /status /usage /model /compress, /retry and /undo through dispatch), `GET /api/media` and
-`POST /api/audio/transcribe` are answered (a prompt containing "picture" / "사진 보여" answers with `MEDIA:` markers for a picture and a PDF) (a photo is counted in the next reply, a recording becomes a fixed sentence); `POST /fake/cron?profile=writer&name=New` adds a job. A prompt containing "ask" / "질문" gets a
+`POST /api/audio/transcribe`, `GET /api/model/options` and `config.get` / `config.set` (model, reasoning; a model with "opus" in its name asks to confirm first) are answered; `PATCH /api/sessions/{id}` also takes `pinned` / `archived` and the session lists take `archived=only`; (a prompt containing "picture" / "사진 보여" answers with `MEDIA:` markers for a picture and a PDF) (a photo is counted in the next reply, a recording becomes a fixed sentence); `POST /fake/cron?profile=writer&name=New` adds a job. A prompt containing "ask" / "질문" gets a
 `clarify` request; "rm " / "delete" / "삭제" an `approval`. Running a cron job from the app
 marks it finished right away, so the background cron check (every 15 min, or forced with
 `adb shell cmd jobscheduler run -f com.jeiel85.caduceus <job id>`) has a run to notify.
@@ -299,6 +299,22 @@ def tagged(rows):
     return [{**s_, "profile": owner(s_)} for s_ in rows]
 
 
+def shelf(req, rows):
+    # hermes_cli/web_routers/sessions.py `archived`: exclude (default) / only / include.
+    which = req.query.get("archived", "exclude")
+    return [s_ for s_ in rows if which == "include" or bool(s_.get("archived")) == (which == "only")]
+
+
+async def model_options(req):
+    # hermes_cli/web_routers/models.py: the providers signed in to and their models, as the picker lists them.
+    return web.json_response({"model": MODEL["value"], "provider": "anthropic", "providers": [
+        {"slug": "anthropic", "name": "Anthropic", "is_current": True, "models": ["claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"]},
+        {"slug": "openrouter", "name": "OpenRouter", "is_current": False, "models": ["anthropic/claude-sonnet-5-5", "google/gemini-3-pro"]}]})
+
+
+MODEL = {"value": "claude-sonnet-5-5", "reasoning": "medium"}
+
+
 async def sessions(req):
     # No `profile` = the profile the server process runs as (default), as in hermes_cli/web_routers/sessions.py.
     profile = req.query.get("profile") or "default"
@@ -306,14 +322,14 @@ async def sessions(req):
     if q:
         return web.json_response({"results": tagged([s for s in SESSIONS if owner(s) == profile and q in (s["title"] + s["preview"]).lower()])})
     # Same paging contract as hermes_cli/web_routers/sessions.py (limit <= 100, offset, total).
-    rows = tagged([s for s in SESSIONS if owner(s) == profile] + (FILLER if profile == "default" else []))
+    rows = shelf(req, tagged([s for s in SESSIONS if owner(s) == profile] + (FILLER if profile == "default" else [])))
     limit, offset = min(int(req.query.get("limit", "20")), 100), int(req.query.get("offset", "0"))
     return web.json_response({"sessions": rows[offset:offset + limit], "total": len(rows), "limit": limit, "offset": offset})
 
 
 async def profiles_sessions(req):
     # hermes_cli/web_routers/profiles.py: every profile's sessions, tagged with their owner, newest first.
-    rows = sorted(tagged(SESSIONS + FILLER), key=lambda s_: s_.get("last_active") or s_["started_at"], reverse=True)
+    rows = shelf(req, sorted(tagged(SESSIONS + FILLER), key=lambda s_: s_.get("last_active") or s_["started_at"], reverse=True))
     limit, offset = min(int(req.query.get("limit", "20")), 500), int(req.query.get("offset", "0"))
     return web.json_response({"sessions": rows[offset:offset + limit], "total": len(rows), "limit": limit, "offset": offset, "errors": []})
 
@@ -574,6 +590,32 @@ async def gateway_ws(req):
             FILES.append({"name": name, "bytes": len(raw), "mime": head[5:].split(";")[0]})
             await send({"jsonrpc": "2.0", "id": mid, "result": {"attached": True, "name": name, "path": "/workspace/uploads/" + name,
                                                                  "ref_path": "uploads/" + name, "ref_text": "@file:uploads/" + name, "uploaded": True}})
+        elif method == "config.get":
+            # tui_gateway/methods_config.py: only the key the app reads.
+            if p.get("key") == "reasoning":
+                await send({"jsonrpc": "2.0", "id": mid, "result": {"value": MODEL["reasoning"], "display": "show"}})
+            else:
+                await send({"jsonrpc": "2.0", "id": mid, "error": {"code": 4002, "message": "unknown config key: " + str(p.get("key"))}})
+        elif method == "config.set":
+            # tui_gateway/methods_config_set.py: session-scoped model and reasoning. An opus pick asks to confirm first.
+            key, value = p.get("key"), str(p.get("value") or "")
+            if key == "reasoning":
+                if value not in ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"):
+                    await send({"jsonrpc": "2.0", "id": mid, "error": {"code": 4002, "message": "unknown reasoning value: " + value}})
+                else:
+                    MODEL["reasoning"] = value
+                    await send({"jsonrpc": "2.0", "id": mid, "result": {"key": key, "value": value}})
+            elif key == "model":
+                name = value.split(" --provider ")[0].strip()
+                if "opus" in name and not p.get("confirm_expensive_model"):
+                    await send({"jsonrpc": "2.0", "id": mid, "result": {"key": key, "value": MODEL["value"], "warning": "", "confirm_required": True,
+                                                                       "confirm_message": name + " costs about five times as much per token. Switch anyway?"}})
+                else:
+                    MODEL["value"] = name
+                    await send({"jsonrpc": "2.0", "id": mid, "result": {"key": key, "value": name, "warning": "", "confirm_required": False, "scope": "session"}})
+                    await send({"jsonrpc": "2.0", "method": "event", "params": {"type": "session.info", "session_id": p.get("session_id"), "payload": {"model": name}}})
+            else:
+                await send({"jsonrpc": "2.0", "id": mid, "error": {"code": 4002, "message": "unknown config key: " + str(key)}})
         elif method == "slash.exec":
             # tui_gateway/methods_tools.py: text for most commands; some must go through command.dispatch (4018).
             word = (p.get("command") or "").strip().lstrip("/").split(" ")[0].lower()
@@ -740,6 +782,10 @@ async def session_patch(req):
     if not hit:
         return web.json_response({"detail": "not_found"}, status=404)
     hit["title"] = body.get("title", hit["title"])
+    # The same route sets the sidebar flags (pinned, archived).
+    for flag in ("pinned", "archived"):
+        if body.get(flag) is not None:
+            hit[flag] = bool(body[flag])
     return web.json_response({"ok": True})
 
 
@@ -819,7 +865,7 @@ MANAGE_ROUTES = [
     ("GET", "/api/logs", logs), ("PATCH", "/api/sessions/{id}", session_patch), ("DELETE", "/api/sessions/{id}", session_delete),
     ("GET", "/api/cron/jobs/{id}/runs", cron_runs), ("GET", "/api/sessions/{id}/messages", session_messages),
     ("PUT", "/api/cron/jobs/{id}", cron_update), ("GET", "/api/env", env_get), ("PUT", "/api/env", env_put),
-    ("DELETE", "/api/env", env_delete), ("POST", "/api/audio/transcribe", audio_transcribe), ("GET", "/api/media", media), ("GET", "/fake/files", fake_files), ("GET", "/fake/ntfy", fake_ntfy), ("GET", "/fake/prompts", fake_prompts), ("POST", "/fake/cron", fake_cron),
+    ("DELETE", "/api/env", env_delete), ("POST", "/api/audio/transcribe", audio_transcribe), ("GET", "/api/media", media), ("GET", "/api/model/options", model_options), ("GET", "/fake/files", fake_files), ("GET", "/fake/ntfy", fake_ntfy), ("GET", "/fake/prompts", fake_prompts), ("POST", "/fake/cron", fake_cron),
 ]
 
 
