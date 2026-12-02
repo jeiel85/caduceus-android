@@ -129,6 +129,9 @@ import com.jeiel85.caduceus.ui.components.BrandMark
 import com.jeiel85.caduceus.ui.theme.Brand
 import com.jeiel85.caduceus.ui.theme.Mono
 
+/** A tapped quote being looked for: the row it was tapped on, and how many rows were above this session then. */
+private data class Seek(val quote: ReplyQuote, val before: Int, val above: Int)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatScreen(
@@ -214,15 +217,32 @@ fun ChatScreen(
   var flash by remember { mutableStateOf<Int?>(null) }
   LaunchedEffect(flash) { if (flash != null) { kotlinx.coroutines.delay(1400); flash = null } }
   val context = LocalContext.current
-  val jumpTo: (ReplyQuote, Int) -> Unit = { q, before ->
-    val at = QuoteJump.find(jumpRows, q, before)
-    if (at == null) {
-      android.widget.Toast.makeText(context, R.string.chat_quote_missing, android.widget.Toast.LENGTH_SHORT).show()
-    } else {
-      haptics.tick()
-      follow = false
-      scope.launch { list.animateScrollToItem(at); flash = at }
+  // A quote whose message is further up than what is loaded: older pages are read until it shows (QuoteJump.step).
+  // [Seek.above] is the row count above this session when tapped, so the tapped row is still found after rows are added on top.
+  var seeking by remember { mutableStateOf<Seek?>(null) }
+  val pagesRead = remember { intArrayOf(0) }
+  LaunchedEffect(seeking, jumpRows, hasOlder, loadingOlder) {
+    val s = seeking ?: return@LaunchedEffect
+    if (loadingOlder) return@LaunchedEffect
+    val at = QuoteJump.find(jumpRows, s.quote, s.before + (above - s.above))
+    when (QuoteJump.step(at != null, hasOlder, pagesRead[0])) {
+      QuoteJump.Step.JUMP -> {
+        // Scrolled from [scope]: clearing [seeking] restarts this effect, which would cut the scroll short.
+        seeking = null
+        follow = false
+        scope.launch { list.animateScrollToItem(at!!); flash = at }
+      }
+      QuoteJump.Step.LOAD -> { pagesRead[0]++; onLoadOlder() }
+      QuoteJump.Step.GIVE_UP -> {
+        seeking = null
+        android.widget.Toast.makeText(context, R.string.chat_quote_missing, android.widget.Toast.LENGTH_SHORT).show()
+      }
     }
+  }
+  val jumpTo: (ReplyQuote, Int) -> Unit = { q, before ->
+    haptics.tick()
+    pagesRead[0] = 0
+    seeking = Seek(q, before, above)
   }
 
   Scaffold(

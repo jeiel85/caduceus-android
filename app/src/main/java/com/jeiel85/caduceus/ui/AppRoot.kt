@@ -610,6 +610,13 @@ private fun LinkBanner(link: LinkState, onRetry: () -> Unit, onEdit: () -> Unit)
   }
 }
 
+/** Why Hermes refused a profile picture (`profiles.set_asset` error codes), in the app's words; null for anything else. */
+internal fun avatarRefusal(code: Int?): Int? = when (code) {
+  4069 -> R.string.avatar_too_big
+  4070 -> R.string.avatar_bad_format
+  else -> null
+}
+
 /** Change or remove [profile]'s picture from its conversation; the outcome is a short toast. */
 @Composable
 private fun rememberAvatarEdit(dash: DashboardViewModel, profile: String): com.jeiel85.caduceus.ui.chat.AvatarEdit {
@@ -620,7 +627,10 @@ private fun rememberAvatarEdit(dash: DashboardViewModel, profile: String): com.j
   fun apply(jpeg: ByteArray?, done: Int) = scope.launch {
     dash.setAvatar(profile, jpeg)
       .onSuccess { toast(context.getString(done)) }
-      .onFailure { e -> toast(context.getString(R.string.avatar_failed, e.message ?: e.javaClass.simpleName)) }
+      .onFailure { e ->
+        val known = avatarRefusal((e as? com.jeiel85.caduceus.data.net.RpcException)?.code)
+        toast(if (known != null) context.getString(known) else context.getString(R.string.avatar_failed, e.message ?: e.javaClass.simpleName))
+      }
   }
   return com.jeiel85.caduceus.ui.chat.AvatarEdit(
     hasPicture = profile in avatars,

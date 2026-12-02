@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.16.2 - 2026-12-03
+
+- Tapping a quote whose message is further up than what is loaded now reads older pages (five at most) until it shows, instead of only saying it is not on screen.
+- A conversation opened again shows the files sent with a message as file chips, as when it was sent.
+- Opening a linked task and pressing back returns to the card you came from.
+- Settings shows when the background check last ran.
+- Fix: searching under "All" shows what the other bots found when one bot's store cannot be searched; a failing cron list no longer holds back host alerts and task alerts in the same pass.
+- Fix: an open conversation asks a failing server less often (up to every five minutes); a task run no longer counts as unread in Chats; pictures of bots deleted on the server are dropped; the same ntfy event no longer starts the same read twice.
+- Fix: an ntfy approval alert survives starting the app; sharing a very long message no longer fails; pictures from one server are not shown for another; turning Task alerts off clears the task alerts already shown; removing a server also removes its alerts from the notification center.
+- A refused profile picture says why (too big, or a kind of image Hermes cannot use). A task action's result is no longer shown after switching to another server.
+- Release check: a tag is refused unless its versionCode is set once and above the last release's.
+
 ## v0.16.1 - 2026-12-03
 
 - Tasks tab: the list/board switch moved to the top bar, so the group chips are no longer cut off by it. The chip row uses the whole width, lines up with the cards and keeps the selected chip in view.

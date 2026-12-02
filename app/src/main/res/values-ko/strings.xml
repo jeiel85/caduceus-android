@@ -344,6 +344,8 @@
   <string name="avatar_saved">프로필 사진을 바꿨습니다. 텔레그램 봇에는 몇 분 안에 반영됩니다.</string>
   <string name="avatar_removed">프로필 사진을 지웠습니다.</string>
   <string name="avatar_unreadable">사진을 읽을 수 없습니다.</string>
+  <string name="avatar_too_big">사진이 너무 커서 Hermes가 받지 않았습니다. 더 작은 사진으로 다시 시도해 주십시오.</string>
+  <string name="avatar_bad_format">Hermes가 쓸 수 없는 형식의 그림입니다.</string>
   <string name="avatar_failed">프로필 사진을 바꾸지 못했습니다: %1$s</string>
   <!-- 작업 탭 (Hermes 칸반, D-020) -->
   <string name="nav_tasks">작업</string>

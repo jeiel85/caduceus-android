@@ -207,9 +207,11 @@ class KanbanViewModel(app: Application) : AndroidViewModel(app) {
   /** Runs [block] on a card, then reloads; a refusal (409 with the server's reason) becomes the toast. */
   private fun act(id: String?, done: String?, onDone: () -> Unit = {}, block: (KanbanApi) -> Unit) = viewModelScope.launch {
     id?.let { i -> _detail.update { if (it?.id == i) it.copy(busy = true) else it } }
+    val gen = generation
     runCatching { withApi(block) }
-      .onSuccess { done?.let { _toast.value = it }; onDone() }
-      .onFailure { e -> _toast.value = e.message ?: e.javaClass.simpleName }
+      // The outcome of an action on a server that was left meanwhile is not told on the next one.
+      .onSuccess { if (gen == generation) done?.let { _toast.value = it }; onDone() }
+      .onFailure { e -> if (gen == generation) _toast.value = e.message ?: e.javaClass.simpleName }
     id?.let { i -> _detail.update { if (it?.id == i) it.copy(busy = false) else it } }
     reloadQuietly()
   }
