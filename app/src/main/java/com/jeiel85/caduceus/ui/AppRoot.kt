@@ -366,6 +366,11 @@ private fun MainScaffold(
   val pendingPairings = pairing.data?.pending?.size ?: 0
   val overview by dash.overview.collectAsStateWithLifecycle()
   val sessions by dash.sessions.collectAsStateWithLifecycle()
+  // The bot list is built from the recent sessions, not the archive: back on it (also after returning from a
+  // conversation, when this screen starts on the bot list again), the archive view is left.
+  LaunchedEffect(byBot, sessions.archived, sessions.query) {
+    if (byBot && sessions.archived && sessions.query.isBlank()) dash.showArchived(false)
+  }
   val toast by dash.toast.collectAsStateWithLifecycle()
   val renamed = stringResource(R.string.chats_renamed)
   val deleted = stringResource(R.string.chats_deleted)

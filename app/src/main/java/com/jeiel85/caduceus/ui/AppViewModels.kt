@@ -88,6 +88,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
    */
   fun checkConnection(server: ServerConfig) {
     if (_check.value?.running == true) return
+    // A check dismissed while it ran still finishes; its number tells it apart from the one started after it.
+    val run = ++checkRun
     _check.value = com.jeiel85.caduceus.data.CheckResult(server.id, server.name, running = true)
     c.store.activeServerId = server.id
     viewModelScope.launch {
@@ -100,16 +102,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         ms = runCatching { withContext(Dispatchers.IO) { val t = System.nanoTime(); api.status(); (System.nanoTime() - t) / 1_000_000 } }.getOrNull()
         gateway = runCatching { c.connection.socket() }.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName }
       }
-      // Dismissed meanwhile: nothing to show.
+      // Dismissed meanwhile: nothing to show, and a check started since keeps its own dialog.
+      if (run != checkRun) return@launch
       _check.update { cur ->
-        cur?.takeIf { it.serverId == server.id }?.copy(
-          running = false, steps = com.jeiel85.caduceus.data.ConnectionCheck.steps(link, ms, gateway), failure = link as? LinkState.Failed,
-        )
+        cur?.copy(running = false, steps = com.jeiel85.caduceus.data.ConnectionCheck.steps(link, ms, gateway), failure = link as? LinkState.Failed)
       }
     }
   }
 
-  fun dismissCheck() { _check.value = null }
+  private var checkRun = 0
+
+  fun dismissCheck() { checkRun++; _check.value = null }
 
   /** Saves the draft and connects with it; returns immediately (watch [link]). */
   fun saveAndConnect(d: ServerDraft) {
@@ -183,12 +186,15 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
   val avatars: StateFlow<Map<String, androidx.compose.ui.graphics.ImageBitmap>> = _avatars.asStateFlow()
   private var avatarServer: String? = null
   private var lastBots: List<com.jeiel85.caduceus.ui.chat.BotRow> = emptyList()
+  private var lastBotsServer: String? = null
   /** The chat tab's bots (docs/DECISIONS.md D-016): one row per profile, from the recent sessions and host alerts. */
   val bots: StateFlow<List<com.jeiel85.caduceus.ui.chat.BotRow>> =
     kotlinx.coroutines.flow.combine(_overview, _sessions, c.alertHistory.entries, _seenTick) { o, s, alerts, _ ->
       val server = c.store.activeServerId.orEmpty()
       // Search results and the archive are not the recent list; keep the rows built from the last unfiltered load,
       // also while the list is read again after leaving the archive.
+      // Rows kept from another server are not this one's bots.
+      if (server != lastBotsServer) { lastBotsServer = server; lastBots = emptyList() }
       if (s.query.isNotBlank() || s.archived || (s.loading && s.items.isEmpty() && lastBots.isNotEmpty())) return@combine lastBots
       com.jeiel85.caduceus.ui.chat.BotThread.rows(o.profiles, s.items, alerts.filter { it.serverId == server }) { p -> seen(server, p) }
         .also { lastBots = it }
