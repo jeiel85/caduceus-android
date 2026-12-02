@@ -115,7 +115,13 @@ class KanbanViewModel(app: Application) : AndroidViewModel(app) {
   private suspend fun load() {
     val gen = generation
     runCatching { withApi { it.board() } }
-      .onSuccess { b -> if (gen == generation) _state.update { it.copy(board = b, loading = false, error = null, unavailable = false) } }
+      .onSuccess { b ->
+        if (gen != generation) return@onSuccess
+        val wasMissing = _state.value.unavailable
+        _state.update { it.copy(board = b, loading = false, error = null, unavailable = false) }
+        // The plugin came back (installed, or the server fixed): live updates resume for a visible tab.
+        if (wasMissing && watchers > 0 && watchJob?.isActive != true) restartWatch()
+      }
       .onFailure { e ->
         if (gen != generation) return@onFailure
         val missing = e is ApiException && e.code == 404
@@ -162,7 +168,9 @@ class KanbanViewModel(app: Application) : AndroidViewModel(app) {
         try {
           if (socket == null) {
             // No socket (old server, proxy that blocks it): poll while someone watches.
-            delay(POLL_MS); reloadQuietly(); continue
+            delay(POLL_MS); reloadQuietly()
+            if (_state.value.unavailable) break
+            continue
           }
           closed.await()
         } finally {
@@ -171,6 +179,9 @@ class KanbanViewModel(app: Application) : AndroidViewModel(app) {
         delay(backoff)
         backoff = (backoff * 2).coerceAtMost(30_000L)
         reloadQuietly()
+        // No kanban plugin on this server (404): reopening `/events` every 30 s would only fail again.
+        // A refresh that finds the plugin starts watching again (see [load]).
+        if (_state.value.unavailable) break
       }
     }
   }

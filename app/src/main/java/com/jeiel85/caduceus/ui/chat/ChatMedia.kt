@@ -91,6 +91,10 @@ internal fun FileChip(name: String, modifier: Modifier = Modifier, note: String?
   }
 }
 
+/**
+ * Keyed by [mediaKey]: a picture stored on the Hermes server belongs to that server, so the same path on
+ * another saved server is another picture (#65).
+ */
 private object MediaCache {
   private val bitmaps = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
     override fun sizeOf(key: String, value: Bitmap) = value.byteCount
@@ -111,7 +115,11 @@ private fun decode(bytes: ByteArray): Bitmap? {
   return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
 }
 
-private fun load(context: Context, ref: MediaRef): Bitmap? {
+/** What [MediaCache] files a picture under: a web picture by its address, a server's picture by server and path. */
+internal fun mediaKey(serverId: String?, ref: MediaRef): String = if (ref.remote) ref.source else serverId.orEmpty() + "\n" + ref.source
+
+/** [serverId] is the server the picture was asked of; after a switch to another one it is not fetched from the new one. */
+private fun load(context: Context, ref: MediaRef, serverId: String?): Bitmap? {
   val c = context.container
   val bytes = if (ref.remote) {
     // A picture on the web: fetched without the server's sign-in, which belongs to the Hermes server only.
@@ -122,6 +130,8 @@ private fun load(context: Context, ref: MediaRef): Bitmap? {
       body.source().let { s -> s.request(MAX_IMAGE_BYTES + 1); if (s.buffer.size > MAX_IMAGE_BYTES) return null; s.buffer.readByteArray() }
     }
   } else {
+    val online = c.connection.state.value as? com.jeiel85.caduceus.data.LinkState.Online ?: return null
+    if (online.server.id != serverId) return null
     (c.connection.api ?: return null).media(ref.source)
   }
   return decode(bytes)
@@ -167,10 +177,12 @@ private fun BotImage(ref: MediaRef) {
     }
     return
   }
-  val shown by produceState<Shown>(MediaCache.get(ref.source)?.let { Shown.Ready(it) } ?: Shown.Loading, ref.source) {
+  val serverId = context.container.store.activeServerId
+  val key = mediaKey(serverId, ref)
+  val shown by produceState<Shown>(MediaCache.get(key)?.let { Shown.Ready(it) } ?: Shown.Loading, key) {
     if (value is Shown.Ready) return@produceState
-    val bitmap = withContext(Dispatchers.IO) { runCatching { load(context.applicationContext, ref) }.getOrNull() }
-    value = if (bitmap == null) Shown.Failed else { MediaCache.put(ref.source, bitmap); Shown.Ready(bitmap) }
+    val bitmap = withContext(Dispatchers.IO) { runCatching { load(context.applicationContext, ref, serverId) }.getOrNull() }
+    value = if (bitmap == null) Shown.Failed else { MediaCache.put(key, bitmap); Shown.Ready(bitmap) }
   }
   when (val s = shown) {
     Shown.Loading -> Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }

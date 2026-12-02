@@ -264,4 +264,21 @@ class KanbanAlertsTest {
     assertEquals("Draft ready", bodies["d"])
     assertTrue(history.entries.value.first { it.taskId == "s" }.failed)
   }
+
+  @Test fun turningTaskAlertsOffClearsTheOnesUpAndNothingElse() {
+    val history = AlertHistory(app.getSharedPreferences("kc" + System.nanoTime(), Context.MODE_PRIVATE))
+    val notifier = ActivityNotifier(app, history, BotNames(app.getSharedPreferences("kc" + System.nanoTime(), Context.MODE_PRIVATE)))
+    notifier.task("s1", "hermes-a1", KanbanWatch.Alert(card("d", KanbanStatus.DONE, result = "Draft ready"), KanbanWatch.Kind.DONE))
+    notifier.inputNeeded(com.jeiel85.caduceus.ui.notify.OpenChat("s1", "sess", "writer", "chat"), "writer", clarify = false, prompt = "ok?", requestId = "r1")
+    val nm = app.getSystemService(NotificationManager::class.java)
+    assertEquals(2, shadowOf(nm).allNotifications.size)
+    notifier.clearTasks()
+    val left = shadowOf(nm).activeNotifications
+    assertEquals("the approval stays", listOf(ActivityNotifier.TAG_INPUT), left.map { it.tag })
+  }
+
+  @Test fun anNtfyApprovalIsNotTaggedLikeTheSocketOnesAppStartClears() {
+    // CaduceusApp.onCreate cancels InputNotifier.TAG: those requests die with the process, ntfy ones do not (#53).
+    assertTrue(ActivityNotifier.TAG_INPUT != com.jeiel85.caduceus.ui.notify.InputNotifier.TAG)
+  }
 }

@@ -34,4 +34,20 @@ object ReplyFormat {
     val quote = ReplyQuote(m.groupValues[2], fromAgent = who.isNotEmpty(), cron = who.startsWith(" an earlier"))
     return quote to text.substring(m.range.last + 1)
   }
+
+  private val pointerHead = Regex("^\\[Replying to( your previous message| an earlier scheduled cron delivery \\([^)]*\\))?: \"")
+
+  /**
+   * A one-line preview of a user message (session list, search): the user's words without the pointer. A
+   * server preview is cut short, often inside the quote; then the quoted words are all there is to show.
+   */
+  fun preview(text: String): String {
+    val (quote, words) = parse(text)
+    if (quote != null) return words.ifBlank { quote.text }.trim()
+    val head = pointerHead.find(text) ?: return text
+    val rest = text.substring(head.range.last + 1)
+    // A preview whose line breaks were folded into spaces still ends the quote with `"]`.
+    val end = Regex("\"]\\s+").find(rest)
+    return (if (end != null && end.range.last + 1 < rest.length) rest.substring(end.range.last + 1) else rest).trim()
+  }
 }

@@ -100,3 +100,20 @@ object MediaRefs {
     return out.toString().trim('\n') to refs.distinct()
   }
 }
+
+/** A message handed to another app through the share sheet. */
+object ChatShare {
+  /**
+   * The intent crosses Binder, whose transaction buffer is about 1 MB for the whole process; a full cron
+   * result of several hundred KB (two bytes a char) would throw `TransactionTooLargeException` from
+   * `startActivity`. Longer text is cut here, never inside a surrogate pair, and says it was cut.
+   */
+  const val MAX_CHARS = 100_000
+
+  fun capped(text: String): String {
+    if (text.length <= MAX_CHARS) return text
+    var end = MAX_CHARS
+    if (Character.isHighSurrogate(text[end - 1])) end--
+    return text.substring(0, end) + "\n…"
+  }
+}

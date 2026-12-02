@@ -346,7 +346,8 @@ internal fun parseSessions(body: String, searched: Boolean): SessionPage {
     SessionSummary(
       id = it.optString("id").ifEmpty { it.optString("session_id") },
       title = it.optStringOrNull("title").orEmpty(),
-      preview = (it.optStringOrNull("preview") ?: it.optStringOrNull("snippet")).orEmpty(),
+      // A reply's stored text starts with its pointer (D-019); a list shows the user's words.
+      preview = ReplyFormat.preview((it.optStringOrNull("preview") ?: it.optStringOrNull("snippet")).orEmpty()),
       startedAtEpochSec = started,
       messageCount = it.optInt("message_count"),
       source = it.optString("source"),

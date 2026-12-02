@@ -99,6 +99,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     c.store.remove(id)
     c.botNames.forget(id)
     c.activityNotifier.forgetServer(id)
+    c.alertHistory.forgetServer(id)
+    // When each bot's conversation was last read (DashboardViewModel.seen), kept as "<server>/<profile>".
+    val seen = getApplication<Application>().getSharedPreferences("bot_seen", android.content.Context.MODE_PRIVATE)
+    seen.edit().apply { seen.all.keys.filter { it.startsWith("$id/") }.forEach(::remove) }.apply()
     c.store.activeServerId?.let { next -> c.store.get(next)?.let { connect(it) } }
   }
 
