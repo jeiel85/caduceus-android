@@ -49,6 +49,11 @@ class AdminViewModel(app: Application) : AndroidViewModel(app) {
   val toast: StateFlow<String?> = _toast.asStateFlow()
   fun consumeToast() { _toast.value = null }
 
+  companion object {
+    /** A [toast] value: the action needs a connection (the screen shows it in its own words). */
+    const val OFFLINE = "\u0000offline"
+  }
+
   init {
     viewModelScope.launch {
       var serverId: String? = null
@@ -79,11 +84,18 @@ class AdminViewModel(app: Application) : AndroidViewModel(app) {
       .onFailure { e -> target.update { it.copy(loading = false, error = e.message ?: e.javaClass.simpleName) } }
   }
 
-  private fun act(done: String?, then: () -> Unit, block: (HermesApi) -> Unit) = viewModelScope.launch {
-    val api = connection.api ?: return@launch
+  /** [fail] runs when nothing was changed: not connected, or the server refused. */
+  private fun act(done: String?, then: () -> Unit, fail: () -> Unit = {}, block: (HermesApi) -> Unit) = viewModelScope.launch {
+    val api = connection.api
+    if (api == null) {
+      // The Manage tab opens offline too: say so instead of doing nothing.
+      _toast.value = OFFLINE
+      fail()
+      return@launch
+    }
     runCatching { withContext(Dispatchers.IO) { block(api) } }
       .onSuccess { done?.let { _toast.value = it }; then() }
-      .onFailure { e -> _toast.value = e.message ?: e.javaClass.simpleName }
+      .onFailure { e -> _toast.value = e.message ?: e.javaClass.simpleName; fail() }
   }
 
   fun loadUsage(days: Int = usageDays.value) { usageDays.value = days; load(usage) { it.usage(days) } }
@@ -103,9 +115,11 @@ class AdminViewModel(app: Application) : AndroidViewModel(app) {
   fun loadSkills(profile: String? = skillsProfile.value) { skillsProfile.value = profile; load(skills) { it.skills(profile) } }
 
   fun setSkill(s: Skill, enabled: Boolean) {
-    // Optimistic: flip locally, roll back by reloading on failure.
+    // Optimistic: flip locally; a failure puts this skill's switch back.
     skills.update { sec -> sec.copy(data = sec.data?.map { if (it.name == s.name) it.copy(enabled = enabled) else it }) }
-    act(null, {}) { it.setSkillEnabled(s.name, enabled, skillsProfile.value) }.invokeOnCompletion { if (_toast.value != null) loadSkills() }
+    act(null, {}, fail = {
+      skills.update { sec -> sec.copy(data = sec.data?.map { if (it.name == s.name) it.copy(enabled = s.enabled) else it }) }
+    }) { it.setSkillEnabled(s.name, enabled, skillsProfile.value) }
   }
 
   fun loadMcp() = load(mcp) { it.mcpServers() }

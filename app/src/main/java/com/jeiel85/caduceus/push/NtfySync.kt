@@ -70,7 +70,8 @@ class NtfySync(
   fun pending(server: ServerConfig): Boolean {
     val rec = record(server.id)
     return when (enabled) {
-      true -> target()?.let { t -> rec == null || rec.topic != t.topic || rec.server != t.server || error(server.id) != null } ?: false
+      // A profile left unfinished: a pass was cut off (the process died) after its checkpoint was saved.
+      true -> target()?.let { t -> rec == null || rec.topic != t.topic || rec.server != t.server || rec.unfinished.isNotEmpty() || error(server.id) != null } ?: false
       false -> rec != null
       null -> false
     }
@@ -120,7 +121,7 @@ class NtfySync(
       withContext(Dispatchers.IO) {
         try {
           val setup = NtfySetup(api)
-          val next = if (on == true && t != null) setup.apply(t, before, jobs) else setup.remove(before!!)
+          val next = if (on == true && t != null) setup.apply(t, before, jobs) { save(server.id, it, error(server.id)) } else setup.remove(before!!)
           save(server.id, next, null)
         } catch (e: NtfySetup.Partial) {
           save(server.id, e.record, code(e.cause ?: e))

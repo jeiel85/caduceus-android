@@ -134,6 +134,8 @@ class KanbanTest {
   private lateinit var server: MockWebServer
   private val seen = mutableListOf<Pair<String, String>>()
   private var refuseDone = false
+  /** Moves into these statuses answer 503. */
+  private var down = emptySet<String>()
 
   private fun taskJson(status: String, assignee: String? = null) =
     """{"task":{"id":"t_1","title":"x","status":"$status","assignee":${assignee?.let { "\"$it\"" } ?: "null"}}}"""
@@ -148,6 +150,8 @@ class KanbanTest {
         return when {
           request.method == "POST" && request.path!!.endsWith("/comments") -> ok("""{"ok":true}""")
           request.method == "POST" -> ok(taskJson("ready", json.optString("assignee").ifEmpty { null }))
+          request.method == "DELETE" -> ok("""{"ok":true}""")
+          request.method == "PATCH" && json.optString("status") in down -> MockResponse().setResponseCode(503)
           request.method == "PATCH" && json.optString("status") == "done" && refuseDone ->
             MockResponse().setResponseCode(409).setBody("""{"detail":"cannot move t_1 to 'done': unsatisfied parent dependencies: t_0 (running)"}""")
           request.method == "PATCH" -> ok(taskJson(json.optString("status").ifEmpty { "scheduled" }, json.optString("assignee").ifEmpty { null }))
@@ -201,6 +205,27 @@ class KanbanTest {
     assertEquals("done", done.getString("status"))
     assertEquals("Done by hand", done.getString("summary"))
     assertFalse("a hand-finished card keeps the bot's result", done.has("result"))
+  }
+
+  @Test fun aHeldCardThatCouldNotBeParkedIsTakenBack() {
+    down = setOf("scheduled")
+    assertTrue(runCatching { api().create("Update deps", null, "dev", start = false) }.isFailure)
+    assertEquals("created, not parked, deleted: nothing is left for a bot to start or a retry to double",
+      listOf("POST", "PATCH", "DELETE"), seen.map { it.first.substringBefore(' ') })
+    assertTrue(seen.last().first.endsWith("/tasks/t_1"))
+  }
+
+  @Test fun aCardThatCouldNotBeFinishedLeavesReadyAgain() {
+    refuseDone = true
+    assertTrue(runCatching { api().complete(card("t_1", KanbanStatus.SCHEDULED, assignee = null), "x") }.isFailure)
+    assertEquals(listOf("ready", "done", "scheduled"), seen.map { JSONObject(it.second).getString("status") })
+  }
+
+  @Test fun aCardThatCannotGoBackWhereItWasIsParked() {
+    refuseDone = true
+    down = setOf("todo")
+    assertTrue(runCatching { api().complete(card("t_1", KanbanStatus.TODO), "x") }.isFailure)
+    assertEquals(listOf("ready", "done", "todo", "scheduled"), seen.map { JSONObject(it.second).getString("status") })
   }
 
   @Test fun completingAReadyCardIsOneMove() {

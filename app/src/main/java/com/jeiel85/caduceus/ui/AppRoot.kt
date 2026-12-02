@@ -194,12 +194,15 @@ fun AppRoot(
         val existing = r.editId?.let { id -> servers.firstOrNull { it.id == id } }
         var submitted by remember { mutableStateOf(false) }
         BackHandler { route = Route.Main }
-        LaunchedEffect(link, submitted) { if (submitted && link is LinkState.Online) route = Route.Main }
+        // The state at the moment of sending: editing a server the app is online to starts from Online,
+        // which is not yet this attempt's answer (connecting begins a moment later, off the main thread).
+        var sentFrom by remember { mutableStateOf<LinkState?>(null) }
+        LaunchedEffect(link, submitted) { if (submitted && link is LinkState.Online && link !== sentFrom) route = Route.Main }
         ConnectScreen(
           existing = existing, hasSavedPassword = existing?.let { main.hasSavedPassword(it.id) } ?: false,
           savedHeaderNames = existing?.let { main.savedHeaderNames(it.id) } ?: emptyList(),
           link = if (submitted) link else LinkState.Idle,
-          onSubmit = { submitted = true; main.saveAndConnect(it) }, onBack = { route = Route.Main }, prefill = r.prefill,
+          onSubmit = { sentFrom = link; submitted = true; main.saveAndConnect(it) }, onBack = { route = Route.Main }, prefill = r.prefill,
         )
       }
       is Route.Chat -> {
@@ -514,7 +517,8 @@ fun failureText(f: LinkState.Failed): String = when (f.code) {
 private fun AdminRoute(page: AdminPage, main: MainViewModel, dash: DashboardViewModel, admin: AdminViewModel, onBack: () -> Unit, go: (Route) -> Unit) {
   val snack = remember { SnackbarHostState() }
   val toast by admin.toast.collectAsStateWithLifecycle()
-  LaunchedEffect(toast) { toast?.let { snack.showSnackbar(it); admin.consumeToast() } }
+  val offline = stringResource(R.string.error_offline)
+  LaunchedEffect(toast) { toast?.let { snack.showSnackbar(if (it == AdminViewModel.OFFLINE) offline else it); admin.consumeToast() } }
   Box(Modifier.fillMaxSize()) {
     when (page) {
       AdminPage.USAGE -> {
