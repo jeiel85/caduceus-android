@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.17.1 - 2026-12-03
+
+- Connection check: when the check is over, the server that was in use comes back; checks run one at a time, a closed check no longer touches the next one's result, and a server you pick meanwhile stays picked.
+- Share to Caduceus: content waiting for its bot survives the app being closed by the system, and the bot picker says how many photos or files did not fit in one message.
+- Pinned sessions are listed first (search results keep the server's order).
+- App lock on Android 12 and earlier: the app's screen no longer shows in Recents while the lock is on. On those versions this also stops screenshots of the app while the lock is on.
+- Not checked on a device or against a real server: see `docs/BACKLOG.md`.
+
 ## v0.17.0 - 2026-12-03
 
 - Model and thinking effort per chat: a conversation's menu opens a sheet with the models the bot is signed in to and the effort levels. A pick applies to that chat only; an expensive model asks first, in Hermes' own words. A server without the model list says so (`/model <name>` still works).
