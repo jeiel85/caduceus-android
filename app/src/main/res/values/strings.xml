@@ -507,6 +507,7 @@
   <string name="share_waiting">Connecting to the server…</string>
   <string name="share_photos">Photos: %1$d</string>
   <string name="share_files">Files: %1$d</string>
+  <string name="share_dropped">Left out: %1$d (one message takes 4 photos and 4 files)</string>
   <string name="model_menu">Model and thinking effort</string>
   <string name="model_title">Model</string>
   <string name="model_effort">Thinking effort</string>

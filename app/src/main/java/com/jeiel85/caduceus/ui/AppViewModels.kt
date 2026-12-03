@@ -78,21 +78,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
   fun reconnect() { c.store.activeServerId?.let { id -> c.store.get(id)?.let { connect(it) } } }
 
-  private val _check = MutableStateFlow<com.jeiel85.caduceus.data.CheckResult?>(null)
-  /** The connection check started from the settings, while its dialog is open. */
-  val check: StateFlow<com.jeiel85.caduceus.data.CheckResult?> = _check.asStateFlow()
-
   /**
-   * Checks a saved server step by step: connects to it anew (it becomes the active server), then times
-   * one API call and opens the gateway socket chats use.
+   * Checks a saved server step by step: connects to it anew, then times one API call and opens the
+   * gateway socket chats use. When the check is over the server that was in use comes back.
    */
-  fun checkConnection(server: ServerConfig) {
-    if (_check.value?.running == true) return
-    // A check dismissed while it ran still finishes; its number tells it apart from the one started after it.
-    val run = ++checkRun
-    _check.value = com.jeiel85.caduceus.data.CheckResult(server.id, server.name, running = true)
-    c.store.activeServerId = server.id
-    viewModelScope.launch {
+  private val checker = com.jeiel85.caduceus.data.ConnectionChecker(
+    viewModelScope,
+    active = { c.store.activeServerId },
+    probe = { server ->
+      c.store.activeServerId = server.id
       c.connection.connect(server)
       val link = c.connection.state.value
       val api = c.connection.api
@@ -102,17 +96,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         ms = runCatching { withContext(Dispatchers.IO) { val t = System.nanoTime(); api.status(); (System.nanoTime() - t) / 1_000_000 } }.getOrNull()
         gateway = runCatching { c.connection.socket() }.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName }
       }
-      // Dismissed meanwhile: nothing to show, and a check started since keeps its own dialog.
-      if (run != checkRun) return@launch
-      _check.update { cur ->
-        cur?.copy(running = false, steps = com.jeiel85.caduceus.data.ConnectionCheck.steps(link, ms, gateway), failure = link as? LinkState.Failed)
-      }
-    }
-  }
+      com.jeiel85.caduceus.data.CheckProbe(link, ms, gateway)
+    },
+    // Removed meanwhile: the checked server stays the one in use.
+    goBack = { id -> c.store.get(id)?.let { c.store.activeServerId = id; c.connection.connect(it) } },
+  )
+  /** The connection check started from the settings, while its dialog is open. */
+  val check: StateFlow<com.jeiel85.caduceus.data.CheckResult?> = checker.check
 
-  private var checkRun = 0
+  fun checkConnection(server: ServerConfig) = checker.start(server)
 
-  fun dismissCheck() { checkRun++; _check.value = null }
+  fun dismissCheck() = checker.dismiss()
 
   /** Saves the draft and connects with it; returns immediately (watch [link]). */
   fun saveAndConnect(d: ServerDraft) {
@@ -170,6 +164,25 @@ data class SessionsState(
   val error: String? = null,
 )
 
+/**
+ * The bot rows of the last recent-session list. Search results and the archive are not that list, so
+ * the rows built before stay while one of them is shown and while the list is read again afterwards.
+ * Rows of another server are never kept.
+ */
+class KeptBotRows {
+  private var last: List<com.jeiel85.caduceus.ui.chat.BotRow> = emptyList()
+  private var lastServer: String? = null
+
+  fun rows(server: String, s: SessionsState, build: () -> List<com.jeiel85.caduceus.ui.chat.BotRow>): List<com.jeiel85.caduceus.ui.chat.BotRow> {
+    if (server != lastServer) { lastServer = server; last = emptyList() }
+    if (s.query.isNotBlank() || s.archived || (s.loading && s.items.isEmpty() && last.isNotEmpty())) return last
+    return build().also { last = it }
+  }
+}
+
+/** Pinned sessions first, each group in the order the server gave (a server that sorts them itself is left as it is). */
+internal fun List<SessionSummary>.pinnedFirst(): List<SessionSummary> = sortedByDescending { it.pinned }
+
 /** Home, Chats and Automations data for the active server. Reloads when the link comes online. */
 class DashboardViewModel(app: Application) : AndroidViewModel(app) {
   private val c = app.container
@@ -185,19 +198,14 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
   /** Each bot's picture by profile name (`profiles.get_asset`); a bot without one is absent and shows its initial. */
   val avatars: StateFlow<Map<String, androidx.compose.ui.graphics.ImageBitmap>> = _avatars.asStateFlow()
   private var avatarServer: String? = null
-  private var lastBots: List<com.jeiel85.caduceus.ui.chat.BotRow> = emptyList()
-  private var lastBotsServer: String? = null
+  private val kept = KeptBotRows()
   /** The chat tab's bots (docs/DECISIONS.md D-016): one row per profile, from the recent sessions and host alerts. */
   val bots: StateFlow<List<com.jeiel85.caduceus.ui.chat.BotRow>> =
     kotlinx.coroutines.flow.combine(_overview, _sessions, c.alertHistory.entries, _seenTick) { o, s, alerts, _ ->
       val server = c.store.activeServerId.orEmpty()
-      // Search results and the archive are not the recent list; keep the rows built from the last unfiltered load,
-      // also while the list is read again after leaving the archive.
-      // Rows kept from another server are not this one's bots.
-      if (server != lastBotsServer) { lastBotsServer = server; lastBots = emptyList() }
-      if (s.query.isNotBlank() || s.archived || (s.loading && s.items.isEmpty() && lastBots.isNotEmpty())) return@combine lastBots
-      com.jeiel85.caduceus.ui.chat.BotThread.rows(o.profiles, s.items, alerts.filter { it.serverId == server }) { p -> seen(server, p) }
-        .also { lastBots = it }
+      kept.rows(server, s) {
+        com.jeiel85.caduceus.ui.chat.BotThread.rows(o.profiles, s.items, alerts.filter { it.serverId == server }) { p -> seen(server, p) }
+      }
     }.kotlinx_stateIn()
   private var searchJob: Job? = null
   /** Bumped by every full reload, so a "load more" that started before it is dropped. */
@@ -319,7 +327,8 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     runCatching { withApi { it.sessions(s.profile, PAGE, s.query.ifBlank { null }, archived = s.archived) } }
       .onSuccess { page ->
         if (gen != generation) return@onSuccess
-        _sessions.update { it.copy(items = page.items, total = page.total, nextOffset = page.items.size, loading = false) }
+        // Search results keep the server's ranking.
+        _sessions.update { it.copy(items = if (s.query.isBlank()) page.items.pinnedFirst() else page.items, total = page.total, nextOffset = page.items.size, loading = false) }
       }
       .onFailure { e -> _sessions.update { it.copy(loading = false, error = e.message) } }
   }
@@ -341,7 +350,7 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
             // Rows that shifted down show up twice; skip them but still advance the offset.
             // An empty page means the list shrank under us; stop asking.
             st.copy(
-              items = st.items + page.items.filter { it.key !in seen },
+              items = (st.items + page.items.filter { it.key !in seen }).pinnedFirst(),
               nextOffset = st.nextOffset + page.items.size,
               total = if (page.items.isEmpty()) st.nextOffset else page.total, loadingMore = false,
             )

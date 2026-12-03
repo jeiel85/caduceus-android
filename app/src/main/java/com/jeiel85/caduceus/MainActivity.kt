@@ -19,7 +19,14 @@ import com.jeiel85.caduceus.ui.theme.CaduceusTheme
 class MainActivity : ComponentActivity() {
   override fun onNewIntent(intent: android.content.Intent) {
     super.onNewIntent(intent)
+    // Kept as the activity's intent, so a share still waiting for its bot can be read again in a new process.
+    setIntent(intent)
     handleLink(intent)
+  }
+
+  override fun onSaveInstanceState(outState: Bundle) {
+    super.onSaveInstanceState(outState)
+    outState.putBoolean(SHARE_WAITING, container.incomingShare.value != null)
   }
 
   private fun handleLink(intent: android.content.Intent?) {
@@ -63,6 +70,11 @@ class MainActivity : ComponentActivity() {
     // After a recreation (rotation) or a relaunch from Recents the same intent comes back: it was handled.
     val fromHistory = (intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
     if (savedInstanceState == null && !fromHistory) handleLink(intent)
+    // The process ended while a share waited for its bot: the task still holds the intent and the
+    // sharing app's read grant, so the content is read again instead of being lost.
+    else if (savedInstanceState?.getBoolean(SHARE_WAITING) == true && container.incomingShare.value == null) {
+      container.incomingShare.value = com.jeiel85.caduceus.ui.chat.SharedContent.from(intent) { contentResolver.getType(it) }
+    }
     com.jeiel85.caduceus.update.UpdateHooks.onAppStart(this, intent)
     com.jeiel85.caduceus.watch.ActivityScheduler.sync(this)
     com.jeiel85.caduceus.ui.lock.AppLock.applyTo(this, container.appLock.enabled)
@@ -80,5 +92,9 @@ class MainActivity : ComponentActivity() {
         }
       }
     }
+  }
+
+  private companion object {
+    const val SHARE_WAITING = "share_waiting"
   }
 }

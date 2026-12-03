@@ -77,9 +77,15 @@ class AppLock(private val prefs: SharedPreferences, private val now: () -> Long 
     /** A lock needs something to unlock with: a screen lock set on the phone. */
     fun available(context: Context): Boolean = context.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
 
-    /** Keeps the app's last screen out of the Recents list while the lock is on (Android 13 and later). */
+    /**
+     * Keeps the app's last screen out of the Recents list while the lock is on. Android 13 and later
+     * can hide just that preview; before it the only way is the secure-window flag, which also stops
+     * screenshots of the app for as long as the lock is on.
+     */
     fun applyTo(activity: Activity, on: Boolean) {
       if (Build.VERSION.SDK_INT >= 33) activity.setRecentsScreenshotEnabled(!on)
+      else if (on) activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+      else activity.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
     }
   }
 }

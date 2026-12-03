@@ -30,7 +30,11 @@ import com.jeiel85.caduceus.ui.home.BotAvatar
  * What another app handed over through the share sheet: it goes into a bot's message box, where the
  * user reads it and sends it. Nothing is sent by sharing alone.
  */
-data class SharedContent(val text: String = "", val photos: List<Uri> = emptyList(), val files: List<Uri> = emptyList()) {
+data class SharedContent(
+  val text: String = "", val photos: List<Uri> = emptyList(), val files: List<Uri> = emptyList(),
+  /** Photos and files left out because one message takes no more. */
+  val dropped: Int = 0,
+) {
   val isEmpty: Boolean get() = text.isBlank() && photos.isEmpty() && files.isEmpty()
 
   companion object {
@@ -54,7 +58,8 @@ data class SharedContent(val text: String = "", val photos: List<Uri> = emptyLis
       val body = text.orEmpty().trim()
       val title = subject.orEmpty().trim().takeUnless { it.isEmpty() || body.startsWith(it) }
       val words = ChatShare.capped(listOfNotNull(title, body.ifEmpty { null }).joinToString("\n"))
-      return SharedContent(words, photos.take(ImagePrep.MAX_PHOTOS), files.take(FilePrep.MAX_FILES)).takeUnless { it.isEmpty }
+      val dropped = (photos.size - ImagePrep.MAX_PHOTOS).coerceAtLeast(0) + (files.size - FilePrep.MAX_FILES).coerceAtLeast(0)
+      return SharedContent(words, photos.take(ImagePrep.MAX_PHOTOS), files.take(FilePrep.MAX_FILES), dropped).takeUnless { it.isEmpty }
     }
   }
 }
@@ -73,6 +78,9 @@ fun ShareTargetDialog(share: SharedContent, bots: List<Profile>, onPick: (Profil
           share.files.size.takeIf { it > 0 }?.let { stringResource(R.string.share_files, it) },
         )
         Text(parts.joinToString(" · "), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (share.dropped > 0) {
+          Text(stringResource(R.string.share_dropped, share.dropped), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
         Spacer(Modifier.size(8.dp))
         if (bots.isEmpty()) Text(stringResource(R.string.share_waiting), style = MaterialTheme.typography.bodyMedium)
         Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {

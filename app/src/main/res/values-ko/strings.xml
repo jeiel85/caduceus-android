@@ -502,6 +502,7 @@
   <string name="share_waiting">서버에 연결하는 중입니다…</string>
   <string name="share_photos">사진 %1$d장</string>
   <string name="share_files">파일 %1$d개</string>
+  <string name="share_dropped">%1$d개는 넣지 못했습니다(한 메시지에 사진 4장, 파일 4개까지)</string>
   <string name="model_menu">모델·생각 강도</string>
   <string name="model_title">모델</string>
   <string name="model_effort">생각 강도</string>

@@ -403,17 +403,14 @@ class ChatViewModel(
         )
       }.onSuccess { res ->
         _state.update { st ->
-          when {
-            res == null -> st.copy(picker = st.picker.copy(busy = false))
-            res.optBoolean("confirm_required") -> st.copy(picker = st.picker.copy(busy = false, confirm = ModelConfirm(provider, model, res.optString("confirm_message"))))
-            else -> {
-              // Hermes' own note on the switch (a model it could not check, a switch that waits for the turn to end).
-              val note = res.optString("warning").trim()
-              st.copy(
-                model = res.optString("value").ifEmpty { model }, picker = st.picker.copy(busy = false),
-                messages = if (note.isEmpty()) st.messages else st.messages + ChatMessage("c-${System.nanoTime()}", Role.ASSISTANT, note, commandOutput = true),
-              )
-            }
+          when (val a = res?.let { ModelPick.answer(it, provider, model) }) {
+            null -> st.copy(picker = st.picker.copy(busy = false))
+            is ModelPick.Answer.Confirm -> st.copy(picker = st.picker.copy(busy = false, confirm = a.ask))
+            // Hermes' own note on the switch (a model it could not check, a switch that waits for the turn to end).
+            is ModelPick.Answer.Switched -> st.copy(
+              model = a.model, picker = st.picker.copy(busy = false),
+              messages = if (a.note.isEmpty()) st.messages else st.messages + ChatMessage("c-${System.nanoTime()}", Role.ASSISTANT, a.note, commandOutput = true),
+            )
           }
         }
       }.onFailure { e -> _state.update { it.copy(picker = it.picker.copy(busy = false, error = e.message ?: e.javaClass.simpleName)) } }
@@ -428,7 +425,7 @@ class ChatViewModel(
     _state.update { it.copy(picker = it.picker.copy(busy = true, error = null)) }
     viewModelScope.launch {
       runCatching { socket?.call("config.set", JSONObject().put("session_id", sid).put("key", "reasoning").put("value", effort)) }
-        .onSuccess { res -> _state.update { it.copy(picker = it.picker.copy(busy = false, effort = res?.optString("value")?.ifEmpty { null } ?: effort)) } }
+        .onSuccess { res -> _state.update { it.copy(picker = it.picker.copy(busy = false, effort = ModelPick.effortSet(res, effort))) } }
         .onFailure { e -> _state.update { it.copy(picker = it.picker.copy(busy = false, error = e.message ?: e.javaClass.simpleName)) } }
     }
   }

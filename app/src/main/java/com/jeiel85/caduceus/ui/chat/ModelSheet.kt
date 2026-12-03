@@ -67,6 +67,22 @@ object ModelPick {
   /** The chips to show: [EFFORTS], plus the chat's own effort when it is one this list does not name (`max`). */
   fun efforts(current: String?): List<String> = if (current.isNullOrBlank() || current in EFFORTS) EFFORTS else EFFORTS + current
 
+  /** What `config.set model` answered. */
+  sealed interface Answer {
+    /** Hermes wants a yes first (an expensive model), in its own words. */
+    data class Confirm(val ask: ModelConfirm) : Answer
+    /** The chat now runs on [model]; [note] is Hermes' remark on the switch, empty when it has none. */
+    data class Switched(val model: String, val note: String) : Answer
+  }
+
+  /** Reads the answer to a pick of [model] from [provider]. A server that names no model back is taken at the pick. */
+  fun answer(res: org.json.JSONObject, provider: String, model: String): Answer =
+    if (res.optBoolean("confirm_required")) Answer.Confirm(ModelConfirm(provider, model, res.optString("confirm_message")))
+    else Answer.Switched(res.optString("value").ifEmpty { model }, res.optString("warning").trim())
+
+  /** The effort a `config.set reasoning` answer names, or [asked] when it names none. */
+  fun effortSet(res: org.json.JSONObject?, asked: String): String = res?.optString("value")?.ifEmpty { null } ?: asked
+
   /** Whether [model] is the one the chat runs on ([current] may carry its provider in front: `anthropic/claude-…`). */
   fun isCurrent(current: String, model: String): Boolean = current.isNotBlank() && (current == model || current.endsWith("/$model") || model.endsWith("/$current"))
 }
