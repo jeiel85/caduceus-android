@@ -80,6 +80,9 @@ class ConnectionChecker(
     }
   }
 
+  /** The user picked a server while a check ran: that choice stands, and no check goes back afterwards. */
+  fun stay() { home = null }
+
   /** The dialog was closed; a running check finishes unseen. */
   fun dismiss() {
     shown = 0

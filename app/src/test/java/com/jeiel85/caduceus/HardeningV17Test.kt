@@ -112,6 +112,26 @@ class HardeningV17Test {
     assertEquals(listOf("probe a", "back home"), rig.log)
   }
 
+  @Test fun aServerPickedDuringACheckIsNotLeftAgain() = runTest {
+    val rig = Rig(this)
+    rig.checker.start(a)
+    runCurrent()
+    rig.checker.dismiss()
+    // The user connects to another server from the settings while the closed check still runs.
+    rig.checker.stay()
+    rig.active = "b"
+    rig.end(a)
+    runCurrent()
+    assertEquals(listOf("probe a"), rig.log)
+    // The next row of checks starts from the server in use then.
+    rig.active = "b"
+    rig.gates.clear()
+    rig.checker.start(a)
+    rig.end(a)
+    runCurrent()
+    assertEquals(listOf("probe a", "probe a", "back b"), rig.log)
+  }
+
   @Test fun theSameServerCheckedAgainIsNotOverwrittenByTheOlderRun() = runTest {
     // Each run of the probe waits on its own gate.
     val runs = listOf(CompletableDeferred<CheckProbe>(), CompletableDeferred())

@@ -47,6 +47,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
   val activeId: String? get() = c.store.activeServerId
 
+  /**
+   * Checks a saved server step by step: connects to it anew, then times one API call and opens the
+   * gateway socket chats use. When the check is over the server that was in use comes back.
+   * Declared above `init`, whose first connect already tells it of the server picked.
+   */
+  private val checker = com.jeiel85.caduceus.data.ConnectionChecker(
+    viewModelScope,
+    active = { c.store.activeServerId },
+    probe = { server ->
+      c.store.activeServerId = server.id
+      c.connection.connect(server)
+      val link = c.connection.state.value
+      val api = c.connection.api
+      var ms: Long? = null
+      var gateway: String? = null
+      if (link is LinkState.Online && api != null) {
+        ms = runCatching { withContext(Dispatchers.IO) { val t = System.nanoTime(); api.status(); (System.nanoTime() - t) / 1_000_000 } }.getOrNull()
+        gateway = runCatching { c.connection.socket() }.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName }
+      }
+      com.jeiel85.caduceus.data.CheckProbe(link, ms, gateway)
+    },
+    // Removed meanwhile: the checked server stays the one in use.
+    goBack = { id -> c.store.get(id)?.let { c.store.activeServerId = id; c.connection.connect(it) } },
+  )
+
   init {
     c.store.activeServerId?.let { id -> c.store.get(id)?.let { connect(it) } }
     // Online to a server: ntfy delivery is turned on the first time, or brought in step (D-017).
@@ -72,35 +97,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
   }
 
   fun connect(server: ServerConfig, password: String? = null) {
+    checker.stay()
     c.store.activeServerId = server.id
     viewModelScope.launch { c.connection.connect(server, password) }
   }
 
   fun reconnect() { c.store.activeServerId?.let { id -> c.store.get(id)?.let { connect(it) } } }
 
-  /**
-   * Checks a saved server step by step: connects to it anew, then times one API call and opens the
-   * gateway socket chats use. When the check is over the server that was in use comes back.
-   */
-  private val checker = com.jeiel85.caduceus.data.ConnectionChecker(
-    viewModelScope,
-    active = { c.store.activeServerId },
-    probe = { server ->
-      c.store.activeServerId = server.id
-      c.connection.connect(server)
-      val link = c.connection.state.value
-      val api = c.connection.api
-      var ms: Long? = null
-      var gateway: String? = null
-      if (link is LinkState.Online && api != null) {
-        ms = runCatching { withContext(Dispatchers.IO) { val t = System.nanoTime(); api.status(); (System.nanoTime() - t) / 1_000_000 } }.getOrNull()
-        gateway = runCatching { c.connection.socket() }.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName }
-      }
-      com.jeiel85.caduceus.data.CheckProbe(link, ms, gateway)
-    },
-    // Removed meanwhile: the checked server stays the one in use.
-    goBack = { id -> c.store.get(id)?.let { c.store.activeServerId = id; c.connection.connect(it) } },
-  )
   /** The connection check started from the settings, while its dialog is open. */
   val check: StateFlow<com.jeiel85.caduceus.data.CheckResult?> = checker.check
 

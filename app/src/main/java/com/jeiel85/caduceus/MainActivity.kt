@@ -17,22 +17,25 @@ import com.jeiel85.caduceus.ui.MainViewModel
 import com.jeiel85.caduceus.ui.theme.CaduceusTheme
 
 class MainActivity : ComponentActivity() {
+  /** The intent of the share that waits for its bot, saved with the activity's state. */
+  private var shareIntent: android.content.Intent? = null
+
   override fun onNewIntent(intent: android.content.Intent) {
     super.onNewIntent(intent)
-    // Kept as the activity's intent, so a share still waiting for its bot can be read again in a new process.
-    setIntent(intent)
     handleLink(intent)
   }
 
   override fun onSaveInstanceState(outState: Bundle) {
     super.onSaveInstanceState(outState)
-    outState.putBoolean(SHARE_WAITING, container.incomingShare.value != null)
+    // The intent itself: one that came to the running activity is not what a new process is started with.
+    if (container.incomingShare.value != null) shareIntent?.let { outState.putParcelable(SHARE_WAITING, it) }
   }
 
   private fun handleLink(intent: android.content.Intent?) {
     // Something shared from another app: kept until the user picks the bot it goes to.
     com.jeiel85.caduceus.ui.chat.SharedContent.from(intent) { contentResolver.getType(it) }?.let {
       container.incomingShare.value = it
+      shareIntent = intent
       return
     }
     // A tapped reply or cron notification; only servers saved on this device are opened.
@@ -70,10 +73,13 @@ class MainActivity : ComponentActivity() {
     // After a recreation (rotation) or a relaunch from Recents the same intent comes back: it was handled.
     val fromHistory = (intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
     if (savedInstanceState == null && !fromHistory) handleLink(intent)
-    // The process ended while a share waited for its bot: the task still holds the intent and the
-    // sharing app's read grant, so the content is read again instead of being lost.
-    else if (savedInstanceState?.getBoolean(SHARE_WAITING) == true && container.incomingShare.value == null) {
-      container.incomingShare.value = com.jeiel85.caduceus.ui.chat.SharedContent.from(intent) { contentResolver.getType(it) }
+    // The process ended while a share waited for its bot: its intent was saved with the activity's
+    // state and the task still holds the sharing app's read grant, so the content is read again.
+    savedInstanceState?.let { androidx.core.os.BundleCompat.getParcelable(it, SHARE_WAITING, android.content.Intent::class.java) }?.let { waiting ->
+      shareIntent = waiting
+      if (container.incomingShare.value == null) {
+        container.incomingShare.value = com.jeiel85.caduceus.ui.chat.SharedContent.from(waiting) { contentResolver.getType(it) }
+      }
     }
     com.jeiel85.caduceus.update.UpdateHooks.onAppStart(this, intent)
     com.jeiel85.caduceus.watch.ActivityScheduler.sync(this)
