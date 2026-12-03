@@ -61,18 +61,40 @@ object BotThread {
     sessions.filter { it.source !in NOT_CONTINUED }.maxByOrNull { it.lastActiveEpochSec }
       ?.takeIf { nowSec - it.lastActiveEpochSec <= CONTINUE_WINDOW_SEC }
 
-  /** A session as the timeline shows it; null when nothing is left to show (a silent cron run). */
+  /**
+   * A session as the timeline shows it; null when nothing is left to show (a silent cron run). It is
+   * placed by its latest activity, the order older sessions are paged in, so a page never lands among
+   * blocks already shown and a long Telegram chat sits where it was last written to.
+   */
   fun block(s: SessionSummary, msgs: List<StoredMessage>): ThreadBlock? {
-    val at = s.startedAtEpochSec
+    val at = s.lastActiveEpochSec
     return when (s.source) {
-      // The prompt is Hermes' scheduling instructions, not something the user said: the answer only.
-      "cron" -> msgs.lastOrNull { it.role == Role.ASSISTANT }?.takeUnless { CronWatch.isSilence(it.text) }
-        ?.let { ThreadBlock("s-" + s.key, at, ThreadBlock.Kind.CRON, cronName(s.title), listOf(it)) }
+      "cron" -> cronMessages(msgs).takeIf { it.isNotEmpty() }?.let { ThreadBlock("s-" + s.key, at, ThreadBlock.Kind.CRON, cronName(s.title), it) }
       "telegram" -> msgs.takeIf { it.isNotEmpty() }?.let { ThreadBlock("s-" + s.key, at, ThreadBlock.Kind.TELEGRAM, s.title, it) }
       "kanban" -> msgs.takeIf { it.isNotEmpty() }?.let { ThreadBlock("s-" + s.key, at, ThreadBlock.Kind.TASK, s.title, it) }
       else -> msgs.takeIf { it.isNotEmpty() }?.let { ThreadBlock("s-" + s.key, at, ThreadBlock.Kind.CHAT, s.title, it) }
     }
   }
+
+  /**
+   * What a cron session shows. Its first message is Hermes' scheduling prompt, not something the user
+   * said; the run's answer follows (a silent one is left out). A run the user replied to here goes
+   * on as a conversation (the app continues it, [target]): everything after the answer is kept.
+   */
+  fun cronMessages(msgs: List<StoredMessage>): List<StoredMessage> {
+    val prompt = msgs.indexOfFirst { it.role == Role.USER }
+    val firstAnswer = msgs.indexOfFirst { it.role == Role.ASSISTANT }
+    val afterPrompt = if (prompt in 0 until (if (firstAnswer < 0) msgs.size else firstAnswer)) msgs.drop(prompt + 1) else msgs
+    val replied = afterPrompt.indexOfFirst { it.role == Role.USER }
+    if (replied < 0) return listOfNotNull(afterPrompt.lastOrNull { it.role == Role.ASSISTANT }?.takeUnless { CronWatch.isSilence(it.text) })
+    // The run's own answer: its last message before the user's reply (tool narration before it is not kept).
+    val answer = afterPrompt.take(replied).lastOrNull { it.role == Role.ASSISTANT }?.takeUnless { CronWatch.isSilence(it.text) }
+    return listOfNotNull(answer) + afterPrompt.drop(replied)
+  }
+
+  /** How many of [b]'s first messages are a cron run's report (framed as one); the rest is conversation. */
+  fun reportCount(b: ThreadBlock): Int =
+    if (b.kind != ThreadBlock.Kind.CRON) 0 else b.messages.indexOfFirst { it.role == Role.USER }.let { if (it < 0) b.messages.size else it }
 
   /** The host alerts of [profile]'s bot on [serverId] (two servers may both have a "default"). */
   fun alertsOf(alerts: List<AlertEntry>, serverId: String, profile: String): List<AlertEntry> =
@@ -112,9 +134,12 @@ object BotThread {
     page.filter { it.id !in skip && (it.id !in seen || (it.id in arrived && seen[it.id] != mark(it))) }
 
   /** The live chat's rows for an arrived block; `#` cannot appear in a session id, so a key never matches another block's. */
-  fun arrivalRows(b: ThreadBlock): List<ChatMessage> = b.messages.mapIndexed { i, m ->
-    val (quote, words) = if (m.role == Role.USER) ReplyFormat.parse(m.text) else null to m.text
-    ChatMessage("x-${b.key}#$i", m.role, words, reply = quote, cronReport = b.kind == ThreadBlock.Kind.CRON && m.role == Role.ASSISTANT)
+  fun arrivalRows(b: ThreadBlock): List<ChatMessage> {
+    val report = reportCount(b)
+    return b.messages.mapIndexed { i, m ->
+      val (quote, words) = if (m.role == Role.USER) ReplyFormat.parse(m.text) else null to m.text
+      ChatMessage("x-${b.key}#$i", m.role, words, reply = quote, cronReport = i < report && m.role == Role.ASSISTANT)
+    }
   }
 
   /** Each block's first row key → the block, so the chat labels where an arrival starts. */
@@ -264,7 +289,7 @@ class ThreadViewModel(
     if (found.isEmpty()) return
     val nowMs = (now() * 1000).toLong()
     val read = withContext(Dispatchers.IO) {
-      found.map { s -> async { s to runCatching { api.sessionMessages(s.id, s.profile ?: profile, MESSAGES) } } }.awaitAll()
+      found.map { s -> async { s to runCatching { api.sessionMessages(s.id, s.profile ?: profile) } } }.awaitAll()
     }
     // A session is marked seen only once its messages were read, so a failed read is tried again next time.
     read.forEach { (s, msgs) ->
@@ -296,7 +321,7 @@ class ThreadViewModel(
     val api = connection.api
     val blocks = if (api == null) emptyList() else withContext(Dispatchers.IO) {
       sessions.map { s ->
-        async { runCatching { BotThread.block(s, api.sessionMessages(s.id, s.profile ?: profile, MESSAGES)) }.getOrNull() }
+        async { runCatching { BotThread.block(s, api.sessionMessages(s.id, s.profile ?: profile)) }.getOrNull() }
       }.awaitAll().filterNotNull()
     }
     offset += rows
@@ -316,7 +341,5 @@ class ThreadViewModel(
 
   private companion object {
     const val PAGE = 8
-    /** Messages read per older session: a long chat shows its end, as a scrolled-up Telegram chat would. */
-    const val MESSAGES = 40
   }
 }

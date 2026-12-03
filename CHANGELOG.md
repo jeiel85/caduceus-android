@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.17.2 - 2026-12-03
+
+- Fix: older conversations in a bot's chat are shown whole. The app read only the newest 40 stored rows of each one, and Hermes counts tool steps as rows, so long Telegram chats lost their beginning (all six such chats on our server did).
+- Fix: when you replied to a cron result in the app, the run's answer and your conversation after it stay visible once it becomes history (only the run's last answer used to remain).
+- Hermes' hidden recovery rows are left out of older conversations, and steered or vetoed prompts show what you typed.
+- Older blocks are placed by their latest activity, the order they are loaded in; the divider shows the time of the block's first message.
+- Not checked on a device: see `docs/BACKLOG.md`.
+
 ## v0.17.1 - 2026-12-03
 
 - Connection check: when the check is over, the server that was in use comes back; checks run one at a time, a closed check no longer touches the next one's result, and a server you pick meanwhile stays picked.

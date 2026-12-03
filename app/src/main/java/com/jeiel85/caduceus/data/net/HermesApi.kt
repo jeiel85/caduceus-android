@@ -48,10 +48,16 @@ class HermesApi(private val http: OkHttpClient, private val origin: HttpUrl, pri
     )
   }
 
-  /** A session's latest [limit] messages with text, oldest first (tool steps and system rows dropped). */
-  fun sessionMessages(sessionId: String, profile: String?, limit: Int = 60): List<StoredMessage> {
-    val q = "?order=latest&limit=$limit" + if (profile.isNullOrBlank()) "" else "&profile=" + enc(profile)
-    return parseStoredMessages(get("/api/sessions/" + enc(sessionId) + "/messages" + q))
+  /**
+   * A session's messages with text, oldest first (tool steps and system rows dropped): the whole
+   * transcript, read from the newest end in pages ([readTranscript]). Hermes' `limit` counts every
+   * stored row, tool calls and their results included, so a fixed number of rows could hold only a
+   * few of the messages a long Telegram chat or a tool-heavy run has.
+   */
+  fun sessionMessages(sessionId: String, profile: String?): List<StoredMessage> {
+    val base = "/api/sessions/" + enc(sessionId) + "/messages?order=latest&limit=$TRANSCRIPT_PAGE" +
+      if (profile.isNullOrBlank()) "" else "&profile=" + enc(profile)
+    return readTranscript { offset -> get("$base&offset=$offset") }
   }
 
   /** File names in a folder on the Hermes host (`/api/fs/list`); empty when it is missing or unreadable. */
@@ -409,14 +415,48 @@ internal fun parseLastReply(body: String): String? =
     .lastOrNull { it.isNotEmpty() }
 
 /** User and assistant rows with text, oldest first; a row without a timestamp gets 0. */
-internal fun parseStoredMessages(body: String): List<StoredMessage> =
-  JSONObject(body).optJSONArray("messages").objects()
-    .sortedBy { it.optLong("id") }
+internal fun parseStoredMessages(body: String): List<StoredMessage> = storedMessages(JSONObject(body).optJSONArray("messages").objects())
+
+/**
+ * Pages of `/api/sessions/{id}/messages?order=latest` from the newest end: [page] gets the offset
+ * (rows skipped from that end) and returns the body. Reading stops at a short page (Hermes projects
+ * rows one to one, so a short page is the start of the transcript) or after [TRANSCRIPT_MAX_ROWS] rows.
+ * A row written meanwhile shifts the next page by one; the row read twice is kept once (by id). A
+ * page with nothing new (a server that ignores `offset`) ends the reading instead of asking again.
+ */
+internal fun readTranscript(page: (offset: Int) -> String): List<StoredMessage> {
+  val rows = LinkedHashMap<String, JSONObject>()
+  var offset = 0
+  while (offset < TRANSCRIPT_MAX_ROWS) {
+    val got = JSONObject(page(offset)).optJSONArray("messages").objects()
+    val before = rows.size
+    got.forEachIndexed { i, r -> rows[if (r.has("id")) "id:" + r.optLong("id") else "at:${offset + i}"] = r }
+    offset += got.size
+    if (got.size < TRANSCRIPT_PAGE || rows.size == before) break
+  }
+  return storedMessages(rows.values)
+}
+
+private fun storedMessages(rows: Collection<JSONObject>): List<StoredMessage> =
+  rows.sortedBy { it.optLong("id") }
     .mapNotNull {
       val role = when (it.optString("role")) { "user" -> Role.USER; "assistant" -> Role.ASSISTANT; else -> return@mapNotNull null }
-      val text = userVisible(messageText(it.opt("content")), role == Role.USER).trim().ifEmpty { return@mapNotNull null }
+      // Hermes' own transcript view: `hidden` rows are recovery scaffolding ("[System: …]"), and
+      // `display_content` is what the user typed or reads (a steer, a vetoed prompt, a compaction summary).
+      if (it.optString("display_kind") == "hidden") return@mapNotNull null
+      val shown = it.optStringOrNull("display_content") ?: messageText(it.opt("content"))
+      val text = userVisible(shown, role == Role.USER).trim().ifEmpty { return@mapNotNull null }
       StoredMessage(role, text, it.optDouble("timestamp", 0.0).takeUnless { t -> t.isNaN() } ?: 0.0)
     }
+
+/** Rows asked for per transcript page (Hermes caps a page at 500). */
+internal const val TRANSCRIPT_PAGE = 200
+
+/**
+ * Most rows read for one session (ten pages). The longest transcript on hermes-a1 had 216 rows on
+ * 2026-12-03; past this cap the oldest part of a session is not shown.
+ */
+internal const val TRANSCRIPT_MAX_ROWS = 2000
 
 /**
  * A user row that carried a photo holds Hermes' marker `[User attached image: name]` (tui_gateway

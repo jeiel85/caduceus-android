@@ -1,0 +1,1 @@
+Older conversations in a bot's chat are now shown from the start. Only the latest part of each was read before, so long Telegram chats lost their beginning. Replies you sent to a cron result in the app no longer vanish from the history.
