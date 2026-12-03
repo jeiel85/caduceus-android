@@ -1,0 +1,1 @@
+The connection check returns to the server you were using, and results of two checks no longer mix. Content shared from another app is kept until you pick a bot, and the picker says how many photos or files did not fit. Pinned chats are listed first. On Android 12 and earlier the app lock now hides the app in Recents.
