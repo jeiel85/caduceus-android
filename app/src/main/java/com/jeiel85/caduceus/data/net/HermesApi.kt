@@ -421,16 +421,18 @@ internal fun parseStoredMessages(body: String): List<StoredMessage> = storedMess
  * Pages of `/api/sessions/{id}/messages?order=latest` from the newest end: [page] gets the offset
  * (rows skipped from that end) and returns the body. Reading stops at a short page (Hermes projects
  * rows one to one, so a short page is the start of the transcript) or after [TRANSCRIPT_MAX_ROWS] rows.
- * A row written meanwhile shifts the next page by one; the row read twice is kept once (by id).
+ * A row written meanwhile shifts the next page by one; the row read twice is kept once (by id). A
+ * page with nothing new (a server that ignores `offset`) ends the reading instead of asking again.
  */
 internal fun readTranscript(page: (offset: Int) -> String): List<StoredMessage> {
   val rows = LinkedHashMap<String, JSONObject>()
   var offset = 0
   while (offset < TRANSCRIPT_MAX_ROWS) {
     val got = JSONObject(page(offset)).optJSONArray("messages").objects()
+    val before = rows.size
     got.forEachIndexed { i, r -> rows[if (r.has("id")) "id:" + r.optLong("id") else "at:${offset + i}"] = r }
     offset += got.size
-    if (got.size < TRANSCRIPT_PAGE) break
+    if (got.size < TRANSCRIPT_PAGE || rows.size == before) break
   }
   return storedMessages(rows.values)
 }

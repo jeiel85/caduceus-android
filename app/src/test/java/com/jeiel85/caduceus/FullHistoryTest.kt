@@ -87,6 +87,14 @@ class FullHistoryTest {
     assertEquals(TRANSCRIPT_MAX_ROWS / 2, m.size)
   }
 
+  @Test fun aServerThatIgnoresOffsetIsAskedTwiceAtMost() {
+    val calls = mutableListOf<Int>()
+    val newest = server(transcript(100), mutableListOf())
+    val m = readTranscript { offset -> calls += offset; newest(0) }
+    assertEquals(listOf(0, TRANSCRIPT_PAGE), calls)
+    assertEquals(TRANSCRIPT_PAGE / 2, m.size)
+  }
+
   @Test fun hiddenRowsAreLeftOutAndDisplayContentIsShown() {
     val body = """{"messages":[
       {"id":1,"role":"user","content":"[System: the stream was cut, continue]"},
