@@ -196,7 +196,7 @@ class ChatViewModel(
   private suspend fun storedTranscript(): List<ChatMessage>? {
     val id = storedSessionId ?: return null
     val api = connection.api ?: return null
-    return runCatching { withContext(Dispatchers.IO) { api.sessionMessages(id, profile, TRANSCRIPT_MESSAGES) } }.getOrNull()
+    return runCatching { withContext(Dispatchers.IO) { api.sessionMessages(id, profile) } }.getOrNull()
       ?.mapIndexed { i, m ->
         val (reply, words) = if (m.role == Role.USER) ReplyFormat.parse(m.text) else null to m.text
         ChatMessage("r-$i", m.role, words, reply = reply)
@@ -617,8 +617,6 @@ class ChatViewModel(
 
     fun busyRefusal(e: Throwable): Boolean = e is RpcException && e.code == RPC_SESSION_BUSY
     private const val RPC_RESUME_TOO_LARGE = 4130
-    /** Messages read for a kanban run shown read-only: its end, as an older block in a bot's conversation shows. */
-    private const val TRANSCRIPT_MESSAGES = 60
 
     /** The [ChatUiState.errorCode] for a failure that retrying cannot fix; null = reconnect as usual. */
     internal fun finalCode(e: Throwable): String? = when {

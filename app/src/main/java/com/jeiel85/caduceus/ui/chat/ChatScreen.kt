@@ -223,8 +223,7 @@ fun ChatScreen(
   LaunchedEffect(flash) { if (flash != null) { kotlinx.coroutines.delay(1400); flash = null } }
   val context = LocalContext.current
   // A quote whose message is further up than what is loaded: older pages are read until it shows (QuoteJump.step).
-  // The tapped row is found again by its id after each page: older blocks are placed by their start time, so they can
-  // land above or below it.
+  // The tapped row is found again by its id after each page: a page of older blocks lands above it and shifts its index.
   var seeking by remember { mutableStateOf<Seek?>(null) }
   val taps = remember { intArrayOf(0) }
   val rowsNow by androidx.compose.runtime.rememberUpdatedState(jumpRows)
@@ -350,6 +349,7 @@ fun ChatScreen(
             }
             var start = if (hasOlder) 1 else 0
             history.forEach { b ->
+              val report = BotThread.reportCount(b)
               val first = start + 1
               start = first + b.messages.size
               item(key = "h-" + b.key) { BlockLabel(b) }
@@ -362,7 +362,7 @@ fun ChatScreen(
                 }
                 val at = first + i
                 Flash(flash == at) {
-                  MessageRow(row, haptics, agentName, speaker, cron = b.kind == ThreadBlock.Kind.CRON, onQuote = { jumpTo(it, at) }) { replyTo = it }
+                  MessageRow(row, haptics, agentName, speaker, cron = i < report, onQuote = { jumpTo(it, at) }) { replyTo = it }
                 }
               }
             }
@@ -484,7 +484,8 @@ private fun BlockLabel(b: ThreadBlock?) {
     ThreadBlock.Kind.CHAT -> b.label.ifEmpty { stringResource(R.string.thread_chat) }
     ThreadBlock.Kind.TASK -> b.label.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.thread_task, it) } ?: stringResource(R.string.nav_tasks)
   }
-  val time = b?.atEpochSec?.takeIf { it > 0 }?.let {
+  // The time of the block's first message (the divider sits above it); a block is placed by its latest activity.
+  val time = (b?.messages?.firstOrNull()?.atEpochSec?.takeIf { it > 0 } ?: b?.atEpochSec)?.takeIf { it > 0 }?.let {
     java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date((it * 1000).toLong()))
   }
   Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
