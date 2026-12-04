@@ -90,10 +90,7 @@ class TelegramParityTest {
 
   @Test fun aLinkedAlertIsOneAlertThoughThePhoneDroppedTheLink() {
     val text = "Repository watcher: [issue #42](https://github.com/acme/repo/issues/42) needs attention"
-    val logged = BotThread.logged("alerts-2026-12-04.log", AlertLog.parse("=== 2026-12-04 09:05:28 KST [markleaf]
-$text
-
-"))
+    val logged = BotThread.logged("alerts-2026-12-04.log", AlertLog.parse("=== 2026-12-04 09:05:28 KST [markleaf]\n$text\n\n"))
     // What ActivityNotifier.botAlert stores: the plain text, the link's address gone.
     val phone = AlertEntry("p", AlertEntry.KIND_ALERT, "", com.jeiel85.caduceus.ui.notify.ActivityNotifier.plainText(text), "", (at("09:06:00") * 1000).toLong(), serverId = "s", profile = "markleaf")
     val host = BotThread.hostAlerts(logged, listOf(phone))
