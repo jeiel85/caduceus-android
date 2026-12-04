@@ -7,6 +7,7 @@ import com.jeiel85.caduceus.data.model.ApprovalRequest
 import com.jeiel85.caduceus.data.model.ChatMessage
 import com.jeiel85.caduceus.data.model.ClarifyQuestion
 import com.jeiel85.caduceus.data.model.ClarifyRequest
+import com.jeiel85.caduceus.data.model.LinkGap
 import com.jeiel85.caduceus.data.model.ReplyQuote
 import com.jeiel85.caduceus.data.model.Role
 import com.jeiel85.caduceus.data.net.ReplyFormat
@@ -93,6 +94,7 @@ class ChatViewModel(
   actions: Flow<InputAction> = emptyFlow(),
   /** A cron run being continued: its first user message is Hermes' scheduling prompt, not the user's words. */
   private val hidePrompt: Boolean = false,
+  private val clock: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
   private val _state = MutableStateFlow(ChatUiState(profile = profile, title = title, storedId = storedSessionId))
   val state: StateFlow<ChatUiState> = _state.asStateFlow()
@@ -112,6 +114,12 @@ class ChatViewModel(
   private var closedByUser = false
   /** True while [open] runs (on the main thread), so "retry now" cannot start a second resume. */
   private var opening = false
+  /** When the socket last dropped and no reconnect has succeeded since (epoch ms); null while connected. */
+  private var downAtMs: Long? = null
+  /** A reply was being written when it dropped. */
+  private var downBusy = false
+  /** The user had the app in front at some point of the outage. */
+  private var downSeen = false
 
   init {
     viewModelScope.launch { open(initial = true) }
@@ -122,6 +130,7 @@ class ChatViewModel(
       // Back in the app: the cards are on screen, so the notifications are no longer needed.
       foreground.collect { fg ->
         if (fg) {
+          if (downAtMs != null) downSeen = true
           pendingRequestIds().forEach { alerts?.clear(it) }
           storedSessionId?.let { alerts?.clearReply(it) }
         }
@@ -177,8 +186,11 @@ class ChatViewModel(
       if (history != null) transcriptLoaded = true
       if (!running) drainHeld()
       attempt = 0
+      linkBack()
     }
     result.onFailure { e ->
+      // A chat that was live and cannot get its session back is down too (the socket may never have reported closing).
+      if (!initial && transcriptLoaded) linkDown()
       val code = finalCode(e)
       // Its transcript can still be read: shown without a live session (nothing can be sent into it).
       val readOnly = if (code == KANBAN_OWNED && !transcriptLoaded) storedTranscript()?.let { BotThread.placeArrivals(it, arrivals) } else null
@@ -190,6 +202,26 @@ class ChatViewModel(
       }
       scheduleReconnect()
     }
+  }
+
+  /** The socket dropped while the chat was open (not closed by leaving it). */
+  private fun linkDown() {
+    if (downAtMs != null) return
+    downAtMs = clock()
+    downBusy = _state.value.busy
+    downSeen = foreground.value
+  }
+
+  /**
+   * Connected again after [linkDown]: the chat says so with a line (D-029) when the user would
+   * otherwise not know: a reply was being written, or the outage lasted [MIN_GAP_MS] while the app was
+   * in front (a server restart, not a phone that dozed in the background).
+   */
+  private fun linkBack() {
+    val down = downAtMs ?: return
+    downAtMs = null
+    val gap = linkGap(down, clock(), downBusy, downSeen) ?: return
+    _state.update { it.copy(messages = it.messages + ChatMessage("link-$down", Role.SYSTEM, "", linkGap = gap)) }
   }
 
   /** The stored session's messages over REST, or null when they cannot be read. */
@@ -240,7 +272,12 @@ class ChatViewModel(
       launch { s.events.collect { ev -> if (ev.sessionId == liveSid || ev.sessionId.isEmpty()) onEvent(ev) } }
       launch { s.requests.collect(::onServerRequest) }
       launch {
-        s.state.collect { st -> if (st == HermesSocket.State.CLOSED && !closedByUser) scheduleReconnect() }
+        s.state.collect { st ->
+          if (st == HermesSocket.State.CLOSED && !closedByUser) {
+            linkDown()
+            scheduleReconnect()
+          }
+        }
       }
     }
   }
@@ -600,6 +637,12 @@ class ChatViewModel(
   }
 
   companion object {
+    /** An outage the user saw this long is told in the chat even when no reply was cut off. */
+    const val MIN_GAP_MS = 10_000L
+
+    /** The line an outage leaves in the chat, or null when it is not worth one (see [linkBack]). */
+    fun linkGap(downMs: Long, upMs: Long, busy: Boolean, seen: Boolean): LinkGap? =
+      if (busy || (seen && upMs - downMs >= MIN_GAP_MS)) LinkGap(downMs, upMs, busy) else null
     /** Hermes refused to resume a kanban worker's transcript (`session.resume` error 4132). */
     const val KANBAN_OWNED = "kanban_owned"
     /** Hermes refused to resume the session for another lasting reason (error 4130: too long to resume). */
@@ -667,7 +710,8 @@ class ChatViewModel(
     /** [msgs] without their first user message (a cron run's prompt). */
     internal fun withoutPrompt(msgs: List<ChatMessage>): List<ChatMessage> {
       val i = msgs.indexOfFirst { it.role == Role.USER }
-      return if (i < 0) msgs else msgs.filterIndexed { j, _ -> j != i }
+      // A run that ended silently stored no prompt: its first user message is the user's own.
+      return if (i < 0 || !com.jeiel85.caduceus.watch.CronWatch.isCronPrompt(msgs[i].text)) msgs else msgs.filterIndexed { j, _ -> j != i }
     }
 
     /**

@@ -68,13 +68,15 @@ class ReplyFormatTest {
 
   @Test fun aContinuedCronSessionMarksOnlyTheRunsAnswerAsAReport() {
     val loaded = listOf(
-      ChatMessage("1", Role.USER, "cron prompt"),
+      ChatMessage("1", Role.USER, "[IMPORTANT: You are running as a scheduled cron job. DELIVERY: …]"),
       ChatMessage("2", Role.ASSISTANT, "report: deploy now"),
       ChatMessage("3", Role.USER, "why?"),
       ChatMessage("4", Role.ASSISTANT, "because"),
     )
     val shown = ChatViewModel.cronReport(ChatViewModel.withoutPrompt(loaded))
     assertEquals(listOf("2" to true, "3" to false, "4" to false), shown.map { it.key to it.cronReport })
+    // A silent run stored no prompt: the user's first words are not taken for one.
+    assertEquals(listOf("3", "4"), ChatViewModel.withoutPrompt(loaded.drop(2)).map { it.key })
   }
 
   @Test fun storedUserMessagesShowTheirQuote() {

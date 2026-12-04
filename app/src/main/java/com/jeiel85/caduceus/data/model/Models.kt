@@ -132,7 +132,15 @@ data class ChatMessage(
   val held: Boolean = false,
   /** What a slash command printed: shown as it came, not as the bot's words. */
   val commandOutput: Boolean = false,
+  /** Not a message: the link to the server dropped here and came back (docs/DECISIONS.md D-029). */
+  val linkGap: LinkGap? = null,
 )
+
+/**
+ * The open chat lost its server and got it back ([downMs] → [upMs], epoch ms), as Telegram is told
+ * "Hermes is shutting down" when the server restarts. [interrupted]: a reply was being written when it dropped.
+ */
+data class LinkGap(val downMs: Long, val upMs: Long, val interrupted: Boolean)
 
 /**
  * The message a user message answers (docs/DECISIONS.md D-019). [fromAgent] = the bot wrote it; [cron] = it is a

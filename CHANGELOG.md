@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.18.0 - 2026-12-04
+
+- A bot's conversation shows every alert its server sent around Hermes (issue bot reports, weekly release, repo watchers, mail sorting), read from the server's alert log at the time it was sent, among the cron results in Telegram's order. Before, only the alerts this phone had heard of appeared, so ones missed by the 15-minute check, older than the first check, or seen on another phone were missing (D-029).
+- What you type goes to the bot's main conversation (the newest chat written in the app, however old), as in Telegram. Only a message typed right under a cron result continues that run. Before, it went into the newest session of the last 12 hours, which could be a cron run that said nothing, so the bot answered without context.
+- An open conversation notes when the server connection dropped and came back (for example a server restart, which Telegram announces as "Hermes is shutting down"), and whether a reply was cut off.
+- Fix: a message written into a cron run that had ended silently is shown (Hermes stores no prompt for such a run, and the app took the first message for it).
+- Not checked on a device: see `docs/BACKLOG.md`.
+
 ## v0.17.2 - 2026-12-03
 
 - Fix: older conversations in a bot's chat are shown whole. The app read only the newest 40 stored rows of each one, and Hermes counts tool steps as rows, so long Telegram chats lost their beginning (all six such chats on our server did).

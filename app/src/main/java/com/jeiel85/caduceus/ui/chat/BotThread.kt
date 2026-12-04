@@ -10,6 +10,7 @@ import com.jeiel85.caduceus.data.model.SessionSummary
 import com.jeiel85.caduceus.data.model.StoredMessage
 import com.jeiel85.caduceus.data.net.ReplyFormat
 import com.jeiel85.caduceus.ui.notify.AlertEntry
+import com.jeiel85.caduceus.watch.AlertLog
 import com.jeiel85.caduceus.watch.CronWatch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -38,28 +39,45 @@ data class BotRow(val profile: Profile, val preview: String, val atEpochSec: Dou
 
 /** Pure rules of the per-bot conversation, unit-tested on the JVM. */
 object BotThread {
-  /** A conversation idle longer than this is not continued: the next message starts a new one. */
+  /** A cron run whose report is older than this is not continued, even with nothing after it. */
   const val CONTINUE_WINDOW_SEC = 12 * 3600.0
 
   /** How long an open conversation waits before looking for arrivals again: [pollMs], doubled per failed look in a row, up to five minutes. */
   fun pollDelay(pollMs: Long, failures: Int): Long = (pollMs shl failures.coerceIn(0, 4)).coerceAtMost(maxOf(pollMs, 300_000L))
 
   /**
-   * Sources whose sessions are never continued here. `kanban`: a card's worker run; Hermes'
-   * `session.resume` refuses it (error 4132, hermes_cli/kanban_resume_guard.py) so the dispatcher
-   * stays its only writer. It is answered from the Tasks tab instead.
+   * Sources whose sessions are never continued here. `telegram`: the Telegram gateway owns the chat.
+   * `kanban`: a card's worker run; Hermes' `session.resume` refuses it (error 4132,
+   * hermes_cli/kanban_resume_guard.py) so the dispatcher stays its only writer; it is answered from the Tasks tab.
    */
   val NOT_CONTINUED = setOf("telegram", "kanban")
 
   /**
-   * Where a message typed in the bot's conversation goes: its newest session active within
-   * [CONTINUE_WINDOW_SEC], so a reply to a cron result is read with that run's context. Telegram
-   * chats are left to the Telegram gateway, which owns them, and a kanban worker's run to the board's
-   * dispatcher: Hermes refuses to resume it ([NOT_CONTINUED]). Null = start a new session.
+   * Sources of the conversations written here (Hermes stores a dashboard chat, this app's, as `tui`).
+   * The bot's main conversation is the newest of them (docs/DECISIONS.md D-029).
    */
-  fun target(sessions: List<SessionSummary>, nowSec: Double): SessionSummary? =
-    sessions.filter { it.source !in NOT_CONTINUED }.maxByOrNull { it.lastActiveEpochSec }
-      ?.takeIf { nowSec - it.lastActiveEpochSec <= CONTINUE_WINDOW_SEC }
+  val MAIN_SOURCES = setOf("tui")
+
+  /** The bot's main conversation among [sessions]: the newest one written here, however old. */
+  fun main(sessions: List<SessionSummary>): SessionSummary? =
+    sessions.filter { it.source in MAIN_SOURCES && it.source !in NOT_CONTINUED }.maxByOrNull { it.lastActiveEpochSec }
+
+  /**
+   * Where a message typed in the bot's conversation goes (D-029, replacing D-016's "newest session
+   * within 12 hours"). A cron run only when its report sits right above the message box: it is the
+   * newest thing in [timeline] (every block shown: sessions of any source and host alerts), at most
+   * [CONTINUE_WINDOW_SEC] old, and newer than [main]. A reply then has the run's context, as one under
+   * a cron delivery does. Anything else goes to [main], the bot's ongoing conversation, as in Telegram;
+   * null (no main conversation yet) starts one. [runs] are the sessions behind the timeline's blocks.
+   */
+  fun target(main: SessionSummary?, runs: List<SessionSummary>, timeline: List<ThreadBlock>, nowSec: Double): SessionSummary? {
+    val last = timeline.maxByOrNull { it.atEpochSec }?.takeIf { it.kind == ThreadBlock.Kind.CRON }
+    val run = last?.let { b -> runs.firstOrNull { "s-" + it.key == b.key } }
+    return run?.takeIf {
+      it.source == "cron" && nowSec - it.lastActiveEpochSec <= CONTINUE_WINDOW_SEC &&
+        it.lastActiveEpochSec >= (main?.lastActiveEpochSec ?: Double.NEGATIVE_INFINITY)
+    } ?: main
+  }
 
   /**
    * A session as the timeline shows it; null when nothing is left to show (a silent cron run). It is
@@ -77,12 +95,12 @@ object BotThread {
   }
 
   /**
-   * What a cron session shows. Its first message is Hermes' scheduling prompt, not something the user
-   * said; the run's answer follows (a silent one is left out). A run the user replied to here goes
+   * What a cron session shows. Its first message is Hermes' scheduling prompt ([CronWatch.isCronPrompt]),
+   * not something the user said; the run's answer follows (a silent one is left out). A run the user replied to here goes
    * on as a conversation (the app continues it, [target]): everything after the answer is kept.
    */
   fun cronMessages(msgs: List<StoredMessage>): List<StoredMessage> {
-    val prompt = msgs.indexOfFirst { it.role == Role.USER }
+    val prompt = msgs.indexOfFirst { it.role == Role.USER }.takeIf { it >= 0 && CronWatch.isCronPrompt(msgs[it].text) } ?: -1
     val firstAnswer = msgs.indexOfFirst { it.role == Role.ASSISTANT }
     val afterPrompt = if (prompt in 0 until (if (firstAnswer < 0) msgs.size else firstAnswer)) msgs.drop(prompt + 1) else msgs
     val replied = afterPrompt.indexOfFirst { it.role == Role.USER }
@@ -100,8 +118,56 @@ object BotThread {
   fun alertsOf(alerts: List<AlertEntry>, serverId: String, profile: String): List<AlertEntry> =
     alerts.filter { it.kind == AlertEntry.KIND_ALERT && it.serverId == serverId && it.profile == profile }
 
-  fun alertBlock(a: AlertEntry): ThreadBlock =
-    ThreadBlock("a-" + a.id, a.atMs / 1000.0, ThreadBlock.Kind.ALERT, "", listOf(StoredMessage(Role.ASSISTANT, a.body, a.atMs / 1000.0)))
+  fun alertBlock(a: AlertEntry): ThreadBlock = alertBlock("a-" + a.id, a.atMs / 1000.0, a.body)
+
+  private fun alertBlock(key: String, atSec: Double, text: String) =
+    ThreadBlock(key, atSec, ThreadBlock.Kind.ALERT, "", listOf(StoredMessage(Role.ASSISTANT, text, atSec)))
+
+  /** A host alert as the server's alert log holds it ([AlertLog]); [key] names its file and place there. */
+  data class LoggedAlert(val key: String, val atEpochSec: Double, val profile: String, val text: String)
+
+  /** [entries] of the log file [file] that have a readable time; an untagged one is the default bot's. */
+  fun logged(file: String, entries: List<AlertLog.Entry>): List<LoggedAlert> =
+    entries.mapIndexedNotNull { i, e -> AlertLog.epochSec(e.stamp)?.let { LoggedAlert("l-$file#$i", it, e.profile ?: "default", e.text) } }
+
+  /**
+   * One host alert, from the server's log, the phone's history or both. [keys]: the log's key first,
+   * then the phone's; a block already on screen under one of them keeps it ([block]).
+   */
+  data class HostAlert(val keys: List<String>, val atEpochSec: Double, val text: String) {
+    fun block(key: String = keys.first()) = alertBlock(key, atEpochSec, text)
+  }
+
+  /**
+   * The bot's host alerts, oldest first (D-029): everything its server's alert [log] holds, which is
+   * every alert sent, with the time it was sent, plus the [phone]'s own alerts the log does not have
+   * (the log was not read, or not that far back). A phone alert the log also holds is one alert, with
+   * the log's time and text. The phone recorded it when it heard of it (an ntfy push, or the
+   * 15-minute check up to a day later), never long before it was sent; ntfy may have shortened its text.
+   */
+  fun hostAlerts(log: List<LoggedAlert>, phone: List<AlertEntry>): List<HostAlert> {
+    val left = log.sortedBy { it.atEpochSec }.toMutableList()
+    val fromPhone = phone.sortedBy { it.atMs }.map { a ->
+      val at = a.atMs / 1000.0
+      val words = letters(a.body)
+      val match = left.firstOrNull { l ->
+        l.atEpochSec <= at + MATCH_AHEAD_SEC && l.atEpochSec >= at - MATCH_BEHIND_SEC &&
+          letters(com.jeiel85.caduceus.ui.notify.ActivityNotifier.plainText(l.text)).let { it == words || (words.length >= 20 && it.startsWith(words)) }
+      }
+      if (match == null) HostAlert(listOf("a-" + a.id), at, a.body) else {
+        left.remove(match)
+        HostAlert(listOf(match.key, "a-" + a.id), match.atEpochSec, match.text)
+      }
+    }
+    return (fromPhone + left.map { HostAlert(listOf(it.key), it.atEpochSec, it.text) }).sortedBy { it.atEpochSec }
+  }
+
+  /** What two copies of one alert share whatever the formatting: the phone keeps it as plain text (a link without its address), compared the same way. */
+  private fun letters(s: String) = s.filter { it.isLetterOrDigit() }
+
+  /** A log clock a little ahead of the phone's, and a phone that heard of the alert up to a day late. */
+  private const val MATCH_AHEAD_SEC = 120.0
+  private const val MATCH_BEHIND_SEC = 86_400.0
 
   /** Hermes titles a cron session "<job> · Nov 30 07:31"; the job name is enough next to its time. */
   fun cronName(title: String) = title.substringBeforeLast(" · ").ifEmpty { title }
@@ -110,9 +176,9 @@ object BotThread {
    * [sessions] blocks plus the bot's [alerts], oldest first. While older sessions remain to load
    * ([complete] false), alerts older than the oldest loaded session wait for them.
    */
-  fun merge(sessions: List<ThreadBlock>, alerts: List<AlertEntry>, complete: Boolean): List<ThreadBlock> {
+  fun merge(sessions: List<ThreadBlock>, alerts: List<ThreadBlock>, complete: Boolean): List<ThreadBlock> {
     val floor = if (complete) Double.NEGATIVE_INFINITY else sessions.minOfOrNull { it.atEpochSec } ?: Double.NEGATIVE_INFINITY
-    val a = alerts.map(::alertBlock).filter { it.atEpochSec >= floor }
+    val a = alerts.filter { it.atEpochSec >= floor }
     return (sessions + a).sortedBy { it.atEpochSec }
   }
 
@@ -195,7 +261,9 @@ data class ThreadState(
 /**
  * The older part of one bot's conversation on one server: its stored sessions, newest first in
  * pages of [PAGE], turned into [ThreadBlock]s and merged with that bot's host alerts from that
- * server. The session being continued is left out; its live [ChatViewModel] shows it below.
+ * server: the server's alert log ([alertLogDir], read for the days the timeline covers) and the
+ * alerts this phone recorded (D-029). The session being continued is left out; its live
+ * [ChatViewModel] shows it below. Which one that is: [BotThread.target].
  *
  * While the conversation is open and the app is in front, the newest page is read again every
  * [pollMs] and at once whenever an alert is recorded (an ntfy push, a cron alert): sessions and host
@@ -208,6 +276,8 @@ class ThreadViewModel(
   private val serverId: String,
   private val profile: String,
   private val alerts: StateFlow<List<AlertEntry>>,
+  /** The server's alert log folder (Settings, D-015), e.g. /opt/alerts; null = only the alerts this phone recorded. */
+  private val alertLogDir: String? = null,
   /** A new conversation was asked for: nothing is continued, every session is history. */
   private val fresh: Boolean = false,
   private val now: () -> Double = { System.currentTimeMillis() / 1000.0 },
@@ -232,6 +302,13 @@ class ThreadViewModel(
   private val arrived = linkedMapOf<String, Pair<Long, ThreadBlock?>>()
   /** Sessions the live chat writes: never shown as arrivals. */
   private val live = mutableSetOf<String>()
+  /** The alert log's files read so far → this bot's alerts in them. */
+  private val logFiles = mutableMapOf<String, List<BotThread.LoggedAlert>>()
+  /** The newest log file when the log was last read: it (and any newer) may have grown since. */
+  private var logNewest: String? = null
+  private var logReadAtMs = 0L
+  /** Keys host alerts were shown under in the live chat: an alert keeps its key there whichever copy (log, phone) comes later. */
+  private val liveAlertKeys = mutableSetOf<String>()
   private val nudge = Channel<Unit>(Channel.CONFLATED)
 
   init {
@@ -248,11 +325,13 @@ class ThreadViewModel(
     storedId?.let { live += it }
   }
 
+  private fun onlineApi() = connection.api?.takeIf { (connection.state.value as? LinkState.Online)?.server?.id == serverId }
+
   private suspend fun firstPage() {
     // A tapped notification may arrive while the app is still signing in (or switching to this
     // bot's server): wait for that link, so the run it announced is continued, not a new chat.
     withTimeoutOrNull(linkWaitMs) { connection.state.first { it is LinkState.Online && it.server.id == serverId } }
-    val api = connection.api?.takeIf { (connection.state.value as? LinkState.Online)?.server?.id == serverId }
+    val api = onlineApi()
     if (api == null) {
       // Offline: continue nothing; the chat below retries the connection itself.
       _state.value = ThreadState(resolved = true)
@@ -264,38 +343,100 @@ class ThreadViewModel(
       remerge()
       return
     }
-    val target = if (fresh) null else BotThread.target(page.items, now())
-    target?.let { live += it.id }
+    // The main conversation may be days older than a page of cron runs: asked for apart when not on it.
+    val main = if (fresh) null else BotThread.main(page.items) ?: runCatching {
+      withContext(Dispatchers.IO) { api.sessions(profile, MAIN_LOOKUP, source = BotThread.MAIN_SOURCES.first()) }.items
+    }.getOrNull()?.let(BotThread::main)
     page.items.forEach { seen[it.id] = BotThread.mark(it) }
-    _state.update { it.copy(resolved = true, targetId = target?.id, targetIsCron = target?.source == "cron") }
     total = page.total
-    absorb(page.items.filterNot { it.id == target?.id }, page.items.size)
+    loaded += read(page.items.filterNot { it.id == main?.id })
+    offset += page.items.size
+    complete = !(total?.let { offset < it } ?: (page.items.size >= PAGE))
+    readLog(refresh = true)
+    // Whether the message box sits right under a cron report: decided on the timeline as shown.
+    val shown = BotThread.merge(loaded, hostAlerts().map { it.block() }, complete)
+    val target = if (fresh) null else BotThread.target(main, page.items, shown, now())
+    if (target != null && target.id != main?.id) {
+      // A cron run is continued: it leaves the history, and the main conversation joins it there.
+      loaded.removeAll { it.key == "s-" + target.key }
+      main?.takeIf { m -> page.items.any { it.id == m.id } }?.let { loaded += read(listOf(it)) }
+    }
+    target?.let { live += it.id }
+    _state.update { it.copy(resolved = true, targetId = target?.id, targetIsCron = target?.source == "cron", hasOlder = !complete) }
+    remerge()
   }
+
+  /** [sessions] as timeline blocks (a session that cannot be read, or shows nothing, is left out). */
+  private suspend fun read(sessions: List<SessionSummary>): List<ThreadBlock> {
+    val api = connection.api ?: return emptyList()
+    return withContext(Dispatchers.IO) {
+      sessions.map { s ->
+        async { runCatching { BotThread.block(s, api.sessionMessages(s.id, s.profile ?: profile)) }.getOrNull() }
+      }.awaitAll().filterNotNull()
+    }
+  }
+
+  /**
+   * Reads the server's alert log for the days the timeline covers (all of it, up to [MAX_LOG_FILES]
+   * days, once every session is loaded). A file is read once, except the newest, which grows: read
+   * again when [refresh]. A server that does not let the log be read (403, no such folder) leaves
+   * the phone's alerts alone in the timeline.
+   */
+  private suspend fun readLog(refresh: Boolean) {
+    val dir = alertLogDir?.trim()?.trimEnd('/')?.ifEmpty { null } ?: return
+    val api = onlineApi() ?: return
+    val floor = if (complete) null else loaded.minOfOrNull { it.atEpochSec }
+    val have = logFiles.keys.toSet()
+    val newest = logNewest
+    val got = try {
+      withContext(Dispatchers.IO) {
+        val names = api.listFiles(dir).filter(AlertLog::isLogFile).sorted()
+        // A day of slack: the host names its files by its own clock.
+        val from = floor?.let { AlertLog.fileName(it - 86_400) }
+        val wanted = names.filter { from == null || it >= from }.takeLast(MAX_LOG_FILES).ifEmpty { names.takeLast(1) }
+        val stale = wanted.filter { it !in have || (refresh && newest != null && it >= newest) || (refresh && newest == null) }
+        names.lastOrNull() to stale.associateWith { n -> BotThread.logged(n, AlertLog.parse(api.readText("$dir/$n").orEmpty())).filter { it.profile == profile } }
+      }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      android.util.Log.w(TAG, "alert log unreadable: ${e.javaClass.simpleName} ${e.message}")
+      return
+    }
+    logFiles += got.second
+    got.first?.let { logNewest = it }
+    if (refresh) logReadAtMs = (now() * 1000).toLong()
+  }
+
+  private fun hostAlerts() = BotThread.hostAlerts(logFiles.values.flatten(), BotThread.alertsOf(alerts.value, serverId, profile))
 
   private suspend fun watchForArrivals() {
     var failures = 0
     while (true) {
       // A server that keeps failing is asked less often; an alert (the nudge) still looks at once.
-      withTimeoutOrNull(BotThread.pollDelay(pollMs, failures)) { nudge.receive() }
+      val nudged = withTimeoutOrNull(BotThread.pollDelay(pollMs, failures)) { nudge.receive() } != null
       foreground.first { it }
-      failures = try { checkArrivals(); 0 } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { failures + 1 }
+      failures = try { checkArrivals(nudged); 0 } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { failures + 1 }
     }
   }
 
-  private suspend fun checkArrivals() {
-    val api = connection.api?.takeIf { (connection.state.value as? LinkState.Online)?.server?.id == serverId } ?: return
+  private suspend fun checkArrivals(nudged: Boolean) {
+    val api = onlineApi() ?: return
+    // The log's newest file is read again when the phone heard of an alert, else once a minute.
+    val nowMs = (now() * 1000).toLong()
+    if (nudged || nowMs - logReadAtMs >= LOG_REFRESH_MS) readLog(refresh = true)
     val page = withContext(Dispatchers.IO) { api.sessions(profile, PAGE) }
     val found = BotThread.arrivals(page.items, seen, arrived.keys, live)
-    if (found.isEmpty()) return
-    val nowMs = (now() * 1000).toLong()
-    val read = withContext(Dispatchers.IO) {
-      found.map { s -> async { s to runCatching { api.sessionMessages(s.id, s.profile ?: profile) } } }.awaitAll()
-    }
-    // A session is marked seen only once its messages were read, so a failed read is tried again next time.
-    read.forEach { (s, msgs) ->
-      msgs.onSuccess { m ->
-        seen[s.id] = BotThread.mark(s)
-        arrived[s.id] = (arrived[s.id]?.first ?: nowMs) to (BotThread.block(s, m) ?: arrived[s.id]?.second)
+    if (found.isNotEmpty()) {
+      val read = withContext(Dispatchers.IO) {
+        found.map { s -> async { s to runCatching { api.sessionMessages(s.id, s.profile ?: profile) } } }.awaitAll()
+      }
+      // A session is marked seen only once its messages were read, so a failed read is tried again next time.
+      read.forEach { (s, msgs) ->
+        msgs.onSuccess { m ->
+          seen[s.id] = BotThread.mark(s)
+          arrived[s.id] = (arrived[s.id]?.first ?: nowMs) to (BotThread.block(s, m) ?: arrived[s.id]?.second)
+        }
       }
     }
     remerge()
@@ -311,35 +452,42 @@ class ThreadViewModel(
         .onSuccess { page ->
           if (page.items.isEmpty()) total = offset
           page.items.forEach { seen.putIfAbsent(it.id, BotThread.mark(it)) }
-          absorb(page.items.filterNot { it.id == _state.value.targetId || it.id in arrived || it.id in live }, page.items.size)
+          loaded += read(page.items.filterNot { it.id == _state.value.targetId || it.id in arrived || it.id in live })
+          offset += page.items.size
+          complete = !(total?.let { offset < it } ?: (page.items.size >= PAGE))
+          // The days the newly loaded sessions cover.
+          readLog(refresh = false)
+          _state.update { it.copy(hasOlder = !complete, loadingOlder = false) }
+          remerge()
         }
         .onFailure { e -> _state.update { it.copy(loadingOlder = false, error = e.message) } }
     }
   }
 
-  private suspend fun absorb(sessions: List<SessionSummary>, rows: Int) {
-    val api = connection.api
-    val blocks = if (api == null) emptyList() else withContext(Dispatchers.IO) {
-      sessions.map { s ->
-        async { runCatching { BotThread.block(s, api.sessionMessages(s.id, s.profile ?: profile)) }.getOrNull() }
-      }.awaitAll().filterNotNull()
-    }
-    offset += rows
-    loaded += blocks
-    val more = total?.let { offset < it } ?: (rows >= PAGE)
-    complete = !more
-    _state.update { it.copy(hasOlder = more, loadingOlder = false) }
-    remerge()
-  }
-
   private fun remerge() {
-    val (later, before) = BotThread.alertsOf(alerts.value, serverId, profile).partition { it.atMs >= openedAtMs }
+    val before = mutableListOf<ThreadBlock>()
+    val later = mutableListOf<Pair<Long, ThreadBlock>>()
+    hostAlerts().forEach { h ->
+      val shownAs = h.keys.firstOrNull { it in liveAlertKeys }
+      if (shownAs != null || h.atEpochSec * 1000 >= openedAtMs) {
+        val key = shownAs ?: h.keys.first().also { liveAlertKeys += it }
+        later += (h.atEpochSec * 1000).toLong() to h.block(key)
+      } else {
+        before += h.block()
+      }
+    }
     val sessions = arrived.values.mapNotNull { (at, b) -> b?.let { at to it } }
-    val arrivals = (sessions + later.map { it.atMs to BotThread.alertBlock(it) }).sortedBy { it.first }.map { it.second }
+    val arrivals = (sessions + later).sortedBy { it.first }.map { it.second }
     _state.update { it.copy(blocks = BotThread.merge(loaded.distinctBy { b -> b.key }, before, complete), arrivals = arrivals) }
   }
 
   private companion object {
+    const val TAG = "ThreadViewModel"
     const val PAGE = 8
+    /** How many of the bot's own conversations are asked for when none is on the first page. */
+    const val MAIN_LOOKUP = 5
+    /** How many days of the alert log the timeline reads at most. */
+    const val MAX_LOG_FILES = 31
+    const val LOG_REFRESH_MS = 60_000L
   }
 }
