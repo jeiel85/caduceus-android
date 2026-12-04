@@ -152,7 +152,7 @@ object BotThread {
       val words = letters(a.body)
       val match = left.firstOrNull { l ->
         l.atEpochSec <= at + MATCH_AHEAD_SEC && l.atEpochSec >= at - MATCH_BEHIND_SEC &&
-          letters(l.text).let { it == words || (words.length >= 20 && it.startsWith(words)) }
+          letters(com.jeiel85.caduceus.ui.notify.ActivityNotifier.plainText(l.text)).let { it == words || (words.length >= 20 && it.startsWith(words)) }
       }
       if (match == null) HostAlert(listOf("a-" + a.id), at, a.body) else {
         left.remove(match)
@@ -162,7 +162,7 @@ object BotThread {
     return (fromPhone + left.map { HostAlert(listOf(it.key), it.atEpochSec, it.text) }).sortedBy { it.atEpochSec }
   }
 
-  /** What two copies of one alert share whatever the formatting (the phone keeps it as plain text). */
+  /** What two copies of one alert share whatever the formatting: the phone keeps it as plain text (a link without its address), compared the same way. */
   private fun letters(s: String) = s.filter { it.isLetterOrDigit() }
 
   /** A log clock a little ahead of the phone's, and a phone that heard of the alert up to a day late. */

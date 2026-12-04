@@ -1,0 +1,1 @@
+A bot's conversation now shows every alert the server sent to Telegram (issue bot reports, mail sorting and more), including ones this phone missed, in the order they were sent. What you type continues the bot's main conversation; only a message typed right under a cron result continues that run. A dropped and restored server connection is noted in the conversation.
