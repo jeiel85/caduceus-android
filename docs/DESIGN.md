@@ -272,7 +272,7 @@ com.jeiel85.caduceus
 │   ├── chat/ModelSheet           모델·생각 강도 시트와 규칙(ModelPick), 대화를 글로 만들기(ChatExport) (D-028)
 │   ├── chat/ShareIntake          다른 앱이 공유한 것 해석(SharedContent), 보낼 봇 고르기 (D-027)
 │   ├── lock/AppLock              앱 잠금 상태 규칙(시작·1분 부재), 잠금 화면, 설정 스위치 (D-026)
-│   ├── chat/BotThread            봇 목록·봇 대화방 규칙(이어 쓸 세션, 크론은 답만, 알림 합치기), ThreadViewModel(이전 세션 페이지 읽기)
+│   ├── chat/BotThread            봇 목록·봇 대화방 규칙(주 대화·크론 바로 아래 답장, 크론은 답만, 서버 알림 로그와 휴대폰 알림 합치기), ThreadViewModel(이전 세션 페이지·알림 로그 읽기)
 │   ├── notify/InputNotifier      백그라운드 승인·질문 알림, 알림 버튼 수신기
 │   ├── notify/TaskReply          작업 질문 알림의 "답하기"(RemoteInput → 수신기 → TaskReplyWorker가 저장된 로그인으로 댓글 + 재개)
 │   ├── notify/ActivityNotifier   끝난 답변·크론 결과·ntfy 메시지 알림(봇이 보낸 MessagingStyle·봇별 대화 바로가기, D-021), 누르면 열 대화(OpenChat)

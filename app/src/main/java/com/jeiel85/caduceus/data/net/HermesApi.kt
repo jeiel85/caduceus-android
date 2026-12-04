@@ -80,9 +80,9 @@ class HermesApi(private val http: OkHttpClient, private val origin: HttpUrl, pri
    * process runs as (default), so "All" uses the cross-profile `/api/profiles/sessions`, and a search
    * asks each profile (the search route has no all-profiles form).
    */
-  fun sessions(profile: String?, limit: Int = 50, query: String? = null, offset: Int = 0, archived: Boolean = false): SessionPage {
+  fun sessions(profile: String?, limit: Int = 50, query: String? = null, offset: Int = 0, archived: Boolean = false, source: String? = null): SessionPage {
     // The archive is a list of its own (`archived=only`); a search already looks through both.
-    val which = if (archived) "&archived=only" else ""
+    val which = (if (archived) "&archived=only" else "") + if (source.isNullOrBlank()) "" else "&source=" + enc(source)
     if (profile.isNullOrBlank()) return if (query.isNullOrBlank()) allProfileSessions(limit, offset, which) else searchAllProfiles(query, limit)
     val path = (if (query.isNullOrBlank()) "/api/sessions?order=recent&limit=$limit&offset=$offset$which" else "/api/sessions/search?limit=$limit&q=" + enc(query)) +
       "&profile=" + enc(profile)

@@ -34,6 +34,28 @@ object AlertLog {
 
   fun isLogFile(name: String) = FILE.matches(name)
 
+  /** The day file an alert at [epochSec] is written to, read in [zone] (the host's clock decides the real name). */
+  fun fileName(epochSec: Double, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String =
+    "alerts-" + java.time.Instant.ofEpochMilli((epochSec * 1000).toLong()).atZone(zone).toLocalDate() + ".log"
+
+  /**
+   * When an alert was sent: its header stamp `2026-12-04 09:05:28 KST` (`date '+%Y-%m-%d %H:%M:%S %Z'`).
+   * The zone is an abbreviation; the ones a host is likely to print are known, anything else is read
+   * as a zone id, else in the phone's zone. Null when the stamp is not a time.
+   */
+  fun epochSec(stamp: String, phoneZone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Double? {
+    val local = runCatching { java.time.LocalDateTime.parse(stamp.take(19).replace(' ', 'T')) }.getOrNull() ?: return null
+    val abbr = stamp.drop(19).trim()
+    val zone = ZONES[abbr] ?: runCatching { java.time.ZoneId.of(abbr) }.getOrNull() ?: phoneZone
+    return local.atZone(zone).toInstant().toEpochMilli() / 1000.0
+  }
+
+  private val ZONES = mapOf(
+    "KST" to "Asia/Seoul", "JST" to "Asia/Tokyo", "UTC" to "UTC", "GMT" to "UTC",
+    "CET" to "Europe/Paris", "CEST" to "Europe/Paris", "BST" to "Europe/London",
+    "EST" to "America/New_York", "EDT" to "America/New_York", "PST" to "America/Los_Angeles", "PDT" to "America/Los_Angeles",
+  ).mapValues { java.time.ZoneId.of(it.value) }
+
   fun parse(log: String): List<Entry> {
     val out = mutableListOf<Entry>()
     var head: MatchResult? = null

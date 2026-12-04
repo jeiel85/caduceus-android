@@ -21,6 +21,9 @@ import org.robolectric.RobolectricTestRunner
 /** Older sessions of a bot's conversation are shown whole (no fixed row window), cron replies included. */
 @RunWith(RobolectricTestRunner::class)
 class FullHistoryTest {
+  /** Hermes' scheduling prompt, as hermes-a1 stores it. */
+  private val PROMPT = "[IMPORTANT: You are running as a scheduled cron job. DELIVERY: …]"
+
   /**
    * A stored transcript as Hermes keeps it: per exchange a user message, a tool call, its result and
    * the answer (four rows, two with text), ids 1..4n.
@@ -126,16 +129,18 @@ class FullHistoryTest {
   }
 
   @Test fun aSilentRunTheUserRepliedToStillShowsTheReply() {
-    val msgs = listOf(msg(Role.USER, "[cron prompt]", 1.0), msg(Role.ASSISTANT, "[SILENT]", 2.0), msg(Role.USER, "왜 조용해?", 3.0), msg(Role.ASSISTANT, "변화가 없어서요", 4.0))
+    val msgs = listOf(msg(Role.USER, PROMPT, 1.0), msg(Role.ASSISTANT, "[SILENT]", 2.0), msg(Role.USER, "왜 조용해?", 3.0), msg(Role.ASSISTANT, "변화가 없어서요", 4.0))
     assertEquals(listOf("왜 조용해?", "변화가 없어서요"), BotThread.cronMessages(msgs).map { it.text })
     assertEquals(listOf<String>(), BotThread.cronMessages(msgs.take(2)).map { it.text })
+    // A run that ended silently stores nothing, not even its prompt (hermes-a1, 2026-12-04): the user's first words stay.
+    assertEquals(listOf("??", "무슨 뜻인지 모르겠습니다"), BotThread.cronMessages(listOf(msg(Role.USER, "??", 3.0), msg(Role.ASSISTANT, "무슨 뜻인지 모르겠습니다", 4.0))).map { it.text })
   }
 
   @Test fun anUnrepliedCronRunStillShowsOnlyItsAnswer() {
-    val msgs = listOf(msg(Role.USER, "[cron prompt]", 1.0), msg(Role.ASSISTANT, "중간 보고", 2.0), msg(Role.ASSISTANT, "최종 결과", 3.0))
+    val msgs = listOf(msg(Role.USER, PROMPT, 1.0), msg(Role.ASSISTANT, "중간 보고", 2.0), msg(Role.ASSISTANT, "최종 결과", 3.0))
     assertEquals(listOf("최종 결과"), BotThread.cronMessages(msgs).map { it.text })
     val chat = ThreadBlock("s", 1.0, ThreadBlock.Kind.CHAT, "", msgs)
     assertEquals(0, BotThread.reportCount(chat))
-    assertNull(BotThread.block(SessionSummary("c", "x", "", 1.0, 2, "cron"), listOf(msg(Role.USER, "[cron prompt]", 1.0))))
+    assertNull(BotThread.block(SessionSummary("c", "x", "", 1.0, 2, "cron"), listOf(msg(Role.USER, PROMPT, 1.0))))
   }
 }

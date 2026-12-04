@@ -35,14 +35,31 @@ class BotThreadTest {
     assertEquals("dev", profile("dev").label)
   }
 
-  @Test fun continuesTheNewestNonTelegramSessionInsideTheWindow() {
+  private fun cronBlock(s: SessionSummary) = ThreadBlock("s-" + s.key, s.lastActiveEpochSec, ThreadBlock.Kind.CRON, "CI", listOf(StoredMessage(Role.ASSISTANT, "CI 실패", s.lastActiveEpochSec)))
+
+  @Test fun continuesTheMainConversationUnlessACronReportIsRightAboveTheBox() {
     val now = 100_000.0
+    val app = session("a", "tui", now - 7200)
     val cron = session("c", "cron", now - 3600)
     val tg = session("t", "telegram", now - 60)
-    val app = session("a", "tui", now - 7200)
-    assertEquals("a reply to the latest cron result continues that run", "c", BotThread.target(listOf(app, tg, cron), now)?.id)
-    assertNull("telegram chats belong to the Telegram gateway", BotThread.target(listOf(tg), now))
-    assertNull("idle too long: start a new one", BotThread.target(listOf(session("old", "tui", now - BotThread.CONTINUE_WINDOW_SEC - 1)), now))
+    // The run's report is the last thing shown: a reply under it continues that run (D-029).
+    assertEquals("c", BotThread.target(app, listOf(cron), listOf(cronBlock(cron)), now)?.id)
+    // Something came after it (a Telegram message, a host alert): the message goes to the main conversation.
+    val tgBlock = ThreadBlock("s-" + tg.key, tg.lastActiveEpochSec, ThreadBlock.Kind.TELEGRAM, "", emptyList())
+    assertEquals("a", BotThread.target(app, listOf(cron, tg), listOf(cronBlock(cron), tgBlock), now)?.id)
+    val alert = ThreadBlock("a-1", now - 600, ThreadBlock.Kind.ALERT, "", emptyList())
+    assertEquals("a", BotThread.target(app, listOf(cron), listOf(cronBlock(cron), alert), now)?.id)
+    // The main conversation is newer than the report, or the report is too old.
+    assertEquals("a", BotThread.target(app.copy(lastActiveEpochSec = now - 60), listOf(cron), listOf(cronBlock(cron)), now)?.id)
+    val stale = session("old", "cron", now - BotThread.CONTINUE_WINDOW_SEC - 1)
+    assertEquals("a", BotThread.target(app, listOf(stale), listOf(cronBlock(stale)), now)?.id)
+    // The main conversation is continued however old it is, as in Telegram; with none, a new one starts.
+    val weekOld = session("w", "tui", now - 7 * 86_400.0)
+    assertEquals("w", BotThread.target(weekOld, emptyList(), emptyList(), now)?.id)
+    assertNull(BotThread.target(null, listOf(tg), listOf(tgBlock), now))
+    // The main conversation is one written here: not Telegram's, not a cron run's.
+    assertEquals("a", BotThread.main(listOf(tg, cron, app, session("k", "kanban", now)))?.id)
+    assertNull(BotThread.main(listOf(tg, cron)))
   }
 
   @Test fun kanbanWorkerRunIsNeverContinuedButStaysInTheTimeline() {
@@ -50,8 +67,8 @@ class BotThreadTest {
     // A Tasks card ran on this bot a minute ago; Hermes refuses to resume its transcript (error 4132).
     val worker = session("local-8fd9", "kanban", now - 60, title = "앱 R8 검사 실패 정리")
     val app = session("a", "tui", now - 3600)
-    assertEquals("the user's own chat is continued past the card's run", "a", BotThread.target(listOf(worker, app), now)?.id)
-    assertNull("only a card's run: start a new conversation", BotThread.target(listOf(worker), now))
+    assertEquals("the user's own chat is continued past the card's run", "a", BotThread.main(listOf(worker, app))?.id)
+    assertNull("only a card's run: start a new conversation", BotThread.main(listOf(worker)))
     val b = BotThread.block(worker, listOf(StoredMessage(Role.USER, "작업 지시", 1.0), StoredMessage(Role.ASSISTANT, "검사 2건 실패", 2.0)))!!
     assertEquals(ThreadBlock.Kind.TASK, b.kind)
     assertEquals("앱 R8 검사 실패 정리", b.label)
@@ -73,8 +90,9 @@ class BotThreadTest {
     val s = ThreadBlock("s", 5000.0, ThreadBlock.Kind.CHAT, "", emptyList())
     val old = AlertEntry("a1", AlertEntry.KIND_ALERT, "뵈뵈", "old", "", 1_000_000L, profile = "mail")
     val new = AlertEntry("a2", AlertEntry.KIND_ALERT, "뵈뵈", "new", "", 6_000_000L, profile = "mail")
-    assertEquals(listOf("s", "a-a2"), BotThread.merge(listOf(s), listOf(old, new), complete = false).map { it.key })
-    assertEquals(listOf("a-a1", "s", "a-a2"), BotThread.merge(listOf(s), listOf(old, new), complete = true).map { it.key })
+    val alerts = listOf(old, new).map(BotThread::alertBlock)
+    assertEquals(listOf("s", "a-a2"), BotThread.merge(listOf(s), alerts, complete = false).map { it.key })
+    assertEquals(listOf("a-a1", "s", "a-a2"), BotThread.merge(listOf(s), alerts, complete = true).map { it.key })
   }
 
   @Test fun threadAlertsStayOnTheirServerAndArriveLive() {

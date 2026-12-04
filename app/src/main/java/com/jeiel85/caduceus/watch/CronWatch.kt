@@ -38,6 +38,13 @@ object CronWatch {
   }
 
   /**
+   * Hermes' scheduling prompt, the first user message of a cron session that ran: `[IMPORTANT: You are
+   * running as a scheduled cron job. …]`. A run that ended silently stores nothing, so a session the
+   * user later wrote into may start with the user's own words instead (D-029).
+   */
+  fun isCronPrompt(text: String): Boolean = text.trimStart().let { it.startsWith("[IMPORTANT:") && it.contains("cron", ignoreCase = true) }
+
+  /**
    * The run chose to say nothing, so Hermes delivered nothing (Telegram stays quiet too): a
    * `[SILENT]` / `SILENT` / `NO_REPLY` answer, as the whole reply or its own first or last line, or
    * a reply opening with `[SILENT]`. Mirrors gateway/response_filters.is_autonomous_silence_response

@@ -374,12 +374,12 @@ fun ChatScreen(
               Column(Modifier.animateItem(fadeInSpec = null), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 // Something that reached the bot while this conversation is open starts with its own label.
                 state.arrivalLabels[m.key]?.let { BlockLabel(it) }
-                Flash(flash == at) { MessageRow(m, haptics, agentName, speaker, onQuote = { jumpTo(it, at) }, onCancelQueued = { onCancelQueued(m.key) }) { q -> replyTo = q } }
+                m.linkGap?.let { LinkGapLine(it) } ?: Flash(flash == at) { MessageRow(m, haptics, agentName, speaker, onQuote = { jumpTo(it, at) }, onCancelQueued = { onCancelQueued(m.key) }) { q -> replyTo = q } }
               }
             }
             item(key = "tail") {
               Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (state.busy && (state.thinking || state.messages.lastOrNull()?.let { it.role == Role.USER || it.text.isEmpty() } == true)) {
+                if (state.busy && (state.thinking || state.messages.lastOrNull { it.linkGap == null }?.let { it.role == Role.USER || it.text.isEmpty() } == true)) {
                   ThinkingDots(state.status ?: stringResource(R.string.chat_thinking))
                 }
                 state.approval?.let { ApprovalCard(it) { c -> haptics.confirm(); onApproval(c) } }
@@ -496,6 +496,20 @@ private fun BlockLabel(b: ThreadBlock?) {
     )
     androidx.compose.material3.HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
   }
+}
+
+/** The server link dropped and came back while this chat was open (D-029); the reply in progress may have been cut. */
+@Composable
+private fun LinkGapLine(g: com.jeiel85.caduceus.data.model.LinkGap) {
+  val fmt = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
+  val text = stringResource(
+    if (g.interrupted) R.string.chat_link_gap_interrupted else R.string.chat_link_gap,
+    fmt.format(java.util.Date(g.downMs)), fmt.format(java.util.Date(g.upMs)),
+  )
+  Text(
+    text, Modifier.fillMaxWidth().padding(horizontal = 24.dp), style = MaterialTheme.typography.labelSmall,
+    color = MaterialTheme.colorScheme.outline, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+  )
 }
 
 @Composable

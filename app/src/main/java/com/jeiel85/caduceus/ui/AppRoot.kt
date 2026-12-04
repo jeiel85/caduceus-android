@@ -263,9 +263,10 @@ fun AppRoot(
           dash.markBotSeen(r.profile)
           onDispose { if (activity?.isChangingConfigurations != true && !c.appLock.locked.value) nav.release(r.nonce) }
         }
+        val logDir = com.jeiel85.caduceus.watch.WatchPrefs.alertLogDir(LocalContext.current)
         val thread: com.jeiel85.caduceus.ui.chat.ThreadViewModel = viewModel(
           viewModelStoreOwner = owner, key = "thread-${r.nonce}",
-          factory = viewModelFactory { initializer { com.jeiel85.caduceus.ui.chat.ThreadViewModel(c.connection, r.serverId, r.profile, c.alertHistory.entries, fresh = r.fresh, foreground = c.foreground) } },
+          factory = viewModelFactory { initializer { com.jeiel85.caduceus.ui.chat.ThreadViewModel(c.connection, r.serverId, r.profile, c.alertHistory.entries, alertLogDir = logDir, fresh = r.fresh, foreground = c.foreground) } },
         )
         val ts by thread.state.collectAsStateWithLifecycle()
         if (!ts.resolved) {
