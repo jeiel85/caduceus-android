@@ -1,0 +1,1 @@
+Fix: a bot's conversation shows the alerts its server sent around Hermes (such as the MVP bot's nightly reports) without any setup. The server alert log folder defaults to /opt/alerts until you save another one; saving it empty turns it off.

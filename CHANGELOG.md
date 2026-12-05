@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.18.1 - 2026-12-05
+
+- Fix: a bot's conversation shows the alerts its server sent around Hermes (for example the MVP bot's nightly reports) without setting anything. The "Server alert log" folder now defaults to `/opt/alerts` until you save another one; saving it empty still turns it off (D-030). Before, an unset folder meant the log was never read.
+- Not checked on a device: see `docs/BACKLOG.md`.
+
 ## v0.18.0 - 2026-12-04
 
 - A bot's conversation shows every alert its server sent around Hermes (issue bot reports, weekly release, repo watchers, mail sorting), read from the server's alert log at the time it was sent, among the cron results in Telegram's order. Before, only the alerts this phone had heard of appeared, so ones missed by the 15-minute check, older than the first check, or seen on another phone were missing (D-029).
