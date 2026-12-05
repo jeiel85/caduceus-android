@@ -103,8 +103,16 @@ object WatchPrefs {
   /**
    * Settings > Notifications > "Server alert log": a folder on the Hermes host holding the
    * `alerts-YYYY-MM-DD.log` files of alerts sent around Hermes (D-015). Null = not watched.
+   * Never set: [DEFAULT_ALERT_DIR] (D-030); a server without it answers 403/404, which the readers
+   * already pass over. Saved empty: off.
    */
-  fun alertLogDir(context: Context): String? = context.container.settings.getString(KEY_ALERT_DIR, null)?.trim()?.ifEmpty { null }
+  fun alertLogDir(context: Context): String? = alertLogDir(context.container.settings)
+
+  fun alertLogDir(prefs: android.content.SharedPreferences): String? =
+    (if (prefs.contains(KEY_ALERT_DIR)) prefs.getString(KEY_ALERT_DIR, null) else DEFAULT_ALERT_DIR)?.trim()?.ifEmpty { null }
+
+  /** Where hermes-setting's `notify-telegram.sh` log is mounted in the Hermes container. */
+  const val DEFAULT_ALERT_DIR = "/opt/alerts"
 
   fun setAlertLogDir(context: Context, dir: String) {
     context.container.settings.edit().putString(KEY_ALERT_DIR, dir.trim()).apply()
