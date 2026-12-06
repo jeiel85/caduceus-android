@@ -109,6 +109,8 @@ class ChatViewModel(
   /** The running turn was redirected by a message sent into it: its answer goes on below that message. */
   private var redirected = false
   private var listeners: Job? = null
+  /** Follows the live session's turns for [LiveSessions] (outlives this view model until its close is decided). */
+  private var tracker: Job? = null
   private var retryJob: Job? = null
   private var attempt = 0
   private var closedByUser = false
@@ -153,12 +155,11 @@ class ChatViewModel(
       socket = s
       listen(s)
       val params = JSONObject().apply { profile?.let { put("profile", it) } }
-      val res = if (storedSessionId != null) {
-        s.call("session.resume", params.put("session_id", storedSessionId))
-      } else {
-        s.call("session.create", params)
-      }
-      holdLive(res.optString("session_id"))
+      val resuming = storedSessionId
+      // Held before the resume stops counting as opening, so a left chat's deferred close spares it (D-031).
+      val res = LiveSessions.open(resuming, call = {
+        if (resuming != null) s.call("session.resume", params.put("session_id", resuming)) else s.call("session.create", params)
+      }) { r -> holdLive(r.optString("session_id"), s) }
       res.optString("stored_session_id").ifEmpty { res.optString("resumed") }.ifEmpty { null }?.let { storedSessionId = it }
       val info = res.optJSONObject("info")
       val history = res.optJSONArray("messages")
@@ -168,6 +169,7 @@ class ChatViewModel(
           .let { if (hidePrompt) cronReport(withoutPrompt(it)) else it }
       } else _state.value.messages
       val running = res.optBoolean("running") || res.optString("status") == "streaming"
+      liveSid?.let { LiveSessions.turn(it).value = running }
       // The turn ended while the socket was down: its `message.complete` never came, so the reply left
       // mid-stream is closed here, with the stored answer when the resume brought the transcript.
       val settled = if (running) msgs else settleStreaming(msgs, history?.let(::lastAnswer))
@@ -330,10 +332,18 @@ class ChatViewModel(
 
   /** [key]: the user message this prompt is shown as, to mark it while it waits; null for one not on screen. */
   private suspend fun submit(sid: String, prompt: String, key: String? = null) {
+    // Counted as running before it goes, so leaving right after sending does not close the session under it (D-031).
+    val turn = LiveSessions.turn(sid)
+    val wasRunning = turn.value
+    turn.value = true
     val status = try {
       socket?.call("prompt.submit", JSONObject().put("session_id", sid).put("text", prompt))?.optString("status").orEmpty()
-    } catch (e: RpcException) {
-      if (!busyRefusal(e)) throw e
+    } catch (e: Exception) {
+      if (e !is RpcException || !busyRefusal(e)) {
+        if (!wasRunning) turn.value = false
+        throw e
+      }
+      // Refused as busy: a turn does run, and this message waits here for it to end.
       held.addLast((key ?: "") to prompt)
       mark(key) { it.copy(queued = true, held = true) }
       return
@@ -631,27 +641,44 @@ class ChatViewModel(
     val sid = liveSid
     val s = socket
     sid?.let(LiveSessions::release)
+    val following = tracker
+    tracker = null
     if (sid != null && s != null) {
       // Frees the live gateway session; the transcript stays stored on the server. A turn still running
       // is let finish first: closing now would throw its answer away (D-031).
-      val running = _state.value.busy
+      val stored = storedSessionId
       kotlinx.coroutines.GlobalScope.launch {
         withContext(NonCancellable) {
-          LiveSessions.closeAfterTurn(sid, running, s.events, s.state, CLOSE_WAIT_MS) {
-            runCatching { s.call("session.close", JSONObject().put("session_id", sid), 5_000) }
+          try {
+            LiveSessions.closeAfterTurn(sid, stored, s.state, CLOSE_WAIT_MS) {
+              runCatching { s.call("session.close", JSONObject().put("session_id", sid), 5_000) }
+            }
+          } finally {
+            following?.cancel()
           }
         }
       }
+    } else {
+      following?.cancel()
     }
   }
 
-  /** The live session this chat now writes; the one it held before (a reconnect may get a new one) is let go. */
-  private fun holdLive(sid: String) {
-    if (sid == liveSid) return
-    liveSid?.let(LiveSessions::release)
-    liveSid = sid.ifEmpty { null }
+  /**
+   * The live session this chat now writes on [s]; the one it held before (a reconnect may get a new
+   * one) is let go. Its turns are followed on [s] beyond this view model, for the close on leaving.
+   */
+  @OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class)
+  private fun holdLive(sid: String, s: HermesSocket) {
     // A chat left while its resume was on the way holds nothing: onCleared has already run.
-    if (!closedByUser) liveSid?.let(LiveSessions::hold)
+    if (closedByUser) return
+    val next = sid.ifEmpty { null }
+    if (next != liveSid) {
+      liveSid?.let(LiveSessions::release)
+      liveSid = next
+      next?.let(LiveSessions::hold)
+    }
+    tracker?.cancel()
+    tracker = next?.let { LiveSessions.track(it, s.events, kotlinx.coroutines.GlobalScope) }
   }
 
   companion object {
