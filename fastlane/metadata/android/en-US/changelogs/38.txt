@@ -1,0 +1,1 @@
+Fix: leaving a conversation while the bot is working no longer cuts its reply off. The app closed the session as soon as you left, so the answer was never saved and later messages in that conversation got no reply.

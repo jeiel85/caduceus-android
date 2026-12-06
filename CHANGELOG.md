@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.18.2 - 2026-12-06
+
+- Fix: leaving a conversation while the bot is working no longer cuts its reply off. The app used to close the session as soon as you left, and Hermes stopped the running turn with it, so the answer (and every later message in that conversation) was never saved. Now the session is closed only once the reply is done (D-031).
+- Not checked on a device: see `docs/BACKLOG.md`.
+
 ## v0.18.1 - 2026-12-05
 
 - Fix: a bot's conversation shows the alerts its server sent around Hermes (for example the MVP bot's nightly reports) without setting anything. The "Server alert log" folder now defaults to `/opt/alerts` until you save another one; saving it empty still turns it off (D-030). Before, an unset folder meant the log was never read.

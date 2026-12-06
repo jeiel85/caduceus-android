@@ -158,7 +158,7 @@ class ChatViewModel(
       } else {
         s.call("session.create", params)
       }
-      liveSid = res.optString("session_id")
+      holdLive(res.optString("session_id"))
       res.optString("stored_session_id").ifEmpty { res.optString("resumed") }.ifEmpty { null }?.let { storedSessionId = it }
       val info = res.optJSONObject("info")
       val history = res.optJSONArray("messages")
@@ -630,15 +630,39 @@ class ChatViewModel(
     pendingRequestIds().forEach { alerts?.clear(it) }
     val sid = liveSid
     val s = socket
+    sid?.let(LiveSessions::release)
     if (sid != null && s != null) {
-      // Frees the live gateway session; the transcript stays stored on the server.
-      kotlinx.coroutines.GlobalScope.launch { withContext(NonCancellable) { runCatching { s.call("session.close", JSONObject().put("session_id", sid), 5_000) } } }
+      // Frees the live gateway session; the transcript stays stored on the server. A turn still running
+      // is let finish first: closing now would throw its answer away (D-031).
+      val running = _state.value.busy
+      kotlinx.coroutines.GlobalScope.launch {
+        withContext(NonCancellable) {
+          LiveSessions.closeAfterTurn(sid, running, s.events, s.state, CLOSE_WAIT_MS) {
+            runCatching { s.call("session.close", JSONObject().put("session_id", sid), 5_000) }
+          }
+        }
+      }
     }
+  }
+
+  /** The live session this chat now writes; the one it held before (a reconnect may get a new one) is let go. */
+  private fun holdLive(sid: String) {
+    if (sid == liveSid) return
+    liveSid?.let(LiveSessions::release)
+    liveSid = sid.ifEmpty { null }
+    // A chat left while its resume was on the way holds nothing: onCleared has already run.
+    if (!closedByUser) liveSid?.let(LiveSessions::hold)
   }
 
   companion object {
     /** An outage the user saw this long is told in the chat even when no reply was cut off. */
     const val MIN_GAP_MS = 10_000L
+
+    /**
+     * How long a left chat waits for its running turn before leaving the session to the gateway's own
+     * reapers (which spare a running turn) instead of closing it.
+     */
+    const val CLOSE_WAIT_MS = 2 * 60 * 60 * 1000L
 
     /** The line an outage leaves in the chat, or null when it is not worth one (see [linkBack]). */
     fun linkGap(downMs: Long, upMs: Long, busy: Boolean, seen: Boolean): LinkGap? =
