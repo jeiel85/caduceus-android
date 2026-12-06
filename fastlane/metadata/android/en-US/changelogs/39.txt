@@ -1,0 +1,1 @@
+The app now tells you when battery optimization may delay ntfy alerts. With "Every alert through ntfy" on, if Caduceus or the ntfy app is battery "Optimized", Settings shows a note with a button to change it, and a weekly notification reminds you.

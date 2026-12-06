@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.19.0 - 2026-12-06
+
+- The app tells you when battery optimization may hold back ntfy alerts. With "Every alert through ntfy" on, Settings shows a red note under ntfy and a button per app (this app and the ntfy app) that opens its system page to set Battery to "Unrestricted", and once a week a notification says so while it is still optimized (D-032). On Samsung phones "Optimized" is the default, and a cron result can then appear only when you open the app, while Telegram shows it at once.
+- Not checked on a device: see `docs/BACKLOG.md`.
+
 ## v0.18.2 - 2026-12-06
 
 - Fix: leaving a conversation while the bot is working no longer cuts its reply off. The app used to close the session as soon as you left, and Hermes stopped the running turn with it, so the answer (and every later message in that conversation) was never saved. Now the session is closed only once the reply is done (D-031).

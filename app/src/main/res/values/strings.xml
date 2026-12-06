@@ -303,6 +303,10 @@
   <string name="ntfy_lost">ntfy dropped this phone\'s registration.</string>
   <string name="ntfy_retry">Try again</string>
   <string name="ntfy_receiving">Receiving with %1$s</string>
+  <string name="push_battery_settings">Battery optimization is on, so ntfy alerts may only show when you open the app. Set Battery to "Unrestricted" for the apps below.</string>
+  <string name="push_battery_open">Change battery for %1$s</string>
+  <string name="push_battery_notif_title">Alerts may arrive late</string>
+  <string name="push_battery_notif_text">Battery optimization is on for %1$s, so cron results and replies may only show when you open the app. Tap and set Battery to "Unrestricted".</string>
   <string name="ntfy_applying">Setting up Hermes…</string>
   <string name="ntfy_server_applied">%1$s: set up in %2$d profiles, %3$d cron jobs deliver here</string>
   <string name="ntfy_server_skipped">%1$s: left alone with their jobs (own ntfy setup): %2$s</string>

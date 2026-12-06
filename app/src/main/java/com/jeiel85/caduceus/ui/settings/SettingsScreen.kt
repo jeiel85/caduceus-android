@@ -309,6 +309,17 @@ private fun NtfySettings(servers: List<ServerConfig>) {
     }
   }
   if (busy) Text(stringResource(R.string.ntfy_applying), style = small, color = muted)
+  // Battery optimization holds pushes back until the app is opened (D-032); re-read on coming back from system settings.
+  var limited by remember(version, syncVersion) { mutableStateOf(com.jeiel85.caduceus.push.PushBattery.limitedApps(context)) }
+  LifecycleResumeEffect(version, syncVersion) { limited = com.jeiel85.caduceus.push.PushBattery.limitedApps(context); onPauseOrDispose { } }
+  if (limited.isNotEmpty()) {
+    Text(stringResource(R.string.push_battery_settings), style = small, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp))
+    limited.forEach { pkg ->
+      TextButton(onClick = { com.jeiel85.caduceus.push.PushBattery.openSettings(context, pkg) }) {
+        Text(stringResource(R.string.push_battery_open, UnifiedPush.label(context, pkg)))
+      }
+    }
+  }
   remember(syncVersion, servers) { servers.map { it to (sync.record(it.id) to sync.error(it.id)) } }.forEach { (server, info) ->
     val (rec, err) = info
     if (rec == null && err == null) return@forEach
