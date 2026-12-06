@@ -298,6 +298,10 @@
   <string name="ntfy_lost">ntfy에서 이 휴대폰의 등록이 풀렸습니다.</string>
   <string name="ntfy_retry">다시 시도</string>
   <string name="ntfy_receiving">%1$s로 받는 중</string>
+  <string name="push_battery_settings">배터리 최적화가 켜져 있어 ntfy 알림이 앱을 열 때에야 뜰 수 있습니다. 아래 앱의 배터리를 \'제한 없음\'으로 바꿔 주세요.</string>
+  <string name="push_battery_open">%1$s 배터리 설정 바꾸기</string>
+  <string name="push_battery_notif_title">알림이 늦게 올 수 있습니다</string>
+  <string name="push_battery_notif_text">%1$s의 배터리 최적화가 켜져 있어 크론 결과와 답변 알림이 앱을 열 때에야 뜰 수 있습니다. 눌러서 배터리를 \'제한 없음\'으로 바꿔 주세요.</string>
   <string name="ntfy_applying">서버에 적용하는 중…</string>
   <string name="ntfy_server_applied">%1$s: 프로필 %2$d개에 적용, 크론 작업 %3$d개가 이 휴대폰으로 전달</string>
   <string name="ntfy_server_skipped">%1$s: %2$s 프로필은 자체 ntfy 설정이 있어 그대로 둠</string>

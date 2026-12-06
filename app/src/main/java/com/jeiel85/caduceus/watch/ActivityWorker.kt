@@ -23,6 +23,7 @@ class ActivityWorker(context: Context, params: WorkerParameters) : CoroutineWork
     if (!cron && !tasks) {
       if (c.ntfySync.needsUpkeep()) c.ntfySync.syncAll(upkeep = true) { isStopped }
       ntfyCleanup()
+      com.jeiel85.caduceus.push.PushBattery.remindIfDue(applicationContext)
       return Result.success()
     }
     ActivityCheck(
@@ -49,6 +50,8 @@ class ActivityWorker(context: Context, params: WorkerParameters) : CoroutineWork
     ).run { isStopped }
     WatchPrefs.checkedNow(applicationContext)
     ntfyCleanup()
+    // Pushes held back by battery optimization reach the phone only when the app is opened (D-032).
+    com.jeiel85.caduceus.push.PushBattery.remindIfDue(applicationContext)
     return Result.success()
   }
 
