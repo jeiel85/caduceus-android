@@ -77,6 +77,8 @@ object PushBattery {
       return
     }
     if (!due(true, prefs.getLong(KEY_REMINDED, 0L), now) || !notificationsAllowed(context)) return
+    // The notifier creates the alert channel when first built; on a fresh install this may be the first alert.
+    context.container.activityNotifier
     val res = AppLocale.wrap(context)
     val names = apps.joinToString(", ") { UnifiedPush.label(context, it) }
     val tap = PendingIntent.getActivity(
