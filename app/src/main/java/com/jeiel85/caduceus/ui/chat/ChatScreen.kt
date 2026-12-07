@@ -182,7 +182,8 @@ fun ChatScreen(
   val above = (if (hasOlder) 1 else 0) + history.sumOf { 1 + it.messages.size }
   val hasHistory = history.isNotEmpty()
   // "This conversation" above the live rows; not when they start with an arrival, which has its own label.
-  val showLive = hasHistory && state.messages.isNotEmpty() && state.messages.first().key !in state.arrivalLabels
+  // Also when everything older sits below it (D-033): the old conversation is then told apart from what follows.
+  val showLive = (hasHistory || state.arrivalLabels.isNotEmpty()) && state.messages.isNotEmpty() && state.messages.first().key !in state.arrivalLabels
   val liveLabel = if (showLive) 1 else 0
   val tailIndex = above + liveLabel + state.messages.size
   // New rows and cards glide into view; a reply growing in place is followed frame by frame below.

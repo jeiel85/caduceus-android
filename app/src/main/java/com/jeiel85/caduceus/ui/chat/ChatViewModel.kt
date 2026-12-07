@@ -102,6 +102,8 @@ class ChatViewModel(
   private var socket: HermesSocket? = null
   private var liveSid: String? = null
   private var arrivals: List<ThreadBlock> = emptyList()
+  /** Blocks newer than this session's last activity that came before it was opened (D-033): after its transcript, in time order. */
+  private var afterLive: List<ThreadBlock> = emptyList()
   /** The session's own transcript was read (arrival rows alone do not count). */
   private var transcriptLoaded = false
   /** Prompts an older Hermes refused while a turn ran ("session busy"); sent in order once the turn ends. */
@@ -175,7 +177,7 @@ class ChatViewModel(
       val settled = if (running) msgs else settleStreaming(msgs, history?.let(::lastAnswer))
       _state.update {
         it.copy(
-          messages = BotThread.placeArrivals(settled, arrivals), storedId = storedSessionId, model = info?.optString("model").orEmpty().ifEmpty { it.model },
+          messages = BotThread.placeArrivals(settled, arrivals, afterLive), storedId = storedSessionId, model = info?.optString("model").orEmpty().ifEmpty { it.model },
           profile = info?.optString("profile_name")?.ifEmpty { null } ?: it.profile,
           connecting = false, reconnecting = false, reconnectAttempt = 0,
           busy = running, thinking = it.thinking && running, status = if (running) it.status else null,
@@ -195,7 +197,7 @@ class ChatViewModel(
       if (!initial && transcriptLoaded) linkDown()
       val code = finalCode(e)
       // Its transcript can still be read: shown without a live session (nothing can be sent into it).
-      val readOnly = if (code == KANBAN_OWNED && !transcriptLoaded) storedTranscript()?.let { BotThread.placeArrivals(it, arrivals) } else null
+      val readOnly = if (code == KANBAN_OWNED && !transcriptLoaded) storedTranscript()?.let { BotThread.placeArrivals(it, arrivals, afterLive) } else null
       _state.update {
         it.copy(
           connecting = false, reconnecting = false, error = e.message, errorCode = code, reconnectAttempt = attempt,
@@ -253,10 +255,11 @@ class ChatViewModel(
    * What reached the bot while its conversation is open ([ThreadViewModel]): placed among this
    * chat's messages, at the end when new, and kept there across a reconnect.
    */
-  fun showArrivals(blocks: List<ThreadBlock>) {
-    if (blocks == arrivals) return
+  fun showArrivals(blocks: List<ThreadBlock>, history: List<ThreadBlock> = emptyList()) {
+    if (blocks == arrivals && history == afterLive) return
     arrivals = blocks
-    _state.update { it.copy(messages = BotThread.placeArrivals(it.messages, blocks), arrivalLabels = BotThread.arrivalLabels(blocks)) }
+    afterLive = history
+    _state.update { it.copy(messages = BotThread.placeArrivals(it.messages, blocks, history), arrivalLabels = BotThread.arrivalLabels(history + blocks)) }
   }
 
   /** The banner's "retry now". */

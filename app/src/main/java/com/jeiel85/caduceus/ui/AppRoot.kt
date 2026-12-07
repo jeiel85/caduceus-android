@@ -282,7 +282,7 @@ fun AppRoot(
           )
           val st by vm.state.collectAsStateWithLifecycle()
           LaunchedEffect(st.storedId) { st.storedId?.let { nav.storedIds[r.nonce] = it }; thread.live(st.storedId) }
-          LaunchedEffect(ts.arrivals) { vm.showArrivals(ts.arrivals) }
+          LaunchedEffect(ts.arrivals, ts.afterLive) { vm.showArrivals(ts.arrivals, ts.afterLive) }
           ChatScreen(
             st, onBack = leave, onSend = { t, i, r, f -> vm.send(t, i, photoOnly, r, f) }, onStop = vm::stop, onApproval = vm::answerApproval,
             onCancelQueued = vm::cancelQueued, onPrefillTaken = vm::prefillTaken,

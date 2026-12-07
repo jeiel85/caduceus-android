@@ -1,0 +1,1 @@
+Bot conversations keep time order. An alert or cron result that came after the conversation you continue used to appear above it, leaving days-old messages at the bottom. New items now appear right above the message box, as in Telegram.

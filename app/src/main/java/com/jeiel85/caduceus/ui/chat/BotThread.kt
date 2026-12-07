@@ -182,6 +182,18 @@ object BotThread {
     return (sessions + a).sortedBy { it.atEpochSec }
   }
 
+  /**
+   * Whether [atEpochSec] is later than the conversation the live chat continues ([liveSince]: its last
+   * activity; null = none). Such a block is shown after that conversation's messages, not above them,
+   * so the timeline stays in time order as in Telegram: an alert sent this morning sits below a chat
+   * from two days ago, not above it (D-033).
+   */
+  fun afterLive(atEpochSec: Double, liveSince: Double?): Boolean = liveSince != null && atEpochSec > liveSince
+
+  /** [timeline] (oldest first) split into what stays above the live chat and what goes below its messages ([afterLive]). */
+  fun aroundLive(timeline: List<ThreadBlock>, liveSince: Double?): Pair<List<ThreadBlock>, List<ThreadBlock>> =
+    timeline.partition { !afterLive(it.atEpochSec, liveSince) }
+
   /** What the list shows under a session: a cron run by its job name (its preview is Hermes' prompt). */
   fun preview(s: SessionSummary): String =
     if (s.source == "cron") cronName(s.title) else s.preview.ifEmpty { s.title }
@@ -215,8 +227,27 @@ object BotThread {
   /**
    * [messages] with [blocks] placed in: a block already there is updated where it is, a new one goes
    * at the end, after whatever was said before it arrived (as a new message lands in Telegram).
+   *
+   * [history] holds what came before the conversation was opened but after the continued session's
+   * last activity (D-033). Those blocks are not news: a new one goes in time order among them, right
+   * after the session's own transcript (rows `h-`/`r-`), never below what was said or arrived since
+   * (one found later by "load older", or in an older day of the alert log).
    */
-  fun placeArrivals(messages: List<ChatMessage>, blocks: List<ThreadBlock>): List<ChatMessage> =
+  fun placeArrivals(messages: List<ChatMessage>, blocks: List<ThreadBlock>, history: List<ThreadBlock> = emptyList()): List<ChatMessage> {
+    val at = history.associate { "x-${it.key}#" to it.atEpochSec }
+    fun historyOf(m: ChatMessage): Double? = if (m.key.startsWith("x-")) at[m.key.substringBeforeLast('#') + "#"] else null
+    val placed = history.sortedBy { it.atEpochSec }.fold(messages) { out, b ->
+      val prefix = "x-${b.key}#"
+      val here = out.indexOfFirst { it.key.startsWith(prefix) }
+      if (here >= 0) return@fold out.take(here) + arrivalRows(b) + out.drop(here).filterNot { it.key.startsWith(prefix) }
+      val newer = out.indexOfFirst { m -> historyOf(m)?.let { it > b.atEpochSec } == true }
+      val index = if (newer >= 0) newer else out.indexOfLast { m -> m.key.startsWith("h-") || m.key.startsWith("r-") || historyOf(m) != null } + 1
+      out.take(index) + arrivalRows(b) + out.drop(index)
+    }
+    return placeNew(placed, blocks)
+  }
+
+  private fun placeNew(messages: List<ChatMessage>, blocks: List<ThreadBlock>): List<ChatMessage> =
     blocks.fold(messages) { out, b ->
       val prefix = "x-${b.key}#"
       val at = out.indexOfFirst { it.key.startsWith(prefix) }
@@ -253,6 +284,8 @@ data class ThreadState(
   val blocks: List<ThreadBlock> = emptyList(),
   /** What reached the bot while the conversation is open (a cron result, a task run, a host alert), in arrival order: shown below, in the live chat. */
   val arrivals: List<ThreadBlock> = emptyList(),
+  /** What came before opening but after the continued session's last activity, oldest first: shown after its transcript (D-033). */
+  val afterLive: List<ThreadBlock> = emptyList(),
   val hasOlder: Boolean = false,
   val loadingOlder: Boolean = false,
   val error: String? = null,
@@ -309,6 +342,10 @@ class ThreadViewModel(
   private var logReadAtMs = 0L
   /** Keys host alerts were shown under in the live chat: an alert keeps its key there whichever copy (log, phone) comes later. */
   private val liveAlertKeys = mutableSetOf<String>()
+  /** The same for host alerts shown after the continued session's transcript (D-033). */
+  private val lateAlertKeys = mutableSetOf<String>()
+  /** The last activity of the conversation the live chat continues (null = a new one): later blocks go below it (D-033). */
+  private var liveSinceSec: Double? = null
   private val nudge = Channel<Unit>(Channel.CONFLATED)
 
   init {
@@ -362,6 +399,7 @@ class ThreadViewModel(
       main?.takeIf { m -> page.items.any { it.id == m.id } }?.let { loaded += read(listOf(it)) }
     }
     target?.let { live += it.id }
+    liveSinceSec = target?.lastActiveEpochSec
     _state.update { it.copy(resolved = true, targetId = target?.id, targetIsCron = target?.source == "cron", hasOlder = !complete) }
     remerge()
   }
@@ -467,18 +505,26 @@ class ThreadViewModel(
   private fun remerge() {
     val before = mutableListOf<ThreadBlock>()
     val later = mutableListOf<Pair<Long, ThreadBlock>>()
+    val lateAlerts = mutableListOf<ThreadBlock>()
+    val since = liveSinceSec
     hostAlerts().forEach { h ->
-      val shownAs = h.keys.firstOrNull { it in liveAlertKeys }
-      if (shownAs != null || h.atEpochSec * 1000 >= openedAtMs) {
-        val key = shownAs ?: h.keys.first().also { liveAlertKeys += it }
-        later += (h.atEpochSec * 1000).toLong() to h.block(key)
-      } else {
-        before += h.block()
+      val shownLive = h.keys.firstOrNull { it in liveAlertKeys }
+      val shownLate = h.keys.firstOrNull { it in lateAlertKeys }
+      when {
+        shownLive != null || (shownLate == null && h.atEpochSec * 1000 >= openedAtMs) -> {
+          val key = shownLive ?: h.keys.first().also { liveAlertKeys += it }
+          later += (h.atEpochSec * 1000).toLong() to h.block(key)
+        }
+        // Newer than the continued conversation: after its messages (D-033), keeping its key there like an arrival.
+        shownLate != null || BotThread.afterLive(h.atEpochSec, since) -> lateAlerts += h.block(shownLate ?: h.keys.first().also { lateAlertKeys += it })
+        else -> before += h.block()
       }
     }
+    // Every loaded session still bounds where unloaded ones may fall (the alert floor), so the split comes after the merge.
+    val (history, lateSessions) = BotThread.aroundLive(BotThread.merge(loaded.distinctBy { b -> b.key }, before, complete), since)
     val sessions = arrived.values.mapNotNull { (at, b) -> b?.let { at to it } }
     val arrivals = (sessions + later).sortedBy { it.first }.map { it.second }
-    _state.update { it.copy(blocks = BotThread.merge(loaded.distinctBy { b -> b.key }, before, complete), arrivals = arrivals) }
+    _state.update { it.copy(blocks = history, arrivals = arrivals, afterLive = (lateSessions + lateAlerts).sortedBy { b -> b.atEpochSec }) }
   }
 
   private companion object {
