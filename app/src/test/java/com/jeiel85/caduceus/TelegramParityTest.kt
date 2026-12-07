@@ -118,6 +118,27 @@ class TelegramParityTest {
     }
   }
 
+  /**
+   * D-033, on hermes-a1's markleaf bot on 2026-12-07: the main conversation was last written to on
+   * 12-05 (three messages the bot never answered) and the issue bot reported at 09:02 on 12-07. The
+   * report goes below that conversation, right above the message box, as in Telegram; older ones stay above.
+   */
+  @Test fun alertNewerThanTheMainConversationSitsBelowIt() {
+    val day = { d: String -> AlertLog.epochSec("2026-12-0$d KST")!! }
+    val older = ThreadBlock("l-a#0", day("5 09:05:32"), ThreadBlock.Kind.ALERT, "", listOf(StoredMessage(Role.ASSISTANT, "12-05 보고", 0.0)))
+    val newer = ThreadBlock("l-b#0", day("7 09:02:10"), ThreadBlock.Kind.ALERT, "", listOf(StoredMessage(Role.ASSISTANT, "[markleaf 이슈 봇] 시작 (live)", 0.0)))
+    val mainSince = day("5 19:40:00")
+    val (above, below) = BotThread.aroundLive(listOf(older, newer), mainSince)
+    assertEquals(listOf("l-a#0"), above.map { it.key })
+    assertEquals(listOf("l-b#0"), below.map { it.key })
+    // In the live chat: the old conversation's messages first, then the report, as a new message lands in Telegram.
+    val transcript = listOf(com.jeiel85.caduceus.data.model.ChatMessage("m0", Role.USER, "PR에 드래프트 나서 머지 안 된 애들 정리해줄 수 있어"), com.jeiel85.caduceus.data.model.ChatMessage("m1", Role.USER, "어디까지 진행됐어"))
+    assertEquals(listOf("m0", "m1", "x-l-b#0#0"), BotThread.placeArrivals(transcript, below).map { it.key })
+    // A new conversation (none continued) or one newer than everything: nothing moves.
+    assertEquals(listOf(older, newer) to emptyList<ThreadBlock>(), BotThread.aroundLive(listOf(older, newer), null))
+    assertTrue(BotThread.aroundLive(listOf(older, newer), day("7 10:00:00")).second.isEmpty())
+  }
+
   @Test fun anOutageLeavesALineOnlyWhenItMattered() {
     assertNotNull("a reply was being written", ChatViewModel.linkGap(0, 2_000, busy = true, seen = false))
     assertTrue(ChatViewModel.linkGap(0, 2_000, busy = true, seen = false)!!.interrupted)
