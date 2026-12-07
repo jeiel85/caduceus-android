@@ -132,8 +132,19 @@ class TelegramParityTest {
     assertEquals(listOf("l-a#0"), above.map { it.key })
     assertEquals(listOf("l-b#0"), below.map { it.key })
     // In the live chat: the old conversation's messages first, then the report, as a new message lands in Telegram.
-    val transcript = listOf(com.jeiel85.caduceus.data.model.ChatMessage("m0", Role.USER, "PR에 드래프트 나서 머지 안 된 애들 정리해줄 수 있어"), com.jeiel85.caduceus.data.model.ChatMessage("m1", Role.USER, "어디까지 진행됐어"))
-    assertEquals(listOf("m0", "m1", "x-l-b#0#0"), BotThread.placeArrivals(transcript, below).map { it.key })
+    val row = { k: String, t: String -> com.jeiel85.caduceus.data.model.ChatMessage(k, Role.USER, t) }
+    val transcript = listOf(row("h-1", "PR에 드래프트 나서 머지 안 된 애들 정리해줄 수 있어"), row("h-2", "어디까지 진행됐어"))
+    val shown = BotThread.placeArrivals(transcript, emptyList(), below)
+    assertEquals(listOf("h-1", "h-2", "x-l-b#0#0"), shown.map { it.key })
+    // The user writes, a cron result arrives, then "load older" finds a 12-06 run that is still newer than
+    // the 12-05 conversation: it goes between the transcript and the 09:02 report, not under the new rows.
+    val cron = ThreadBlock("s-new", day("7 09:40:00"), ThreadBlock.Kind.CRON, "CI", listOf(StoredMessage(Role.ASSISTANT, "CI 통과", 0.0)))
+    val typed = BotThread.placeArrivals(shown + row("u-1", "확인했어"), listOf(cron), below)
+    val paged = ThreadBlock("s-1206", day("6 08:00:00"), ThreadBlock.Kind.CRON, "CI", listOf(StoredMessage(Role.ASSISTANT, "CI 실패", 0.0)))
+    assertEquals(
+      listOf("h-1", "h-2", "x-s-1206#0", "x-l-b#0#0", "u-1", "x-s-new#0"),
+      BotThread.placeArrivals(typed, listOf(cron), listOf(paged) + below).map { it.key },
+    )
     // A new conversation (none continued) or one newer than everything: nothing moves.
     assertEquals(listOf(older, newer) to emptyList<ThreadBlock>(), BotThread.aroundLive(listOf(older, newer), null))
     assertTrue(BotThread.aroundLive(listOf(older, newer), day("7 10:00:00")).second.isEmpty())
