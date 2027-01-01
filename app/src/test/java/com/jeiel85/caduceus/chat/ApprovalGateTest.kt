@@ -23,6 +23,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -85,7 +86,8 @@ class ApprovalGateTest {
   }
 
   private fun pass(ms: Long) = rule.mainClock.advanceTimeBy(ms)
-  private fun open() = pass(GateRules.GUARD_MS + 600)
+  /** Long enough to be answered. A screen on which nothing moves any more is drawn again only after what changed was told. */
+  private fun open() { pass(GateRules.GUARD_MS + 600); rule.waitForIdle(); pass(50) }
   private fun tag(t: String) = rule.onNodeWithTag(t)
   private fun SemanticsNodeInteraction.words() = fetchSemanticsNode().config[SemanticsProperties.Text].joinToString("") { it.text }
 
@@ -120,16 +122,19 @@ class ApprovalGateTest {
     show(360.dp, 600.dp, 2f); open()
     assertTrue(tag("command").words().endsWith("line 12 of the script"))
     tag("below").assertIsDisplayed()
-    drag("allow-once"); drag("deny")
+    drag("allow-once"); drag("deny"); toTheEnd()
     tag("below").assertDoesNotExist()
     tag("deny").performClick(); pass(50)
     assertEquals(listOf("r1" to "deny"), answers)
   }
 
+  /** The finger rests before it lifts: a touch on a panel still gliding only stops it. */
+  private fun push() { rule.onRoot().performTouchInput { down(Offset(center.x, height * .8f)); repeat(4) { moveBy(Offset(0f, -60f)) }; advanceEventTime(300); up() }; pass(200) }
+  private fun toTheEnd() { var left = 30; while (rule.onAllNodesWithTag("below").fetchSemanticsNodes().isNotEmpty() && left-- > 0) push() }
   /** Drags the panel up until [t] can be touched. */
   private fun drag(t: String) {
     var left = 30
-    while (!tag(t).isDisplayed() && left-- > 0) { rule.onRoot().performTouchInput { down(Offset(center.x, height * .8f)); repeat(4) { moveBy(Offset(0f, -60f)) }; up() }; pass(200) }
+    while (!tag(t).isDisplayed() && left-- > 0) push()
     tag(t).assertIsDisplayed()
   }
 
@@ -159,22 +164,28 @@ class ApprovalGateTest {
     show()
     for (font in listOf(1f, 1.3f, 2f)) for (command in listOf("rm -rf /data/tmp-build", (1..30).joinToString("\n") { "step_$it" })) for (h in 520..880 step 40) {
       height = h.dp; letters = font; req = req.copy(requestId = "r-$font-$h-${command.length}", command = command); pass(50)
-      try { sameSpot() } catch (e: Throwable) { throw AssertionError("$h dp, letters x$font, ${command.length} letters: ${e.message}", e) }
+      try { sameSpot() } catch (e: Throwable) { throw AssertionError("$h dp, letters x$font, ${command.length} letters: ${e.message} ${where()}", e) }
     }
   }
 
   @Test fun alwaysIsNotAskedBackBeforeDenyIsInSight() {
     show(360.dp, 560.dp, 2f); open()
     drag("allow-always"); tag("deny").assertIsNotDisplayed()
-    tag("allow-always").performTouchInput { click(visibleCentre()) }; open()
+    // Its visible part, which a touch in its middle would miss.
+    val seen = tag("allow-always").getBoundsInRoot()
+    rule.onRoot().performTouchInput { click(Offset(center.x, ((seen.top + seen.bottom) / 2).toPx())) }; open()
     tag("always-sure").assertDoesNotExist(); tag("deny").assertIsDisplayed()
     tag("allow-always").performClick(); open()
     tag("always-sure").assertIsDisplayed(); assertTrue(answers.isEmpty())
   }
 
+  private fun where() = listOf("command", "allow-once", "allow-always", "always-sure", "always-back", "deny", "below").joinToString { t ->
+    runCatching { tag(t).getUnclippedBoundsInRoot().let { "$t ${it.top.value.toInt()}..${it.bottom.value.toInt()}" } }.getOrElse { "no $t" }
+  }
+
   private fun sameSpot() {
     open()
-    drag("deny") // the last one: "always" is right above it
+    toTheEnd(); tag("deny").assertIsDisplayed() // the last one: "always" is right above it
     val first = tag("allow-always").getUnclippedBoundsInRoot()
     tag("allow-always").performClick(); open()
     tag("always-sure").assertIsDisplayed(); tag("deny").assertIsDisplayed()

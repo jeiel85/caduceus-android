@@ -8,8 +8,9 @@ MVVM, single module, Jetpack Compose. `data/` (auth, REST, WS JSON-RPC, SSH tunn
 ## Look (v1.0.0, D-034, D-035; docs/DESIGN.md §6)
 - One object, the staff of light (`ui/staff`, shader in `assets/staff`), and the line it continues as on every screen (`ui/kit/OnRail`). Colours mean something: `you` blue = the user, `agent` green, `rod` gold = the link, `gate` orange = waiting for the user, `bad` red. Say the same in words; show only what the server said.
 - No cards, no floating buttons over lists. Short Korean app text goes through `Words` (lines end between words); app copy is '~해요', store and site text '~습니다'.
-- Approvals (`ui/chat/Gate.kt`) are pinned by `chat/ApprovalGateTest` and `chat/ApprovalLineTest`: the whole command, only what the server offers, "always" in two presses, one answer per request.
+- Approvals (`ui/chat/Gate.kt`) are pinned by `chat/ApprovalGateTest` and `chat/ApprovalLineTest`: the whole command, only what the server offers, "always" in two presses (never in the same place, at any size), one answer per request.
 - Draw any screen without a device: `./gradlew testGithubDebugUnitTest --tests '*ScreensTest' -Pshots=home,approval -Plooks=night,day,big,small,tab,land,en` → `app/build/shots/`. Store pictures `tools/store/make.py`, site `tools/site/make.py` (never edit `docs/index.html` / `en.html` by hand), icon `tools/icon/make.py`, fonts `tools/font/make.py` (a character missing from the cut-down font falls back to the phone's).
+- No device at hand: the CI job "Upgrade on a device" installs the R8 build over the last release on an emulator and uses it (`tools/device/upgrade_check.py`); look at its `device-check` pictures.
 
 ## Channels
 - GitHub build updates itself (`app/src/github/.../update/`, `update.json` on every release, D-012); the Play build only asks Google Play for a newer version and opens the listing (`app/src/play/.../update/`, D-014; no installer, no install permission).

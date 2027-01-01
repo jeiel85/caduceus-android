@@ -1,17 +1,14 @@
 package com.jeiel85.caduceus.ui.chat
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -66,6 +63,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.layout
@@ -271,23 +269,28 @@ private fun Choices(offered: List<String>, open: Boolean, armed: MutableState<St
   val asking = armed.value?.takeIf { it in permissions }
   Column(verticalArrangement = Arrangement.spacedBy(if (tight) 6.dp else 8.dp)) {
     if (permissions.isNotEmpty() && asking == null) Words(stringResource(R.string.gate_how_far), Modifier.padding(top = 2.dp), MaterialTheme.typography.titleSmall, lume.soft)
-    permissions.forEach { p -> if (asking == null || asking == p) key(p) {
-      // The new size at once: nothing moves under the finger while it fades in.
-      AnimatedContent(asking == p, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) using SizeTransform(clip = false) { _, _ -> snap() } }, label = "arm") { sure ->
-        if (sure) AlwaysSure(open, pressed.value, onBack = { armed.value = null }, onSure = { answer(p) })
-        else {
-          var height by remember { mutableStateOf(0) }
-          ReachRow(p, open, tight, Modifier.onSizeChanged { height = it.height }) {
-            // Asked back only from its last place, right above Deny: from there the second step can keep clear of the finger.
-            if (GateRules.reach(p) != Reach.ALWAYS) answer(p) else if (!reveal()) { pressed.value = height; armed.value = p }
-          }
+    permissions.forEach { p ->
+      // The new size at once, only the light comes up slowly: nothing moves under the finger.
+      if (asking == p) Lit { AlwaysSure(open, pressed.value, onBack = { armed.value = null }, onSure = { answer(p) }) }
+      else if (asking == null) key(p) {
+        var height by remember { mutableStateOf(0) }
+        ReachRow(p, open, tight, Modifier.onSizeChanged { height = it.height }) {
+          // Asked back only from its last place, right above Deny: from there the second step can keep clear of the finger.
+          if (GateRules.reach(p) != Reach.ALWAYS) answer(p) else if (!reveal()) { pressed.value = height; armed.value = p }
         }
       }
-    } }
+    }
     if (GateRules.DENY in offered) LightButton(
       stringResource(R.string.approval_deny), { answer(GateRules.DENY) }, Modifier.fillMaxWidth().padding(top = if (tight) 2.dp else 6.dp).testTag("deny"), Tone.QUIET, Icons.Filled.Close, open, if (tight) 48.dp else 54.dp,
     )
   }
+}
+
+@Composable
+private fun Lit(content: @Composable () -> Unit) {
+  val light = remember { Animatable(0f) }
+  LaunchedEffect(Unit) { light.animateTo(1f, tween(180)) }
+  Box(Modifier.graphicsLayer { alpha = light.value }) { content() }
 }
 
 @Composable

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -73,6 +74,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -301,9 +303,11 @@ internal fun TabLine(pager: PagerState, shown: Tab, badge: (Tab) -> Int, onSelec
   // Icon centres in window coordinates.
   val centres = remember { mutableStateListOf(*Array(Tab.entries.size) { Offset.Unspecified }) }
   var origin by remember { mutableStateOf(Offset.Zero) }
-  // Five names share the width of a phone: they grow with the font size up to what fits.
-  val d = LocalDensity.current
-  CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale.coerceAtMost(1.25f))) {
+  // Five names share the width of a phone: they grow with the font size up to what the longest of them leaves room for.
+  val d = LocalDensity.current; val measure = rememberTextMeasurer(); val style = MaterialTheme.typography.labelSmall
+  val names = Tab.entries.map { stringResource(it.label) }
+  val widest = remember(names, style, d.density) { names.maxOf { measure.measure(it, style, maxLines = 1, density = Density(d.density)).size.width } }
+  BoxWithConstraints { CompositionLocalProvider(LocalDensity provides Density(d.density, minOf(d.fontScale, 1.25f, (constraints.maxWidth - 24 * d.density) / names.size / widest))) {
     Row(
       Modifier.fillMaxWidth().background(c.ground).onGloballyPositioned { origin = it.positionInWindow() }
         .drawBehind {
@@ -320,7 +324,7 @@ internal fun TabLine(pager: PagerState, shown: Tab, badge: (Tab) -> Int, onSelec
         }
         .windowInsetsPadding(WindowInsets.navigationBars).selectableGroup().padding(horizontal = 2.dp),
     ) { Tab.entries.forEach { t -> TabItem(t, shown == t, badge(t), { centres[t.ordinal] = it }) { onSelect(t) } } }
-  }
+  } }
 }
 
 @Composable
