@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
@@ -66,12 +67,17 @@ class ApprovalGateTest {
   private var more by mutableStateOf(0)
   private var stops = 0
 
+  private var width by mutableStateOf(411.dp)
+  private var height by mutableStateOf(800.dp)
+  private var letters by mutableStateOf(1f)
+
   private fun show(w: Dp = 411.dp, h: Dp = 800.dp, font: Float = 1f) {
+    width = w; height = h; letters = font
     rule.mainClock.autoAdvance = false
     rule.setContent {
-      CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, font)) {
+      CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, letters)) {
         CaduceusTheme(ThemeMode.DARK) {
-          Box(Modifier.size(w, h), contentAlignment = Alignment.BottomCenter) { ApprovalGate(req, ready, more, Modifier.upTo(.94f), onStop = { stops++ }) { answers += req.requestId to it } }
+          Box(Modifier.size(width, height), contentAlignment = Alignment.BottomCenter) { ApprovalGate(req, ready, more, Modifier.upTo(.94f), onStop = { stops++ }) { answers += req.requestId to it } }
         }
       }
     }
@@ -148,11 +154,30 @@ class ApprovalGateTest {
   @Test fun norUnderALongCommand() { req = req.copy(command = (1..60).joinToString("\n") { "step_$it" }); show(); sameSpot() }
   @Test fun norOnASmallPhoneWithTheLargestText() { show(360.dp, 640.dp, 2f); sameSpot() }
 
+  /** The panel lays itself out in four ways, and the second step can move it from one to another. */
+  @Test fun norAtAnyHeight() {
+    show()
+    for (font in listOf(1f, 1.3f, 2f)) for (command in listOf("rm -rf /data/tmp-build", (1..30).joinToString("\n") { "step_$it" })) for (h in 520..880 step 40) {
+      height = h.dp; letters = font; req = req.copy(requestId = "r-$font-$h-${command.length}", command = command); pass(50)
+      try { sameSpot() } catch (e: Throwable) { throw AssertionError("$h dp, letters x$font, ${command.length} letters: ${e.message}", e) }
+    }
+  }
+
+  @Test fun alwaysIsNotAskedBackBeforeDenyIsInSight() {
+    show(360.dp, 560.dp, 2f); open()
+    drag("allow-always"); tag("deny").assertIsNotDisplayed()
+    tag("allow-always").performTouchInput { click(visibleCentre()) }; open()
+    tag("always-sure").assertDoesNotExist(); tag("deny").assertIsDisplayed()
+    tag("allow-always").performClick(); open()
+    tag("always-sure").assertIsDisplayed(); assertTrue(answers.isEmpty())
+  }
+
   private fun sameSpot() {
     open()
     drag("deny") // the last one: "always" is right above it
     val first = tag("allow-always").getUnclippedBoundsInRoot()
     tag("allow-always").performClick(); open()
+    tag("always-sure").assertIsDisplayed(); tag("deny").assertIsDisplayed()
     val sure = tag("always-sure").getUnclippedBoundsInRoot()
     assertTrue("$first was pressed first, $sure allows", sure.bottom <= first.top + 1.dp || sure.top >= first.bottom - 1.dp)
     rule.onRoot().performTouchInput { click(Offset(center.x, ((first.top + first.bottom) / 2).toPx())) }; open()

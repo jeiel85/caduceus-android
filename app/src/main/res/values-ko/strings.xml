@@ -143,7 +143,9 @@
   <string name="manage_settings">앱 설정</string>
   <string name="manage_settings_desc">서버·테마·언어·정보</string>
   <string name="manage_desktop_only">설정 파일·환경 변수·플러그인·웹훅·모델 공급자는 비밀값을 다루므로 웹 대시보드에서 관리해요.</string>
-  <string name="usage_days">%1$d일</string>
+  <plurals name="usage_days">
+    <item quantity="other">%1$d일</item>
+  </plurals>
   <string name="usage_cost">추정 비용</string>
   <string name="usage_tokens">토큰</string>
   <string name="usage_sessions">세션</string>

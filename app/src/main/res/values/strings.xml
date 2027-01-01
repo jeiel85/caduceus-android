@@ -150,7 +150,10 @@
   <string name="manage_settings">App settings</string>
   <string name="manage_settings_desc">Servers, theme, language, about</string>
   <string name="manage_desktop_only">Config files, environment variables, plugins, webhooks and model providers stay in the web dashboard, where editing secrets is safer.</string>
-  <string name="usage_days">%1$d days</string>
+  <plurals name="usage_days">
+    <item quantity="one">%1$d day</item>
+    <item quantity="other">%1$d days</item>
+  </plurals>
   <string name="usage_cost">Estimated cost</string>
   <string name="usage_tokens">Tokens</string>
   <string name="usage_sessions">Sessions</string>

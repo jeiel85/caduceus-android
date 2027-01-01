@@ -2,8 +2,10 @@ package com.jeiel85.caduceus.ui.chat
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -45,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +55,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -139,8 +143,8 @@ internal fun ApprovalGate(req: ApprovalRequest, ready: Boolean, more: Int, modif
           if (!ready) Words(stringResource(R.string.gate_offline), style = MaterialTheme.typography.bodyMedium, color = lume.gate)
         }
       },
-      command = req.command,
-      choices = { tight -> Choices(req.choices, open, armed, pressed, tight, answer) },
+      command = req.command, end = armed.value != null,
+      choices = { tight, reveal -> Choices(req.choices, open, armed, pressed, tight, reveal, answer) },
     )
   }
 }
@@ -186,7 +190,7 @@ private enum class Fit { OPEN, TIGHT, SCROLLED, ALL }
  * be left, all of it scrolls.
  */
 @Composable
-private fun GateBody(head: @Composable () -> Unit, command: String, choices: @Composable (Boolean) -> Unit) {
+private fun GateBody(head: @Composable () -> Unit, command: String, end: Boolean, choices: @Composable (tight: Boolean, reveal: () -> Boolean) -> Unit) {
   SubcomposeLayout { limits ->
     val free = Constraints(maxWidth = limits.maxWidth); val gap = 14.dp.roundToPx()
     // Copies that are measured and never shown, so they say nothing to a screen reader.
@@ -194,31 +198,36 @@ private fun GateBody(head: @Composable () -> Unit, command: String, choices: @Co
     fun spaced(h: Int) = if (h > 0) h + gap else 0
     val max = if (limits.hasBoundedHeight) limits.maxHeight else Int.MAX_VALUE
     val headH = spaced(height("head?", head)); val commandH = if (command.isEmpty()) 0 else spaced(height("command?") { Command(command, null) })
-    val tightH = height("tight?") { choices(true) }; val left = max - headH - tightH - gap
+    val tightH = height("tight?") { choices(true) { false } }; val left = max - headH - tightH - gap
     val fit = when {
-      headH + commandH + height("choices?") { choices(false) } <= max -> Fit.OPEN
+      headH + commandH + height("choices?") { choices(false) { false } } <= max -> Fit.OPEN
       headH + commandH + tightH <= max -> Fit.TIGHT
       left >= 148.dp.roundToPx() -> Fit.SCROLLED
       else -> Fit.ALL
     }
     val shown = subcompose("shown") {
-      Whole(fit == Fit.ALL) {
+      Whole(fit == Fit.ALL, end) { reveal ->
         if (headH > 0) head()
         if (command.isNotEmpty()) Command(command, if (fit == Fit.SCROLLED) left.toDp() else null)
-        choices(fit == Fit.TIGHT || fit == Fit.SCROLLED)
+        choices(fit == Fit.TIGHT || fit == Fit.SCROLLED, reveal)
       }
     }.map { it.measure(free.copy(maxHeight = if (limits.hasBoundedHeight) max else Constraints.Infinity)) }
     layout(limits.maxWidth, shown.maxOf { it.height }) { shown.forEach { it.place(0, 0) } }
   }
 }
 
-/** The parts under each other. When they [scroll], a line under them says so until the end is reached, since the choices are down there. */
+/**
+ * The parts under each other. When they [scroll], a line under them says so until the end is reached, since the
+ * choices are down there. [end]: a choice was pressed and asks something back, so the end is shown. The parts get
+ * a way to show the end themselves; it says whether there was anything left to show.
+ */
 @Composable
-private fun Whole(scroll: Boolean, parts: @Composable () -> Unit) {
-  if (!scroll) return Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { parts() }
+private fun Whole(scroll: Boolean, end: Boolean, parts: @Composable (reveal: () -> Boolean) -> Unit) {
+  if (!scroll) return Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { parts { false } }
   val at = rememberScrollState(); val scope = rememberCoroutineScope()
+  LaunchedEffect(end) { if (end) { withFrameNanos {}; at.scrollTo(at.maxValue) } }
   Column {
-    Column(Modifier.weight(1f, fill = false).verticalScroll(at), verticalArrangement = Arrangement.spacedBy(14.dp)) { parts() }
+    Column(Modifier.weight(1f, fill = false).verticalScroll(at), verticalArrangement = Arrangement.spacedBy(14.dp)) { parts { at.canScrollForward.also { if (it) scope.launch { at.animateScrollTo(at.maxValue) } } } }
     if (at.canScrollForward) MoreBelow(stringResource(R.string.gate_below), Modifier.testTag("below").clickable { scope.launch { at.animateScrollTo(at.value + at.viewportSize * 4 / 5) } })
   }
 }
@@ -256,19 +265,25 @@ private fun Command(command: String, room: androidx.compose.ui.unit.Dp?) {
 
 /** What can be answered. [tight]: closer together, to leave the room to a long command. */
 @Composable
-private fun Choices(offered: List<String>, open: Boolean, armed: MutableState<String?>, pressed: MutableState<Int>, tight: Boolean, answer: (String) -> Unit) {
+private fun Choices(offered: List<String>, open: Boolean, armed: MutableState<String?>, pressed: MutableState<Int>, tight: Boolean, reveal: () -> Boolean, answer: (String) -> Unit) {
   val permissions = GateRules.permissions(offered)
+  // While one of them asks "sure?", it has the place of them all: the panel keeps its size and the command its room.
+  val asking = armed.value?.takeIf { it in permissions }
   Column(verticalArrangement = Arrangement.spacedBy(if (tight) 6.dp else 8.dp)) {
-    if (permissions.isNotEmpty()) Words(stringResource(R.string.gate_how_far), Modifier.padding(top = 2.dp), MaterialTheme.typography.titleSmall, lume.soft)
-    permissions.forEach { p ->
-      AnimatedContent(armed.value == p, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "arm") { sure ->
+    if (permissions.isNotEmpty() && asking == null) Words(stringResource(R.string.gate_how_far), Modifier.padding(top = 2.dp), MaterialTheme.typography.titleSmall, lume.soft)
+    permissions.forEach { p -> if (asking == null || asking == p) key(p) {
+      // The new size at once: nothing moves under the finger while it fades in.
+      AnimatedContent(asking == p, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) using SizeTransform(clip = false) { _, _ -> snap() } }, label = "arm") { sure ->
         if (sure) AlwaysSure(open, pressed.value, onBack = { armed.value = null }, onSure = { answer(p) })
         else {
           var height by remember { mutableStateOf(0) }
-          ReachRow(p, open, tight, Modifier.onSizeChanged { height = it.height }) { if (GateRules.reach(p) == Reach.ALWAYS) { pressed.value = height; armed.value = p } else answer(p) }
+          ReachRow(p, open, tight, Modifier.onSizeChanged { height = it.height }) {
+            // Asked back only from its last place, right above Deny: from there the second step can keep clear of the finger.
+            if (GateRules.reach(p) != Reach.ALWAYS) answer(p) else if (!reveal()) { pressed.value = height; armed.value = p }
+          }
         }
       }
-    }
+    } }
     if (GateRules.DENY in offered) LightButton(
       stringResource(R.string.approval_deny), { answer(GateRules.DENY) }, Modifier.fillMaxWidth().padding(top = if (tight) 2.dp else 6.dp).testTag("deny"), Tone.QUIET, Icons.Filled.Close, open, if (tight) 48.dp else 54.dp,
     )

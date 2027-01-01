@@ -180,7 +180,7 @@ private val SIDE = 20.dp
 fun UsageContent(usage: Usage?, days: Int, onDays: (Int) -> Unit) {
   val c = lume
   LazyColumn(contentPadding = PaddingValues(start = SIDE, end = SIDE, top = 6.dp, bottom = 28.dp), modifier = Modifier.fillMaxSize()) {
-    item { FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { listOf(1, 7, 30).forEach { d -> Pick(stringResource(R.string.usage_days, d), days == d, { onDays(d) }) } } }
+    item { FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { listOf(1, 7, 30).forEach { d -> Pick(pluralStringResource(R.plurals.usage_days, d, d), days == d, { onDays(d) }) } } }
     val u = usage ?: return@LazyColumn
     item {
       Column(Modifier.padding(top = 22.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
