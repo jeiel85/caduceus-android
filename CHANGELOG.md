@@ -1,5 +1,28 @@
 # Changelog
 
+## v1.0.0 - 2027-01-01
+
+Every screen is new. Saved servers, passwords, pinned chats, notification history and settings carry over when you update.
+
+**The staff of light**
+- The home screen and every conversation show one staff of light that acts out what the agent is doing: at rest, thinking, running a tool, writing, waiting for you, or cut off. It shows only what your server said. When the app does not know, the staff is dim and the text says so (D-034).
+- While a reply is being written, light runs along the thread beside the words. At rest it stays in the background.
+
+**Approvals**
+- An approval takes the place of the message box, so it is on screen wherever you have scrolled. Folded, it stays as one line.
+- The whole command is always shown. A long one scrolls inside the panel, and the panel says that there is more.
+- The three permissions now look as different as they are: a point of light for once, a stretch with an end for this conversation, a line that leaves the panel for always. "Always" needs a second press.
+- Fix: when two tools asked for approval at the same time, the second request replaced the first on screen, and the agent kept waiting for an answer you could no longer give. Requests now wait in line.
+- Fix: an answer pressed while the connection was down was lost. The buttons are now off until the connection is back, and the panel says why.
+- A panel that has just appeared takes no tap for the first 0.45 seconds, so a tap meant for something else answers nothing.
+
+**Everything else**
+- Home puts what waits for you first: tasks that need an answer, pairing requests, failed automations.
+- New conversation and new task moved from a floating button to the title bar, so nothing covers the end of a list.
+- Chats, tasks, automations, management pages, settings, the notification center, connection setup and the app lock are redrawn in the same light, in dark and light themes.
+- New app icon, and the app's own typeface (Pretendard and JetBrains Mono, SIL Open Font License 1.1).
+- Works down to 360 dp wide screens and up to 200% font size.
+
 ## v0.19.1 - 2026-12-07
 
 - Fix: a bot's conversation keeps time order when the conversation you continue is older than what came after it. An alert or cron result sent after your last message there used to appear above that conversation, so days-old messages sat at the bottom, under this morning's alert. Now it appears below them, right above the message box, as in Telegram (D-033).

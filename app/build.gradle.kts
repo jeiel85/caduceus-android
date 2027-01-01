@@ -50,8 +50,8 @@ android {
     applicationId = "com.jeiel85.caduceus"
     minSdk = 26
     targetSdk = 36
-    versionCode = 40
-    versionName = "0.19.1"
+    versionCode = 41
+    versionName = "1.0.0"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
@@ -118,7 +118,19 @@ android {
     compose = true
     buildConfig = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      all { t ->
+        t.maxHeapSize = "1400m"
+        // Screen pictures (src/test/.../screens/Shots.kt): ./gradlew testGithubDebugUnitTest --tests '*ScreensTest' -Pshots=chat,approval -Plooks=night,day
+        t.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+        listOf("shots", "looks").forEach { k -> providers.gradleProperty(k).orNull?.let { v -> t.systemProperty(k, v); t.testLogging.showStandardStreams = true; t.outputs.upToDateWhen { false } } }
+        t.systemProperty("shots.dir", layout.buildDirectory.dir("shots").get().asFile.path)
+        t.systemProperty("shots.stills", layout.buildDirectory.dir("stills").get().asFile.path)
+      }
+    }
+  }
   packaging {
     resources.excludes += listOf("META-INF/versions/9/OSGI-INF/MANIFEST.MF", "META-INF/DEPENDENCIES")
   }

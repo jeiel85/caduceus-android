@@ -4,19 +4,25 @@ import android.app.Activity
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.SharedPreferences
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
+import android.os.CancellationSignal
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,16 +32,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import android.hardware.biometrics.BiometricManager
-import android.hardware.biometrics.BiometricPrompt
-import android.os.CancellationSignal
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import com.jeiel85.caduceus.R
 import com.jeiel85.caduceus.container
-import com.jeiel85.caduceus.ui.components.BrandMark
+import com.jeiel85.caduceus.ui.kit.LightButton
+import com.jeiel85.caduceus.ui.kit.SwitchRow
+import com.jeiel85.caduceus.ui.kit.Words
+import com.jeiel85.caduceus.ui.staff.AgentState
+import com.jeiel85.caduceus.ui.staff.Mood
+import com.jeiel85.caduceus.ui.staff.Staff
+import com.jeiel85.caduceus.ui.theme.lume
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -154,13 +162,13 @@ fun LockScreen(lock: AppLock) {
     onPauseOrDispose { }
   }
   BackHandler { activity?.moveTaskToBack(true) }
-  Column(
-    Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-  ) {
-    BrandMark(size = 88.dp)
-    Text(stringResource(R.string.lock_locked), style = MaterialTheme.typography.titleMedium)
-    Button(onClick = { ask() }) { Text(stringResource(R.string.lock_unlock)) }
+  val c = lume
+  Column(Modifier.fillMaxSize().background(c.ground).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+    Staff(AgentState(Mood.UNKNOWN), Modifier.fillMaxWidth().height(420.dp))
+    Column(Modifier.padding(horizontal = 32.dp).padding(bottom = 48.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
+      Words(stringResource(R.string.lock_locked), style = MaterialTheme.typography.headlineMedium, align = TextAlign.Center, title = true)
+      LightButton(stringResource(R.string.lock_unlock), { ask() }, Modifier.widthIn(min = 200.dp))
+    }
   }
 }
 
@@ -175,9 +183,9 @@ fun AppLockSetting() {
   // Back from the system settings, where a screen lock may just have been set.
   LifecycleResumeEffect(Unit) { available = AppLock.available(context); onPauseOrDispose { } }
   val unlock = rememberUnlock(stringResource(R.string.lock_prompt))
-  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-    Text(stringResource(R.string.lock_title), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-    Switch(on, { want ->
+  SwitchRow(
+    stringResource(R.string.lock_title), on,
+    { want ->
       if (!want) {
         lock.enabled = false; on = false
         activity?.let { AppLock.applyTo(it, false) }
@@ -187,10 +195,7 @@ fun AppLockSetting() {
           activity?.let { AppLock.applyTo(it, true) }
         }
       }
-    }, enabled = on || available)
-  }
-  Text(
-    stringResource(if (!available && !on) R.string.lock_unavailable else R.string.lock_caption),
-    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    },
+    body = stringResource(if (!available && !on) R.string.lock_unavailable else R.string.lock_caption), enabled = on || available,
   )
 }

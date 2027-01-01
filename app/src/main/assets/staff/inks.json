@@ -1,0 +1,4 @@
+{
+  "night": {"ground": "0A0D13", "haze": "121A2C", "rod": "FFD9A0", "you": "7F9BFF", "agent": "4FE3C1", "gate": "FF6B35"},
+  "day":   {"ground": "F1F4F8", "haze": "869FD8", "rod": "FFF0D2", "you": "4A64F0", "agent": "009A80", "gate": "F2542D"}
+}

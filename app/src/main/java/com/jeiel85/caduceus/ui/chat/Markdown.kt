@@ -167,25 +167,32 @@ object MarkdownParser {
 }
 
 @Composable
-fun MarkdownText(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurface) {
+fun MarkdownText(
+  text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurface,
+  /** The reply is being written: the rail's light reaches the last word (ui/chat/WritingLight.kt). */
+  writing: Boolean = false,
+) {
   val blocks = remember(text) { MarkdownParser.parse(text) }
   val codeBg = MaterialTheme.colorScheme.surfaceContainerHighest
   val link = MaterialTheme.colorScheme.primary
+  val light = rememberWritingLight(writing)
   val body = MaterialTheme.typography.bodyLarge.copy(color = color)
   SelectionContainer(modifier) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      blocks.forEach { b ->
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      blocks.forEachIndexed { at, b ->
+        val last = light != null && at == blocks.lastIndex
         when (b) {
           is MdBlock.Heading -> Text(
             MarkdownParser.inline(b.text, codeBg, link),
             style = when (b.level) { 1 -> MaterialTheme.typography.titleLarge; 2 -> MaterialTheme.typography.titleMedium; else -> MaterialTheme.typography.titleSmall }.copy(color = color),
           )
-          is MdBlock.Paragraph -> Text(MarkdownParser.inline(b.text, codeBg, link), style = body)
-          is MdBlock.Bullet -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          is MdBlock.Paragraph -> Text(MarkdownParser.inline(b.text, codeBg, link), if (last) light!!.on(0.dp) else Modifier, style = body, onTextLayout = { if (last) light!!.laid(it) })
+          is MdBlock.Bullet -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             b.items.forEachIndexed { idx, item ->
               Row {
-                Text(if (b.ordered) "${idx + 1}." else "•", style = body.copy(color = MaterialTheme.colorScheme.primary), modifier = Modifier.width(22.dp))
-                Text(MarkdownParser.inline(item, codeBg, link), style = body)
+                val end = last && idx == b.items.lastIndex
+                Text(if (b.ordered) "${idx + 1}." else "•", style = body.copy(color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold), modifier = Modifier.width(if (b.items.size > 9 && b.ordered) 30.dp else 22.dp))
+                Text(MarkdownParser.inline(item, codeBg, link), if (end) light!!.on(if (b.items.size > 9 && b.ordered) 30.dp else 22.dp) else Modifier, style = body, onTextLayout = { if (end) light!!.laid(it) })
               }
             }
           }

@@ -46,6 +46,8 @@ data class ChatUiState(
   val thinking: Boolean = false,
   val status: String? = null,
   val approval: ApprovalRequest? = null,
+  /** Approvals that came while [approval] was still unanswered, oldest first (tools can run side by side). */
+  val approvalsBehind: List<ApprovalRequest> = emptyList(),
   val clarify: ClarifyRequest? = null,
   val connecting: Boolean = true,
   val reconnecting: Boolean = false,
@@ -66,6 +68,27 @@ data class ChatUiState(
   /** The model sheet (docs/DECISIONS.md D-028). */
   val picker: ModelPickerState = ModelPickerState(),
 )
+
+/** The approvals of a chat as a line: one is asked at a time and none is dropped for a newer one. */
+internal object ApprovalLine {
+  /** [req] joins at the end; one already known (a reconnect repeats it) keeps its place with its new words. */
+  fun joined(s: ChatUiState, req: ApprovalRequest): ChatUiState = when {
+    s.approval == null || s.approval.requestId == req.requestId -> s.copy(approval = req)
+    s.approvalsBehind.any { it.requestId == req.requestId } -> s.copy(approvalsBehind = s.approvalsBehind.map { if (it.requestId == req.requestId) req else it })
+    else -> s.copy(approvalsBehind = s.approvalsBehind + req)
+  }
+
+  /** [id] was answered or taken back: the next in line moves up when it was the one being asked. */
+  fun without(s: ChatUiState, id: String): ChatUiState = kept(s) { it != id }
+
+  /** Only those the server still waits for. */
+  fun kept(s: ChatUiState, keep: (String) -> Boolean): ChatUiState {
+    val line = all(s).filter { keep(it.requestId) }
+    return s.copy(approval = line.firstOrNull(), approvalsBehind = line.drop(1))
+  }
+
+  fun all(s: ChatUiState): List<ApprovalRequest> = listOfNotNull(s.approval) + s.approvalsBehind
+}
 
 /** A user's pick made outside the chat screen — from a notification action. */
 data class InputAction(val requestId: String, val choice: String)
@@ -128,7 +151,7 @@ class ChatViewModel(
   init {
     viewModelScope.launch { open(initial = true) }
     viewModelScope.launch {
-      actions.collect { a -> if (_state.value.approval?.requestId == a.requestId) answerApproval(a.choice) }
+      actions.collect { a -> if (ApprovalLine.all(_state.value).any { it.requestId == a.requestId }) answerApproval(a.requestId, a.choice) }
     }
     viewModelScope.launch {
       // Back in the app: the cards are on screen, so the notifications are no longer needed.
@@ -142,7 +165,7 @@ class ChatViewModel(
     }
   }
 
-  private fun pendingRequestIds() = listOfNotNull(_state.value.approval?.requestId, _state.value.clarify?.requestId)
+  private fun pendingRequestIds() = ApprovalLine.all(_state.value).map { it.requestId } + listOfNotNull(_state.value.clarify?.requestId)
 
   private suspend fun open(initial: Boolean) {
     if (opening) return
@@ -184,6 +207,12 @@ class ChatViewModel(
         )
       }
       // Questions still waiting from before a reconnect come back with the resume (tui_gateway/server_requests.py).
+      // What is not among them was answered elsewhere or ran out of time meanwhile: it is no longer asked.
+      res.optJSONArray("open_requests")?.let { open ->
+        val ids = open.objectsOrEmpty().map { it.opt("id").toString() }.toSet()
+        pendingRequestIds().filter { it !in ids }.forEach { alerts?.clear(it) }
+        _state.update { st -> ApprovalLine.kept(st) { it in ids }.copy(clarify = st.clarify?.takeIf { it.requestId in ids }) }
+      }
       res.optJSONArray("open_requests").objectsOrEmpty().forEach { r ->
         onServerRequest(ServerRequest(r.opt("id").toString(), r.optString("method"), r.optJSONObject("params") ?: JSONObject()))
       }
@@ -503,10 +532,13 @@ class ChatViewModel(
   }
 
   fun answerApproval(choice: String) {
-    val req = _state.value.approval ?: return
-    socket?.respond(req.requestId, JSONObject().put("choice", choice))
-    alerts?.clear(req.requestId)
-    _state.update { it.copy(approval = null) }
+    answerApproval(_state.value.approval?.requestId ?: return, choice)
+  }
+
+  private fun answerApproval(requestId: String, choice: String) {
+    socket?.respond(requestId, JSONObject().put("choice", choice))
+    alerts?.clear(requestId)
+    _state.update { ApprovalLine.without(it, requestId) }
   }
 
   /** [answers]: qid → the chosen text (single) or list of texts (multi-select); a missing qid is skipped. */
@@ -542,7 +574,7 @@ class ChatViewModel(
           description = req.params.optString("description").ifEmpty { req.params.optString("label") },
           choices = choices,
         )
-        _state.update { it.copy(approval = approval) }
+        _state.update { ApprovalLine.joined(it, approval) }
         if (!foreground.value) alerts?.approval(approval, _state.value.title)
       }
       "clarify" -> {
@@ -607,10 +639,7 @@ class ChatViewModel(
         val id = p.optString("id")
         alerts?.clear(id)
         _state.update { st ->
-          st.copy(
-            approval = st.approval?.takeUnless { it.requestId == id },
-            clarify = st.clarify?.takeUnless { it.requestId == id },
-          )
+          ApprovalLine.without(st, id).copy(clarify = st.clarify?.takeUnless { it.requestId == id })
         }
       }
       "error" -> {

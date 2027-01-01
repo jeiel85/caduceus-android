@@ -85,9 +85,9 @@
   <string name="chat_link_gap">Lost the server at %1$s, back at %2$s.</string>
   <string name="chat_link_gap_interrupted">Lost the server at %1$s, back at %2$s. The reply being written may have been cut off.</string>
   <string name="chat_empty_hint">Ask anything. Your agent runs on your server with its own tools, skills and memory.</string>
-  <string name="approval_title">Approval needed</string>
+  <string name="approval_title">Waiting for your OK</string>
   <string name="approval_once">Allow once</string>
-  <string name="approval_session">Allow for session</string>
+  <string name="approval_session">Allow for this chat</string>
   <string name="approval_always">Always allow</string>
   <string name="approval_deny">Deny</string>
 
@@ -532,4 +532,43 @@
   <string name="effort_xhigh">Very high</string>
   <string name="export_menu">Share the conversation</string>
   <string name="export_you">Me</string>
+  <string name="gate_how_far">How far should this go?</string>
+  <string name="gate_once_hint">Runs this command one time.</string>
+  <string name="gate_session_hint">Commands of this kind are not asked about again in this chat.</string>
+  <string name="gate_always_hint">Commands of this kind are not asked about in any chat of this agent.</string>
+  <string name="gate_always_title">Run these without asking from now on?</string>
+  <string name="gate_always_warn">This is written to the agent\'s config.yaml. To undo it, edit command_allowlist on the server.</string>
+  <string name="gate_back">Go back</string>
+  <string name="gate_offline">The link to the server is down. You can choose once it is back.</string>
+  <string name="gate_command_more">There is more of this command. Scroll to read all of it.</string>
+  <string name="gate_command_end">End of the command.</string>
+  <string name="gate_fold">Fold and read the chat</string>
+  <string name="gate_unfold">Unfold</string>
+  <plurals name="gate_more"><item quantity="one">%1$d more is waiting behind this</item><item quantity="other">%1$d more are waiting behind this</item></plurals>
+  <string name="chat_mood_lost">Link down</string>
+  <string name="chat_mood_tool">Using %1$s</string>
+  <string name="chat_mood_writing">Writing</string>
+  <string name="chat_tool_running">Running</string>
+  <plurals name="chat_tools_before"><item quantity="one">Show %1$d earlier tool</item><item quantity="other">Show %1$d earlier tools</item></plurals>
+  <string name="home_waiting">Waiting for you</string>
+  <string name="home_said_linked">Linked to your server</string>
+  <string name="home_said_linking">Linking to the server</string>
+  <string name="home_said_down">The server is out of reach</string>
+  <string name="home_said_unknown">The server has not told its state yet</string>
+  <string name="home_said_stopped">The gateway is not running</string>
+  <string name="home_cron_counts_short">%1$d on · %2$d paused</string>
+  <plurals name="home_said_working"><item quantity="one">%1$d task is running</item><item quantity="other">%1$d tasks are running</item></plurals>
+  <plurals name="home_tasks"><item quantity="one">%1$d task is waiting for your answer</item><item quantity="other">%1$d tasks are waiting for your answer</item></plurals>
+  <plurals name="home_cron_failed"><item quantity="one">%1$d automation failed</item><item quantity="other">%1$d automations failed</item></plurals>
+  <string name="chats_rename_label">Conversation name</string>
+  <string name="chats_none_found">No conversation found</string>
+  <string name="chats_search_clear">Clear the search</string>
+  <string name="cron_empty_hint">Ask the agent in a chat to do something on a schedule, and it shows up here</string>
+  <string name="nav_waiting">%1$d waiting</string>
+  <string name="tasks_detail_title">Task</string>
+  <string name="connect_by_hand">Enter it by hand</string>
+  <string name="proxy_field">Headers, one per line</string>
+  <string name="secret_show">Show</string>
+  <string name="secret_hide">Hide</string>
+  <string name="settings_fonts">Font licences</string>
 </resources>

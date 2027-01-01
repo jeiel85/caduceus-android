@@ -2,33 +2,30 @@ package com.jeiel85.caduceus.ui.notify
 
 import android.content.Context
 import android.text.format.DateUtils
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -39,16 +36,28 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jeiel85.caduceus.R
 import com.jeiel85.caduceus.container
-import com.jeiel85.caduceus.ui.components.GlassCard
 import com.jeiel85.caduceus.ui.components.SwipeRow
+import com.jeiel85.caduceus.ui.kit.Ask
+import com.jeiel85.caduceus.ui.kit.Note
+import com.jeiel85.caduceus.ui.kit.OnRail
+import com.jeiel85.caduceus.ui.kit.TextAction
+import com.jeiel85.caduceus.ui.kit.TopLine
+import com.jeiel85.caduceus.ui.kit.Words
+import com.jeiel85.caduceus.ui.staff.AgentState
+import com.jeiel85.caduceus.ui.staff.Mood
+import com.jeiel85.caduceus.ui.staff.Rail
+import com.jeiel85.caduceus.ui.staff.RailEdge
+import com.jeiel85.caduceus.ui.staff.StaffMark
+import com.jeiel85.caduceus.ui.theme.lume
 
 /**
  * Notification center: the "agent finished" alerts this phone recorded ([AlertHistory]), newest
@@ -67,84 +76,50 @@ fun NotificationCenterScreen(onBack: () -> Unit, canOpen: (OpenChat) -> Boolean,
   LaunchedEffect(Unit) { history.markAllRead() }
   DisposableEffect(Unit) { onDispose { history.markAllRead() } }
 
-  Scaffold(
-    topBar = {
-      CenterAlignedTopAppBar(
-        title = { Text(stringResource(R.string.center_title), style = MaterialTheme.typography.titleLarge) },
-        navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) } },
-        actions = { if (entries.isNotEmpty()) TextButton(onClick = { confirmClear = true }) { Text(stringResource(R.string.center_clear)) } },
-        colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-      )
-    },
-  ) { pad ->
-    if (entries.isEmpty()) {
-      Column(
-        Modifier.padding(pad).fillMaxSize().padding(32.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
-      ) {
-        Icon(Icons.Filled.Notifications, null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(40.dp))
-        Text(stringResource(R.string.center_empty_title), style = MaterialTheme.typography.titleMedium)
-        Text(stringResource(R.string.center_empty_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      }
-    } else {
-      LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        items(entries, key = { it.id }) { e ->
-          // A single alert goes without asking; "Clear all" asks.
-          SwipeRow(onSwiped = { history.remove(e.id) }) {
-            AlertRow(e, unread = e.atMs > seenBefore, open = e.openChat()?.takeIf(canOpen), onOpen = onOpen)
+  val c = lume
+  Column(Modifier.fillMaxSize().background(c.ground)) {
+    TopLine(stringResource(R.string.center_title), onBack = onBack) { if (entries.isNotEmpty()) TextAction(stringResource(R.string.center_clear), { confirmClear = true }) }
+    Box(Modifier.weight(1f).fillMaxWidth()) {
+      if (entries.isEmpty()) Note(stringResource(R.string.center_empty_title), stringResource(R.string.center_empty_body), Modifier.align(Alignment.Center), mark = { StaffMark(AgentState(Mood.REST), 72.dp) })
+      else {
+        Rail()
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp)) {
+          items(entries, key = { it.id }) { e ->
+            // A single alert goes without asking; "Clear all" asks.
+            SwipeRow(onSwiped = { history.remove(e.id) }) { AlertRow(e, unread = e.atMs > seenBefore, open = e.openChat()?.takeIf(canOpen), onOpen = onOpen) }
           }
-        }
-        item {
-          Text(
-            stringResource(R.string.center_retention), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
-          )
+          item { Words(stringResource(R.string.center_retention), Modifier.padding(start = RailEdge, end = 20.dp, top = 14.dp, bottom = 8.dp), MaterialTheme.typography.labelSmall, c.faint) }
         }
       }
     }
   }
-
-  if (confirmClear) {
-    AlertDialog(
-      onDismissRequest = { confirmClear = false },
-      text = { Text(stringResource(R.string.center_clear_confirm)) },
-      confirmButton = { TextButton(onClick = { confirmClear = false; history.clear() }) { Text(stringResource(R.string.center_clear)) } },
-      dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.action_cancel)) } },
-    )
-  }
+  if (confirmClear) Ask(stringResource(R.string.center_clear_confirm), stringResource(R.string.center_clear), { confirmClear = false }, bad = true) { confirmClear = false; history.clear() }
 }
 
 @Composable
 private fun AlertRow(e: AlertEntry, unread: Boolean, open: OpenChat?, onOpen: (OpenChat) -> Unit) {
   val context = LocalContext.current
   var expanded by rememberSaveable(e.id) { mutableStateOf(false) }
-  GlassCard(Modifier.fillMaxWidth().clickable { expanded = !expanded }) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+  val c = lume; val ink = if (e.failed) c.bad else if (unread) c.agent else c.faint
+  OnRail(ink, at = 24.dp, hollow = !unread, size = if (unread) 11.dp else 8.dp) {
+    Column(
+      Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp)).clickable { expanded = !expanded }.padding(top = 12.dp, bottom = if (open != null) 2.dp else 12.dp, end = 20.dp),
+      verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         val kind = stringResource(
           when (e.kind) { AlertEntry.KIND_REPLY -> R.string.center_kind_reply; AlertEntry.KIND_CRON -> R.string.center_kind_cron; else -> R.string.center_kind_push },
         )
         Text(
           listOf(kind, e.source).filter { it.isNotBlank() }.joinToString(" · "), Modifier.weight(1f),
-          style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+          style = MaterialTheme.typography.labelMedium, color = c.soft, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
-        if (unread) {
-          Badge(containerColor = MaterialTheme.colorScheme.primary) { Text(stringResource(R.string.center_new)) }
-          Spacer(Modifier.size(6.dp))
-        }
-        Text(eventTime(context, e.atMs), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+        if (unread) Text(stringResource(R.string.center_new), Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.labelMedium, color = c.agent)
+        Text(eventTime(context, e.atMs), style = MaterialTheme.typography.labelSmall, color = c.soft)
       }
-      Text(
-        e.title, style = MaterialTheme.typography.titleSmall, fontWeight = if (unread) FontWeight.Bold else FontWeight.SemiBold,
-        color = if (e.failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-      )
-      if (e.body.isNotBlank()) {
-        Text(
-          e.body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-          maxLines = if (expanded) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis,
-        )
-      }
-      open?.let { o -> TextButton(onClick = { onOpen(o) }, modifier = Modifier.padding(top = 2.dp)) { Text(stringResource(R.string.center_open_chat)) } }
+      Text(e.title, style = MaterialTheme.typography.titleMedium, color = if (e.failed) c.bad else c.ink)
+      if (e.body.isNotBlank()) Words(e.body, style = MaterialTheme.typography.bodyMedium, color = c.soft, maxLines = if (expanded) Int.MAX_VALUE else 4)
+      open?.let { o -> TextAction(stringResource(R.string.center_open_chat), { onOpen(o) }, Modifier.offset(x = (-14).dp)) }
     }
   }
 }
@@ -164,8 +139,13 @@ fun NotificationCenterButton(onClick: () -> Unit) {
   val lastSeen by history.lastSeenMs.collectAsStateWithLifecycle()
   val unread = AlertHistoryLog.unreadCount(entries, lastSeen)
   val label = if (unread > 0) stringResource(R.string.center_unread, unread) else stringResource(R.string.center_title)
+  val c = lume
   IconButton(onClick = onClick) {
-    if (unread > 0) BadgedBox(badge = { Badge { Text(if (unread > 99) "99+" else "$unread") } }) { Icon(Icons.Filled.Notifications, label) }
-    else Icon(Icons.Filled.Notifications, label)
+    Box {
+      Icon(Icons.Filled.Notifications, label, tint = c.ink)
+      if (unread > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 9.dp, y = (-7).dp).clip(CircleShape).background(c.agent).widthIn(min = 18.dp).padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {
+        Text(if (unread > 99) "99+" else "$unread", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.labelSmall, color = c.ground)
+      }
+    }
   }
 }

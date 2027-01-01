@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,51 +25,39 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.ChatBubbleOutline
-import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material.icons.filled.ViewKanban
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import com.jeiel85.caduceus.ui.InnerSwipeGuard
-import com.jeiel85.caduceus.ui.KeepSidewaysDrag
-import kotlinx.coroutines.flow.drop
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -74,11 +65,27 @@ import com.jeiel85.caduceus.R
 import com.jeiel85.caduceus.data.model.KanbanStatus
 import com.jeiel85.caduceus.data.model.KanbanTask
 import com.jeiel85.caduceus.data.model.Profile
-import com.jeiel85.caduceus.ui.components.SectionTitle
+import com.jeiel85.caduceus.ui.InnerSwipeGuard
+import com.jeiel85.caduceus.ui.KeepSidewaysDrag
 import com.jeiel85.caduceus.ui.components.SkeletonList
 import com.jeiel85.caduceus.ui.components.pressScale
 import com.jeiel85.caduceus.ui.components.rememberHaptics
 import com.jeiel85.caduceus.ui.home.BotAvatar
+import com.jeiel85.caduceus.ui.kit.Field
+import com.jeiel85.caduceus.ui.kit.LightButton
+import com.jeiel85.caduceus.ui.kit.Note
+import com.jeiel85.caduceus.ui.kit.OnRail
+import com.jeiel85.caduceus.ui.kit.PartTitle
+import com.jeiel85.caduceus.ui.kit.Pick
+import com.jeiel85.caduceus.ui.kit.TextAction
+import com.jeiel85.caduceus.ui.kit.Words
+import com.jeiel85.caduceus.ui.staff.AgentState
+import com.jeiel85.caduceus.ui.staff.Mood
+import com.jeiel85.caduceus.ui.staff.Rail
+import com.jeiel85.caduceus.ui.staff.RailEdge
+import com.jeiel85.caduceus.ui.staff.StaffMark
+import com.jeiel85.caduceus.ui.theme.lume
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /** The Tasks tab (docs/DESIGN.md §3.9): four groups, each a list, or the server's columns; both page sideways. */
@@ -115,24 +122,18 @@ fun KanbanScreen(
     LaunchedEffect(boardView, selected) { chips.animateScrollToItem((selected - 1).coerceAtLeast(0)) }
     LazyRow(
       Modifier.fillMaxWidth().nestedScroll(KeepSidewaysDrag), state = chips,
-      horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
     ) {
       if (boardView) {
         // One chip per server column; a tap jumps straight to it.
         items(columns.size) { i ->
           val (status, cards) = columns[i]
-          FilterChip(
-            selected = pager.currentPage == i, onClick = { scope.launch { pager.animateScrollToPage(i) } },
-            label = { Text("${columnLabel(status)} ${cards.size}") },
-          )
+          Pick(columnLabel(status), pager.currentPage == i, { scope.launch { pager.animateScrollToPage(i) } }, count = cards.size)
         }
       } else {
         items(TaskGroup.entries, key = { it.name }) { g ->
           val n = KanbanRules.count(tasks, g)
-          FilterChip(
-            selected = groups.targetPage == g.ordinal, onClick = { onGroup(g) },
-            label = { Text(if (n > 0 && g != TaskGroup.DONE) "${groupLabel(g)} $n" else groupLabel(g)) },
-          )
+          Pick(groupLabel(g), groups.targetPage == g.ordinal, { onGroup(g) }, count = n.takeIf { g != TaskGroup.DONE })
         }
       }
     }
@@ -151,17 +152,13 @@ fun KanbanScreen(
   }
 }
 
-/** Words in the middle of the page (above the New task button); a list, so pulling down still refreshes. */
+/** Words in the middle of the page; a list, so pulling down still refreshes. */
 @Composable
-private fun Message(text: String, icon: ImageVector = Icons.Filled.ViewKanban) {
-  LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 32.dp, end = 32.dp, bottom = 96.dp)) {
+private fun Message(text: String) {
+  LazyColumn(Modifier.fillMaxSize()) {
     item {
-      Column(
-        Modifier.fillParentMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
-      ) {
-        Icon(icon, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.outline)
-        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+      Column(Modifier.fillParentMaxHeight().fillMaxWidth(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Note(text, null, mark = { StaffMark(AgentState(Mood.REST), 52.dp) })
       }
     }
   }
@@ -173,7 +170,7 @@ fun BoardViewButton(boardView: Boolean, onChange: (Boolean) -> Unit) {
   IconButton(onClick = { onChange(!boardView) }) {
     Icon(
       if (boardView) Icons.AutoMirrored.Filled.ViewList else Icons.Filled.ViewKanban,
-      stringResource(if (boardView) R.string.tasks_view_list else R.string.tasks_view_board),
+      stringResource(if (boardView) R.string.tasks_view_list else R.string.tasks_view_board), tint = lume.ink,
     )
   }
 }
@@ -182,14 +179,16 @@ fun BoardViewButton(boardView: Boolean, onChange: (Boolean) -> Unit) {
 private fun GroupList(tasks: List<KanbanTask>, group: TaskGroup, profiles: List<Profile>, onOpen: (KanbanTask) -> Unit) {
   val sections = KanbanRules.sections(tasks, group)
   if (sections.isEmpty()) {
-    if (group == TaskGroup.NEEDS_YOU) Message(stringResource(R.string.tasks_empty_needs_you), Icons.Filled.TaskAlt)
-    else Message(stringResource(R.string.tasks_empty_group), Icons.Filled.Inbox)
+    Message(stringResource(if (group == TaskGroup.NEEDS_YOU) R.string.tasks_empty_needs_you else R.string.tasks_empty_group))
     return
   }
-  LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-    sections.forEach { (section, cards) ->
-      item(key = "s-" + section.name) { SectionTitle(sectionLabel(section)) }
-      items(cards, key = { it.id }) { t -> Box(Modifier.animateItem()) { TaskCard(t, profiles, section, onOpen) } }
+  Box(Modifier.fillMaxSize()) {
+    Rail()
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
+      sections.forEach { (section, cards) ->
+        item(key = "s-" + section.name) { PartTitle(sectionLabel(section), Modifier.padding(start = RailEdge, end = 16.dp)) }
+        items(cards, key = { it.id }) { t -> Box(Modifier.animateItem()) { TaskRow(t, profiles, section, onOpen) } }
+      }
     }
   }
 }
@@ -199,37 +198,45 @@ private fun GroupList(tasks: List<KanbanTask>, group: TaskGroup, profiles: List<
 private fun BoardView(
   columns: List<Pair<String, List<KanbanTask>>>, pager: androidx.compose.foundation.pager.PagerState, profiles: List<Profile>, onOpen: (KanbanTask) -> Unit,
 ) {
-  Column(Modifier.fillMaxSize()) {
-    HorizontalPager(
-      pager, Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 16.dp, end = 48.dp), pageSpacing = 10.dp,
-    ) { page ->
-      val (status, cards) = columns[page]
-      LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { SectionTitle(columnLabel(status)) }
-        if (cards.isEmpty()) item { Text(stringResource(R.string.tasks_empty_group), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        items(cards, key = { it.id }) { t -> TaskCard(t, profiles, KanbanRules.section(t), onOpen) }
+  HorizontalPager(pager, Modifier.fillMaxSize(), contentPadding = PaddingValues(end = 52.dp)) { page ->
+    val (status, cards) = columns[page]
+    Box(Modifier.fillMaxSize()) {
+      Rail()
+      LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
+        item { PartTitle(columnLabel(status), Modifier.padding(start = RailEdge)) }
+        if (cards.isEmpty()) item { Words(stringResource(R.string.tasks_empty_group), Modifier.padding(start = RailEdge, top = 8.dp), MaterialTheme.typography.bodyMedium, lume.soft) }
+        items(cards, key = { it.id }) { t -> TaskRow(t, profiles, KanbanRules.section(t), onOpen) }
       }
     }
   }
 }
 
+/** Who a card waits for, in the app's colours: the user, the agent, or nobody. */
+@Composable
+internal fun sectionInk(s: TaskSection?): Color = when (s) {
+  TaskSection.ASKED -> lume.gate
+  TaskSection.STOPPED -> lume.bad
+  TaskSection.MINE -> lume.you
+  TaskSection.RUNNING, TaskSection.REVIEW, TaskSection.READY -> lume.agent
+  else -> lume.faint
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun TaskCard(t: KanbanTask, profiles: List<Profile>, section: TaskSection?, onOpen: (KanbanTask) -> Unit) {
-  val src = remember { MutableInteractionSource() }
-  val haptics = rememberHaptics()
+internal fun TaskRow(t: KanbanTask, profiles: List<Profile>, section: TaskSection?, onOpen: (KanbanTask) -> Unit) {
+  val src = remember { MutableInteractionSource() }; val haptics = rememberHaptics(); val c = lume; val ink = sectionInk(section)
   val waiting = section == TaskSection.ASKED || section == TaskSection.STOPPED
-  val shape = RoundedCornerShape(20.dp)
-  Surface(
-    color = MaterialTheme.colorScheme.surfaceContainer, shape = shape,
-    border = if (waiting) androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.55f)) else null,
-    modifier = Modifier.fillMaxWidth().pressScale(src, 0.98f).clip(shape).clickable(src, LocalIndication.current) { haptics.tick(); onOpen(t) },
-  ) {
-    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+  OnRail(ink, at = 31.dp, hollow = section == TaskSection.RUNNING || section == TaskSection.HELD || section == TaskSection.IDEA || section == TaskSection.AFTER_PARENTS, size = if (waiting || section == TaskSection.RUNNING) 11.dp else 9.dp) {
+    Column(
+      Modifier.fillMaxWidth().padding(end = 14.dp, top = 4.dp, bottom = 4.dp).pressScale(src, 0.985f).clip(RoundedCornerShape(18.dp))
+        .then(if (waiting) Modifier.background(if (section == TaskSection.STOPPED) c.badWash else c.gateWash) else Modifier)
+        .clickable(src, LocalIndication.current) { haptics.tick(); onOpen(t) }.padding(start = if (waiting) 14.dp else 0.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
+      verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
       Row(verticalAlignment = Alignment.CenterVertically) {
-        AssigneeAvatar(t.assignee, profiles, 24.dp)
-        Spacer(Modifier.size(10.dp))
-        Text(t.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        AssigneeAvatar(t.assignee, profiles, 28.dp)
+        Spacer(Modifier.size(11.dp))
+        Text(t.title, style = MaterialTheme.typography.titleMedium, color = if (section == TaskSection.DONE) c.soft else c.ink, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
       }
       val line = when {
         t.status == KanbanStatus.RUNNING -> KanbanRules.runningMinutes(t, System.currentTimeMillis() / 1000)?.let { stringResource(R.string.tasks_running_for, it.toInt()) }
@@ -241,31 +248,23 @@ fun TaskCard(t: KanbanTask, profiles: List<Profile>, section: TaskSection?, onOp
         t.status == KanbanStatus.BLOCKED || t.status == KanbanStatus.DONE -> t.output
         else -> null
       }?.let(com.jeiel85.caduceus.ui.notify.ActivityNotifier::plainText)
-      line?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary) }
-      preview?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-      val chips = buildList {
-        t.progress?.let { (done, total) -> add(Chip("$done/$total", Icons.Filled.AccountTree, false)) }
-        if (t.commentCount > 0) add(Chip("${t.commentCount}", Icons.Filled.ChatBubbleOutline, false))
-        if (t.consecutiveFailures > 0 && t.status != KanbanStatus.DONE) add(Chip(null, null, true, failures = t.consecutiveFailures))
-        if (t.warnings > 0 && t.status != KanbanStatus.DONE) add(Chip(null, null, true))
+      line?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = c.agent) }
+      preview?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = if (waiting) c.ink else c.soft, maxLines = if (waiting) 3 else 2, overflow = TextOverflow.Ellipsis) }
+      val marks = buildList {
+        t.progress?.let { (done, total) -> add(Triple("$done/$total", Icons.Filled.AccountTree, false)) }
+        if (t.commentCount > 0) add(Triple("${t.commentCount}", Icons.Filled.ChatBubbleOutline, false))
+        if (t.consecutiveFailures > 0 && t.status != KanbanStatus.DONE) add(Triple(stringResource(R.string.tasks_chip_failed, t.consecutiveFailures), null, true))
+        if (t.warnings > 0 && t.status != KanbanStatus.DONE) add(Triple(stringResource(R.string.tasks_chip_warning), null, true))
       }
-      if (chips.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        chips.forEach { ChipView(it) }
+      if (marks.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        marks.forEach { (text, icon, alert) ->
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            icon?.let { Icon(it, null, Modifier.size(15.dp), tint = c.soft); Spacer(Modifier.size(5.dp)) }
+            Text(text, style = MaterialTheme.typography.labelMedium, color = if (alert) c.bad else c.soft)
+          }
+        }
       }
     }
-  }
-}
-
-private data class Chip(val text: String?, val icon: androidx.compose.ui.graphics.vector.ImageVector?, val alert: Boolean, val failures: Int = 0)
-
-@Composable
-private fun ChipView(c: Chip) {
-  val bg = if (c.alert) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHighest
-  val fg = if (c.alert) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant
-  Row(Modifier.clip(RoundedCornerShape(50)).background(bg).padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-    c.icon?.let { Icon(it, null, Modifier.size(13.dp), tint = fg); Spacer(Modifier.size(4.dp)) }
-    val text = c.text ?: if (c.failures > 0) stringResource(R.string.tasks_chip_failed, c.failures) else stringResource(R.string.tasks_chip_warning)
-    Text(text, style = MaterialTheme.typography.labelSmall, color = fg)
   }
 }
 
@@ -273,8 +272,8 @@ private fun ChipView(c: Chip) {
 @Composable
 fun AssigneeAvatar(assignee: String?, profiles: List<Profile>, size: Dp) {
   if (assignee.isNullOrBlank()) {
-    Box(Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
-      Icon(Icons.Filled.Person, null, Modifier.size(size * 0.62f), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    Box(Modifier.size(size).clip(CircleShape).background(lume.youWash), contentAlignment = Alignment.Center) {
+      Icon(Icons.Filled.Person, null, Modifier.size(size * 0.62f), tint = lume.you)
     }
     return
   }
@@ -341,82 +340,33 @@ fun CreateTaskSheet(profiles: List<Profile>, initialBot: String?, onDismiss: () 
   var bot by rememberSaveable { mutableStateOf(initialBot ?: profiles.firstOrNull { it.isDefault }?.name ?: profiles.firstOrNull()?.name) }
   var start by rememberSaveable { mutableStateOf(true) }
   val haptics = rememberHaptics()
-  ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
-    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-      Text(stringResource(R.string.tasks_new), style = MaterialTheme.typography.titleLarge)
-      OutlinedTextField(
-        value = title, onValueChange = { title = it }, modifier = Modifier.fillMaxWidth(),
-        label = { Text(stringResource(R.string.tasks_create_what)) }, maxLines = 3,
-      )
-      if (showBody) {
-        OutlinedTextField(
-          value = body, onValueChange = { body = it }, modifier = Modifier.fillMaxWidth(),
-          label = { Text(stringResource(R.string.tasks_create_body)) }, minLines = 3, maxLines = 8,
-        )
-      } else {
-        TextButton(onClick = { showBody = true }, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.tasks_create_body)) }
-      }
-      Text(stringResource(R.string.tasks_create_bot), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+  val c = lume
+  ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = c.raised) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(start = 22.dp, end = 22.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+      Words(stringResource(R.string.tasks_new), style = MaterialTheme.typography.headlineSmall, title = true)
+      Field(title, { title = it }, stringResource(R.string.tasks_create_what), maxLines = 3)
+      if (showBody) Field(body, { body = it }, stringResource(R.string.tasks_create_body), maxLines = 8)
+      else TextAction(stringResource(R.string.tasks_create_body), { showBody = true }, Modifier.offset(x = (-14).dp))
+      Words(stringResource(R.string.tasks_create_bot), style = MaterialTheme.typography.titleSmall, color = c.soft)
       FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(
-          selected = bot == null, onClick = { bot = null },
-          label = { Text(stringResource(R.string.tasks_only_me)) }, leadingIcon = { AssigneeAvatar(null, profiles, 20.dp) },
-        )
-        profiles.forEach { p ->
-          FilterChip(
-            selected = bot == p.name, onClick = { bot = p.name },
-            label = { Text(p.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }, leadingIcon = { BotAvatar(p, 20.dp) },
-          )
-        }
+        Pick(stringResource(R.string.tasks_only_me), bot == null, { bot = null }, mark = { AssigneeAvatar(null, profiles, 24.dp) })
+        profiles.forEach { p -> Pick(p.label, bot == p.name, { bot = p.name }, mark = { BotAvatar(p, 24.dp) }) }
       }
       if (bot != null) {
-        Text(stringResource(R.string.tasks_create_when), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-          SegmentedButton(selected = start, onClick = { start = true }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text(stringResource(R.string.tasks_create_now)) }
-          SegmentedButton(selected = !start, onClick = { start = false }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text(stringResource(R.string.tasks_create_hold)) }
+        Words(stringResource(R.string.tasks_create_when), style = MaterialTheme.typography.titleSmall, color = c.soft)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Pick(stringResource(R.string.tasks_create_now), start, { start = true })
+          Pick(stringResource(R.string.tasks_create_hold), !start, { start = false })
         }
       }
       val botLabel = bot?.let { profileFor(it, profiles).let { p -> p.displayName.ifEmpty { p.label } } }
-      Text(
-        stringResource(
-          when {
-            botLabel == null -> R.string.tasks_create_mine_hint
-            start -> R.string.tasks_create_go_hint
-            else -> R.string.tasks_create_hold_hint
-          },
-        ),
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+      Words(
+        stringResource(when { botLabel == null -> R.string.tasks_create_mine_hint; start -> R.string.tasks_create_go_hint; else -> R.string.tasks_create_hold_hint }),
+        style = MaterialTheme.typography.bodyMedium, color = c.soft,
       )
-      Button(
-        onClick = { haptics.confirm(); onCreate(title.trim(), body.trim().ifEmpty { null }, bot, start && bot != null) },
-        enabled = title.isNotBlank(), modifier = Modifier.fillMaxWidth(),
-      ) {
-        Text(
-          when {
-            botLabel == null -> stringResource(R.string.tasks_create_mine_go)
-            start -> stringResource(R.string.tasks_create_go, botLabel)
-            else -> stringResource(R.string.tasks_create_hold_go)
-          },
-        )
-      }
-    }
-  }
-}
-
-/** The Home card: how many tasks wait on the user; tapping opens that group. */
-@Composable
-fun TasksWaitingCard(count: Int, onOpen: () -> Unit) {
-  val shape = RoundedCornerShape(20.dp)
-  Surface(
-    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f), shape = shape,
-    modifier = Modifier.fillMaxWidth().clip(shape).clickable(onClick = onOpen),
-  ) {
-    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-      Icon(Icons.Filled.ViewKanban, null, tint = MaterialTheme.colorScheme.onErrorContainer)
-      Spacer(Modifier.size(10.dp))
-      Text(
-        stringResource(R.string.tasks_home_waiting, count), color = MaterialTheme.colorScheme.onErrorContainer,
-        style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f),
+      LightButton(
+        when { botLabel == null -> stringResource(R.string.tasks_create_mine_go); start -> stringResource(R.string.tasks_create_go, botLabel); else -> stringResource(R.string.tasks_create_hold_go) },
+        { haptics.confirm(); onCreate(title.trim(), body.trim().ifEmpty { null }, bot, start && bot != null) }, Modifier.fillMaxWidth(), enabled = title.isNotBlank(),
       )
     }
   }

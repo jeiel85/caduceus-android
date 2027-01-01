@@ -11,20 +11,23 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jeiel85.caduceus.R
 import com.jeiel85.caduceus.data.model.Profile
 import com.jeiel85.caduceus.ui.home.BotAvatar
+import com.jeiel85.caduceus.ui.kit.TextAction
+import com.jeiel85.caduceus.ui.theme.lume
 
 /**
  * What another app handed over through the share sheet: it goes into a bot's message box, where the
@@ -68,7 +71,7 @@ data class SharedContent(
 @Composable
 fun ShareTargetDialog(share: SharedContent, bots: List<Profile>, onPick: (Profile) -> Unit, onDismiss: () -> Unit) {
   AlertDialog(
-    onDismissRequest = onDismiss,
+    onDismissRequest = onDismiss, containerColor = lume.raised,
     title = { Text(stringResource(R.string.share_pick_title)) },
     text = {
       Column {
@@ -77,15 +80,15 @@ fun ShareTargetDialog(share: SharedContent, bots: List<Profile>, onPick: (Profil
           share.photos.size.takeIf { it > 0 }?.let { stringResource(R.string.share_photos, it) },
           share.files.size.takeIf { it > 0 }?.let { stringResource(R.string.share_files, it) },
         )
-        Text(parts.joinToString(" · "), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(parts.joinToString(" · "), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = lume.soft)
         if (share.dropped > 0) {
-          Text(stringResource(R.string.share_dropped, share.dropped), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+          Text(stringResource(R.string.share_dropped, share.dropped), style = MaterialTheme.typography.bodySmall, color = lume.bad)
         }
         Spacer(Modifier.size(8.dp))
         if (bots.isEmpty()) Text(stringResource(R.string.share_waiting), style = MaterialTheme.typography.bodyMedium)
         Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
           bots.forEach { p ->
-            Row(Modifier.fillMaxWidth().clickable { onPick(p) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { onPick(p) }.heightIn(min = 56.dp).padding(horizontal = 6.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
               BotAvatar(p, 36.dp)
               Spacer(Modifier.size(12.dp))
               Text(p.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -95,6 +98,6 @@ fun ShareTargetDialog(share: SharedContent, bots: List<Profile>, onPick: (Profil
       }
     },
     confirmButton = {},
-    dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    dismissButton = { TextAction(stringResource(R.string.action_cancel), onDismiss, color = lume.soft) },
   )
 }
