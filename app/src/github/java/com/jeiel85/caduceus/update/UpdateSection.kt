@@ -2,24 +2,14 @@ package com.jeiel85.caduceus.update
 
 import android.content.Context
 import android.os.Build
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,7 +17,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -37,6 +26,13 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.jeiel85.caduceus.R
+import com.jeiel85.caduceus.ui.kit.LightButton
+import com.jeiel85.caduceus.ui.kit.News
+import com.jeiel85.caduceus.ui.kit.SwitchRow
+import com.jeiel85.caduceus.ui.kit.Thread
+import com.jeiel85.caduceus.ui.kit.Tone
+import com.jeiel85.caduceus.ui.kit.Words
+import com.jeiel85.caduceus.ui.theme.lume
 import kotlinx.coroutines.launch
 
 /** GitHub build only: keeps the 12-hour background check scheduled (MainActivity.onCreate). */
@@ -71,6 +67,7 @@ private fun statusLine(status: UpdateStatus): String? = when (status) {
  * Settings > About (GitHub build): check, download, verify and install from GitHub Releases, plus
  * the background check and silent-install switches (docs/DECISIONS.md D-012).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun UpdateSection() {
   val context = LocalContext.current
@@ -79,39 +76,32 @@ fun UpdateSection() {
   val prefs = remember(context) { UpdatePrefs(context) }
   var background by remember { mutableStateOf(prefs.backgroundCheck) }
   var autoInstall by remember { mutableStateOf(prefs.autoInstall) }
-  Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    statusLine(status)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-    (status as? UpdateStatus.Downloading)?.let { LinearProgressIndicator(progress = { it.progress }, modifier = Modifier.fillMaxWidth()) }
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-      TextButton(onClick = { scope.launch { GithubUpdates.checkNow(context) } }, enabled = status != UpdateStatus.Checking && status !is UpdateStatus.Downloading) {
-        Text(stringResource(R.string.settings_update))
-      }
-      actionLabel(status)?.let { label -> TextButton(onClick = { GithubUpdates.startUpdate(context) }) { Text(label) } }
+  val silentPossible = Build.VERSION.SDK_INT >= UpdatePolicy.SILENT_INSTALL_MIN_SDK
+  Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    statusLine(status)?.let { Words(it, color = lume.soft) }
+    (status as? UpdateStatus.Downloading)?.let { Thread(it.progress) }
+    FlowRow(Modifier.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      actionLabel(status)?.let { label -> LightButton(label, { GithubUpdates.startUpdate(context) }, height = 48.dp) }
+      LightButton(
+        stringResource(R.string.settings_update), { scope.launch { GithubUpdates.checkNow(context) } }, tone = Tone.QUIET,
+        enabled = status != UpdateStatus.Checking && status !is UpdateStatus.Downloading, height = 48.dp,
+      )
     }
-    SwitchRow(stringResource(R.string.upd_background), background) {
-      prefs.backgroundCheck = it; background = it
-      UpdateScheduler.sync(context)
-    }
-    val silentPossible = Build.VERSION.SDK_INT >= UpdatePolicy.SILENT_INSTALL_MIN_SDK
-    if (background && silentPossible) SwitchRow(stringResource(R.string.upd_auto_install), autoInstall) { prefs.autoInstall = it; autoInstall = it }
-    Text(
-      stringResource(
+    SwitchRow(
+      stringResource(R.string.upd_background), background,
+      {
+        prefs.backgroundCheck = it; background = it
+        UpdateScheduler.sync(context)
+      },
+      body = stringResource(
         when {
           !background -> R.string.upd_caption_manual
           silentPossible && autoInstall -> R.string.upd_caption_auto
           else -> R.string.upd_caption_notify
         },
       ) + if (background && !UpdateNotifier.canShow(context)) " " + stringResource(R.string.upd_caption_no_notif) else "",
-      style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-  }
-}
-
-@Composable
-private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-    Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-    Switch(checked, onChange)
+    if (background && silentPossible) SwitchRow(stringResource(R.string.upd_auto_install), autoInstall, { prefs.autoInstall = it; autoInstall = it })
   }
 }
 
@@ -125,13 +115,5 @@ fun UpdateBanner() {
   val dismissed by GithubUpdates.dismissed.collectAsStateWithLifecycle()
   val code = GithubUpdates.offeredVersionCode
   if (!status.offersUpdate || code == null || code == dismissed) return
-  Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
-    Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-      Icon(Icons.Filled.SystemUpdate, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(20.dp))
-      Spacer(Modifier.size(10.dp))
-      Text(statusLine(status).orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
-      actionLabel(status)?.let { label -> TextButton(onClick = { GithubUpdates.startUpdate(context) }) { Text(label) } }
-      IconButton(onClick = { GithubUpdates.dismiss(context, code) }) { Icon(Icons.Filled.Close, stringResource(R.string.upd_dismiss)) }
-    }
-  }
+  News(statusLine(status).orEmpty(), actionLabel(status), { GithubUpdates.startUpdate(context) }, { GithubUpdates.dismiss(context, code) }, stringResource(R.string.upd_dismiss))
 }

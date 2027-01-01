@@ -1,13 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="app_name" translatable="false">Caduceus</string>
-  <string name="tagline">A pocket console for your self-hosted Hermes Agent</string>
   <string name="unofficial">Unofficial client. Not affiliated with Nous Research.</string>
 
   <string name="nav_home">Home</string>
   <string name="nav_chats">Chats</string>
   <string name="nav_cron">Automations</string>
-  <string name="nav_settings">Settings</string>
 
   <string name="connect_title">Connect a Hermes server</string>
   <string name="connect_edit_title">Edit server</string>
@@ -50,16 +48,21 @@
   <string name="home_platforms">Messaging</string>
   <string name="home_profiles">Agents</string>
   <string name="home_new_chat">New chat</string>
-  <string name="home_skills">%1$d skills</string>
+  <plurals name="home_skills">
+    <item quantity="one">%1$d skill</item>
+    <item quantity="other">%1$d skills</item>
+  </plurals>
   <string name="home_default">default</string>
   <string name="home_cron_summary">Automations</string>
-  <string name="home_cron_counts">%1$d active · %2$d paused · %3$d failing</string>
   <string name="offline">Offline</string>
   <string name="connecting">Connecting…</string>
 
   <string name="chats_search">Search conversations</string>
   <string name="chats_empty">No conversations yet</string>
-  <string name="chats_messages">%1$d messages</string>
+  <plurals name="chats_messages">
+    <item quantity="one">%1$d message</item>
+    <item quantity="other">%1$d messages</item>
+  </plurals>
   <string name="chat_new">New conversation</string>
   <string name="chat_input">Message Hermes…</string>
   <string name="chat_send">Send</string>
@@ -85,9 +88,9 @@
   <string name="chat_link_gap">Lost the server at %1$s, back at %2$s.</string>
   <string name="chat_link_gap_interrupted">Lost the server at %1$s, back at %2$s. The reply being written may have been cut off.</string>
   <string name="chat_empty_hint">Ask anything. Your agent runs on your server with its own tools, skills and memory.</string>
-  <string name="approval_title">Approval needed</string>
+  <string name="approval_title">Waiting for your OK</string>
   <string name="approval_once">Allow once</string>
-  <string name="approval_session">Allow for session</string>
+  <string name="approval_session">Allow for this chat</string>
   <string name="approval_always">Always allow</string>
   <string name="approval_deny">Deny</string>
 
@@ -147,7 +150,10 @@
   <string name="manage_settings">App settings</string>
   <string name="manage_settings_desc">Servers, theme, language, about</string>
   <string name="manage_desktop_only">Config files, environment variables, plugins, webhooks and model providers stay in the web dashboard, where editing secrets is safer.</string>
-  <string name="usage_days">%1$d days</string>
+  <plurals name="usage_days">
+    <item quantity="one">%1$d day</item>
+    <item quantity="other">%1$d days</item>
+  </plurals>
   <string name="usage_cost">Estimated cost</string>
   <string name="usage_tokens">Tokens</string>
   <string name="usage_sessions">Sessions</string>
@@ -209,7 +215,6 @@
   <string name="cron_run_quiet">Nothing delivered</string>
   <string name="cron_run_output">Output only</string>
   <string name="cron_details">Details</string>
-  <string name="home_pairing_waiting">%1$d pairing request(s) waiting</string>
   <string name="auth_bad_credentials">Wrong username or password.</string>
   <string name="auth_rate_limited">Too many attempts. Wait a moment and try again.</string>
   <string name="auth_expired">Your session expired. Sign in again.</string>
@@ -219,14 +224,12 @@
   <string name="suggest_status">How is the server doing?</string>
   <string name="suggest_failures">Which automations failed today?</string>
   <string name="suggest_news">Summarize today\'s tech news</string>
-  <string name="suggest_title">Try asking</string>
   <string name="chat_scroll_bottom">Jump to latest</string>
   <string name="swipe_delete">Delete</string>
   <string name="usage_tap_hint">Tap a bar for details</string>
   <string name="state_connected">connected</string>
   <string name="state_disconnected">disconnected</string>
   <string name="state_running">running</string>
-  <string name="quick_title">Quick connect</string>
   <string name="quick_desc">Scan the QR from caduceus-link or the setup page, or paste the connection code.</string>
   <string name="connect_scan">Scan QR</string>
   <string name="connect_paste">Paste code</string>
@@ -449,7 +452,6 @@
   <string name="tasks_note_archived">Archived</string>
   <string name="tasks_asked_label">The bot asks</string>
   <string name="tasks_comment_you">You</string>
-  <string name="tasks_home_waiting">%1$d tasks are waiting on you</string>
   <!-- Task alerts (Hermes kanban, D-022) -->
   <string name="notif_task_asked">The bot is asking</string>
   <string name="notif_task_stopped">Stopped</string>
@@ -532,4 +534,45 @@
   <string name="effort_xhigh">Very high</string>
   <string name="export_menu">Share the conversation</string>
   <string name="export_you">Me</string>
+  <string name="gate_how_far">How far should this go?</string>
+  <string name="gate_once_hint">Runs this command one time.</string>
+  <string name="gate_session_hint">Commands of this kind are not asked about again in this chat.</string>
+  <string name="gate_always_hint">Commands of this kind are not asked about in any chat of this agent.</string>
+  <string name="gate_always_title">Run these without asking from now on?</string>
+  <string name="gate_always_warn">This is written to the agent\'s config.yaml. To undo it, edit command_allowlist on the server.</string>
+  <string name="gate_back">Go back</string>
+  <string name="gate_offline">The link to the server is down. You can choose once it is back.</string>
+  <string name="gate_command_more">There is more of this command. Scroll to read all of it.</string>
+  <string name="gate_below">Scroll down to choose.</string>
+  <string name="gate_command_end">End of the command.</string>
+  <string name="gate_fold">Fold and read the chat</string>
+  <string name="gate_unfold">Unfold</string>
+  <plurals name="gate_more"><item quantity="one">%1$d more is waiting behind this</item><item quantity="other">%1$d more are waiting behind this</item></plurals>
+  <string name="chat_mood_lost">Link down</string>
+  <string name="chat_mood_tool">Using %1$s</string>
+  <string name="chat_mood_writing">Writing</string>
+  <string name="chat_tool_running">Running</string>
+  <plurals name="chat_tools_before"><item quantity="one">Show %1$d earlier tool</item><item quantity="other">Show %1$d earlier tools</item></plurals>
+  <string name="home_waiting">Waiting for you</string>
+  <string name="home_said_linked">Linked to your server</string>
+  <string name="home_said_linking">Linking to the server</string>
+  <string name="home_said_down">The server is out of reach</string>
+  <string name="home_said_unknown">The server has not told its state yet</string>
+  <string name="home_said_stopped">The gateway is not running</string>
+  <string name="home_cron_counts_short">%1$d on · %2$d paused</string>
+  <plurals name="home_said_working"><item quantity="one">%1$d task is running</item><item quantity="other">%1$d tasks are running</item></plurals>
+  <plurals name="home_tasks"><item quantity="one">%1$d task is waiting for your answer</item><item quantity="other">%1$d tasks are waiting for your answer</item></plurals>
+  <plurals name="home_pairing"><item quantity="one">%1$d pairing request</item><item quantity="other">%1$d pairing requests</item></plurals>
+  <plurals name="home_cron_failed"><item quantity="one">%1$d automation failed</item><item quantity="other">%1$d automations failed</item></plurals>
+  <string name="chats_rename_label">Conversation name</string>
+  <string name="chats_none_found">No conversation found</string>
+  <string name="chats_search_clear">Clear the search</string>
+  <string name="cron_empty_hint">Ask the agent in a chat to do something on a schedule, and it shows up here</string>
+  <string name="nav_waiting">%1$d waiting</string>
+  <string name="tasks_detail_title">Task</string>
+  <string name="connect_by_hand">Enter it by hand</string>
+  <string name="proxy_field">Headers, one per line</string>
+  <string name="secret_show">Show</string>
+  <string name="secret_hide">Hide</string>
+  <string name="settings_fonts">Font licences</string>
 </resources>

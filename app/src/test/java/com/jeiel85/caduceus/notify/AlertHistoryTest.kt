@@ -125,9 +125,9 @@ class AlertHistoryTest {
       val job = CronJob("jl", "아침 브리핑", "", enabled = true, paused = false, profile = "default",
         lastStatus = "ok", lastRunAt = "t", nextRunAt = null, lastError = null, prompt = "")
       ActivityNotifier(app, h, names).cronFinished(ServerConfig(id = "s", name = "a1", baseUrl = "http://x/", username = ""), job, null, null)
-      assertEquals("실행을 마쳤습니다", h.entries.value.first().body)
+      assertEquals("실행을 마쳤어요", h.entries.value.first().body)
       ActivityNotifier(app, h, names).replied(null, "chat", "done", failed = false)
-      assertEquals("Hermes가 답했습니다", h.entries.value.first().title)
+      assertEquals("Hermes가 답했어요", h.entries.value.first().title)
 
       com.jeiel85.caduceus.AppLocale.set(app, "")
       ActivityNotifier(app, h, names).replied(null, "chat", "done again", failed = false)

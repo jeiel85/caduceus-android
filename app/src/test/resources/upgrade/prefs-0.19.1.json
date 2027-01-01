@@ -1,0 +1,70 @@
+{
+ "caduceus": {
+  "secret.office.SSH_KEY_PASSPHRASE": {
+   "type": "String",
+   "value": "p:phrase"
+  },
+  "secret.home.TOKENS": {
+   "type": "String",
+   "value": "p:{\"a\":\"acc\",\"r\":\"ref\",\"e\":1767225600,\"p\":\"basic\"}"
+  },
+  "secret.office.SESSION_TOKEN": {
+   "type": "String",
+   "value": "p:tok"
+  },
+  "secret.home.EXTRA_HEADERS": {
+   "type": "String",
+   "value": "p:{\"X-Access\":\"k\"}"
+  },
+  "active.v1": {
+   "type": "String",
+   "value": "office"
+  },
+  "secret.home.DASHBOARD_PASSWORD": {
+   "type": "String",
+   "value": "p:pass-1"
+  },
+  "servers.v1": {
+   "type": "String",
+   "value": "[{\"id\":\"home\",\"name\":\"Home\",\"baseUrl\":\"https:\\\/\\\/home.example.ts.net:9443\",\"username\":\"demo\"},{\"id\":\"office\",\"name\":\"Office\",\"baseUrl\":\"\",\"username\":\"\",\"auth\":\"TOKEN\",\"ssh\":{\"host\":\"office.example.net\",\"port\":2222,\"user\":\"me\",\"auth\":\"PRIVATE_KEY\",\"remoteHost\":\"127.0.0.1\",\"remotePort\":9119,\"hostKey\":\"SHA256:abc\"}}]"
+  },
+  "secret.office.SSH_PRIVATE_KEY": {
+   "type": "String",
+   "value": "p:key"
+  }
+ },
+ "settings": {
+  "app_lock": {
+   "type": "Boolean",
+   "value": true
+  },
+  "theme": {
+   "type": "String",
+   "value": "LIGHT"
+  },
+  "watch_cron": {
+   "type": "Boolean",
+   "value": false
+  },
+  "lang": {
+   "type": "String",
+   "value": "ko"
+  },
+  "notif_asked": {
+   "type": "Boolean",
+   "value": true
+  }
+ },
+ "bot_names": {
+  "home": {
+   "type": "String",
+   "value": "{\"default\":\"Butler\"}"
+  }
+ },
+ "alert_history": {
+  "entries": {
+   "type": "String",
+   "value": "[{\"id\":\"a2\",\"kind\":\"cron\",\"title\":\"Backup\",\"body\":\"No space left\",\"src\":\"Home\",\"at\":1767225500000,\"failed\":true,\"server\":\"\",\"session\":\"\",\"profile\":\"\",\"chat\":\"\",\"task\":\"\"},{\"id\":\"a1\",\"kind\":\"reply\",\"title\":\"Butler replied\",\"body\":\"The disk is full\",\"src\":\"Home\",\"at\":1767225000000,\"failed\":false,\"server\":\"\",\"session\":\"\",\"profile\":\"\",\"chat\":\"\",\"task\":\"\"}]"
+  }
+ }
+}

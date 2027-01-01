@@ -5,52 +5,14 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.ViewKanban
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Button
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,7 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -75,25 +36,15 @@ import com.jeiel85.caduceus.ui.admin.AdminFrame
 import com.jeiel85.caduceus.ui.admin.AdminPage
 import com.jeiel85.caduceus.ui.admin.AdminViewModel
 import com.jeiel85.caduceus.ui.admin.LogsContent
-import com.jeiel85.caduceus.ui.admin.ManageScreen
 import com.jeiel85.caduceus.ui.admin.McpContent
 import com.jeiel85.caduceus.ui.admin.MessagingContent
 import com.jeiel85.caduceus.ui.admin.SkillsContent
 import com.jeiel85.caduceus.ui.admin.SystemContent
 import com.jeiel85.caduceus.ui.admin.UsageContent
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import com.jeiel85.caduceus.ui.chat.ChatScreen
 import com.jeiel85.caduceus.ui.chat.ChatViewModel
-import com.jeiel85.caduceus.ui.components.BrandMark
 import com.jeiel85.caduceus.ui.connect.ConnectScreen
-import com.jeiel85.caduceus.ui.home.CronScreen
-import com.jeiel85.caduceus.ui.home.HomeScreen
-import com.jeiel85.caduceus.ui.home.SessionsScreen
 import com.jeiel85.caduceus.ui.settings.SettingsScreen
-
-private enum class Tab(val label: Int) { HOME(R.string.nav_home), CHATS(R.string.nav_chats), TASKS(R.string.nav_tasks), CRON(R.string.nav_cron), MANAGE(R.string.nav_manage) }
 
 /**
  * Navigation state that must outlive an activity recreation (rotation, dark-mode switch): the
@@ -342,201 +293,7 @@ fun AppRoot(
           )
         }
       }
-      Route.Main -> MainScaffold(main, dash, admin, kanban, link, tab, onTab = { tab = it }, go = { route = it })
-    }
-  }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun MainScaffold(
-  main: MainViewModel, dash: DashboardViewModel, admin: AdminViewModel, kanban: com.jeiel85.caduceus.ui.kanban.KanbanViewModel,
-  link: LinkState, tab: Tab, onTab: (Tab) -> Unit, go: (Route) -> Unit,
-) {
-  val kanbanState by kanban.state.collectAsStateWithLifecycle()
-  val tasksWaiting by kanban.needsYou.collectAsStateWithLifecycle()
-  val kanbanToast by kanban.toast.collectAsStateWithLifecycle()
-  var taskGroup by rememberSaveable { mutableStateOf(com.jeiel85.caduceus.ui.kanban.TaskGroup.NEEDS_YOU) }
-  var creating by rememberSaveable { mutableStateOf(false) }
-  var boardView by rememberSaveable { mutableStateOf(false) }
-  val bots by dash.bots.collectAsStateWithLifecycle()
-  val avatars by dash.avatars.collectAsStateWithLifecycle()
-  var byBot by rememberSaveable { mutableStateOf(true) }
-  val servers by main.servers.collectAsStateWithLifecycle()
-  val pairing by admin.pairing.collectAsStateWithLifecycle()
-  val pendingPairings = pairing.data?.pending?.size ?: 0
-  val overview by dash.overview.collectAsStateWithLifecycle()
-  val sessions by dash.sessions.collectAsStateWithLifecycle()
-  // The bot list is built from the recent sessions, not the archive: back on it (also after returning from a
-  // conversation, when this screen starts on the bot list again), the archive view is left.
-  LaunchedEffect(byBot, sessions.archived, sessions.query) {
-    if (byBot && sessions.archived && sessions.query.isBlank()) dash.showArchived(false)
-  }
-  val toast by dash.toast.collectAsStateWithLifecycle()
-  val renamed = stringResource(R.string.chats_renamed)
-  val deleted = stringResource(R.string.chats_deleted)
-  val pinnedDone = stringResource(R.string.chats_pin_done); val unpinnedDone = stringResource(R.string.chats_unpin_done)
-  val archivedDone = stringResource(R.string.chats_archive_done); val unarchivedDone = stringResource(R.string.chats_unarchive_done)
-  val snack = remember { SnackbarHostState() }
-  // Consumed after it was shown: consuming first changes this effect's key, which cancels the snackbar at once.
-  LaunchedEffect(toast) { toast?.let { snack.showSnackbar(it); dash.consumeToast() } }
-  LaunchedEffect(kanbanToast) { kanbanToast?.let { snack.showSnackbar(it); kanban.consumeToast() } }
-  val active = servers.firstOrNull { it.id == main.activeId }
-  // Cron results are notified from the background (on by default), so ask for the permission once here.
-  val askNotifications = com.jeiel85.caduceus.ui.notify.rememberNotificationAsk()
-  val context = LocalContext.current
-  LaunchedEffect(Unit) { if (com.jeiel85.caduceus.watch.WatchPrefs.cronAlerts(context)) askNotifications() }
-
-  // One-hand navigation (docs/DESIGN.md §3.8): the tabs are pages that follow the finger. [tab] (saved
-  // across routes and recreation) is the settled page; the chrome shows [shown] while a page moves.
-  val pager = rememberPagerState(initialPage = tab.ordinal) { Tab.entries.size }
-  val scope = rememberCoroutineScope()
-  val haptics = com.jeiel85.caduceus.ui.components.rememberHaptics()
-  val dragged by pager.interactionSource.collectIsDraggedAsState()
-  val shown = Tab.entries[shownPage(dragged, pager.currentPage, pager.targetPage)]
-  // A tapped tab settles without the swipe tick; -1 = none pending.
-  val tapped = remember { intArrayOf(-1) }
-  val select: (Tab) -> Unit = { t ->
-    if (t.ordinal != pager.settledPage) tapped[0] = t.ordinal
-    scope.launch { pager.animateScrollToPage(t.ordinal) }
-  }
-  val settledTab by rememberUpdatedState(onTab)
-  LaunchedEffect(pager) {
-    snapshotFlow { pager.settledPage }.drop(1).collect { p ->
-      if (p != tapped[0]) haptics.tick()
-      tapped[0] = -1
-      settledTab(Tab.entries[p])
-    }
-  }
-  // Icon centers in window coordinates, for the indicator pill that slides with the pages.
-  val iconCenters = remember { mutableStateListOf(*Array(Tab.entries.size) { Offset.Unspecified }) }
-  var barOrigin by remember { mutableStateOf(Offset.Zero) }
-
-  Scaffold(
-    topBar = {
-      CenterAlignedTopAppBar(
-        title = { Text(stringResource(shown.label), style = MaterialTheme.typography.titleLarge) },
-        actions = {
-          // The Tasks tab's list/board switch sits here so its chips get the whole width (docs/DESIGN.md §3.9).
-          if (shown == Tab.TASKS && link is LinkState.Online && !kanbanState.board?.tasks.isNullOrEmpty()) {
-            com.jeiel85.caduceus.ui.kanban.BoardViewButton(boardView) { boardView = it }
-          }
-          com.jeiel85.caduceus.ui.notify.NotificationCenterButton { go(Route.Center) }
-        },
-        colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-      )
-    },
-    bottomBar = {
-      // The bar draws its own indicator pill (Material's per-item pill can only jump between items),
-      // so the bar's background sits on this Box and the pill between the two.
-      val pill = MaterialTheme.colorScheme.secondaryContainer
-      Box(
-        Modifier
-          .background(MaterialTheme.colorScheme.surfaceContainerLow)
-          .onGloballyPositioned { barOrigin = it.positionInWindow() }
-          .drawBehind {
-            val c = indicatorCenter(iconCenters, pager.currentPage + pager.currentPageOffsetFraction) ?: return@drawBehind
-            val size = Size(64.dp.toPx(), 32.dp.toPx())
-            drawRoundRect(pill, topLeft = c - barOrigin - Offset(size.width / 2, size.height / 2), size = size, cornerRadius = CornerRadius(size.height / 2))
-          },
-      ) {
-        NavigationBar(containerColor = Color.Transparent, tonalElevation = 0.dp) {
-          Tab.entries.forEach { t ->
-            NavigationBarItem(
-              selected = shown == t, onClick = { select(t) }, label = { Text(stringResource(t.label)) },
-              colors = NavigationBarItemDefaults.colors(indicatorColor = Color.Transparent),
-              icon = {
-                val vector = when (t) {
-                  Tab.HOME -> Icons.Filled.Home; Tab.CHATS -> Icons.AutoMirrored.Filled.Chat; Tab.TASKS -> Icons.Filled.ViewKanban
-                  Tab.CRON -> Icons.Filled.Schedule; Tab.MANAGE -> Icons.Filled.Tune
-                }
-                val badge = when (t) { Tab.MANAGE -> pendingPairings; Tab.TASKS -> tasksWaiting; else -> 0 }
-                Box(Modifier.onGloballyPositioned { iconCenters[t.ordinal] = it.boundsInWindow().center }) {
-                  if (badge > 0) BadgedBox(badge = { Badge { Text(if (badge > 99) "99+" else "$badge") } }) { Icon(vector, null) }
-                  else Icon(vector, null)
-                }
-              },
-            )
-          }
-        }
-      }
-    },
-    floatingActionButton = {
-      // In the bot list a new conversation starts inside a bot (its top-bar +); the session list keeps the button.
-      if (shown == Tab.CHATS && link is LinkState.Online && !byBot) {
-        ExtendedFloatingActionButton(onClick = { go(Route.Chat(null, null)) }, icon = { Icon(Icons.Filled.Edit, null) }, text = { Text(stringResource(R.string.chat_new)) })
-      }
-      if (shown == Tab.TASKS && link is LinkState.Online && !kanbanState.unavailable && kanbanState.board != null) {
-        ExtendedFloatingActionButton(onClick = { creating = true }, icon = { Icon(Icons.Filled.Add, null) }, text = { Text(stringResource(R.string.tasks_new)) })
-      }
-    },
-    snackbarHost = { SnackbarHost(snack) },
-  ) { pad ->
-    if (creating) androidx.compose.runtime.CompositionLocalProvider(com.jeiel85.caduceus.ui.home.LocalBotAvatars provides avatars) {
-      val added = stringResource(R.string.tasks_created)
-      com.jeiel85.caduceus.ui.kanban.CreateTaskSheet(overview.profiles, initialBot = null, onDismiss = { creating = false }) { title, body, bot, start ->
-        creating = false
-        // Show where the new card lands: the user's own and held cards wait, a started one is queued.
-        taskGroup = if (bot == null) com.jeiel85.caduceus.ui.kanban.TaskGroup.NEEDS_YOU else com.jeiel85.caduceus.ui.kanban.TaskGroup.WAITING
-        kanban.create(title, body, bot, start, added) {}
-      }
-    }
-    Column(Modifier.padding(pad).fillMaxSize()) {
-    // GitHub build: "a new version is out" (Play build: nothing).
-    com.jeiel85.caduceus.update.UpdateBanner()
-    MainTabPager(pager, Modifier.weight(1f).fillMaxWidth()) { page ->
-    val pageTab = Tab.entries[page]
-    Box(Modifier.fillMaxSize()) {
-      if (pageTab != Tab.MANAGE && link !is LinkState.Online) {
-        LinkBanner(link, onRetry = main::reconnect, onEdit = { go(Route.Connect(main.activeId)) })
-        return@Box
-      }
-      when (pageTab) {
-        Tab.HOME -> androidx.compose.runtime.CompositionLocalProvider(com.jeiel85.caduceus.ui.home.LocalBotAvatars provides avatars) {
-          HomeScreen(
-            serverName = active?.name ?: "", version = (link as? LinkState.Online)?.version, overview = overview,
-            onRefresh = { dash.refreshOverview(); admin.loadPairing() }, onNewChat = { p -> main.activeId?.let { go(Route.Thread(it, p.name, p.label, fresh = true)) } }, onOpenCron = { select(Tab.CRON) },
-            pendingPairings = pendingPairings, onOpenPairing = { go(Route.Admin(AdminPage.MESSAGING)) },
-            tasksWaiting = tasksWaiting, onOpenTasks = { taskGroup = com.jeiel85.caduceus.ui.kanban.TaskGroup.NEEDS_YOU; select(Tab.TASKS) },
-          )
-        }
-        Tab.CHATS -> androidx.compose.runtime.CompositionLocalProvider(com.jeiel85.caduceus.ui.home.LocalBotAvatars provides avatars) {
-          SessionsScreen(
-            sessions, overview.profiles, bots, byBot, onByBot = { byBot = it },
-            onOpenBot = { b -> main.activeId?.let { go(Route.Thread(it, b.profile.name, b.profile.label)) } },
-            onQuery = dash::setQuery,
-            onRefresh = { dash.refreshOverview(); dash.refreshSessions() }, onOpen = { go(Route.Chat(it.id, it.profile, it.title)) },
-            onRename = { s, t -> dash.renameSession(s, t, renamed) }, onDelete = { dash.deleteSession(it, deleted) },
-            onLoadMore = dash::loadMoreSessions,
-            onPin = { s, on -> dash.pinSession(s, on, if (on) pinnedDone else unpinnedDone) },
-            onArchive = { s, on -> dash.archiveSession(s, on, if (on) archivedDone else unarchivedDone) },
-            onArchivedView = dash::showArchived,
-          )
-        }
-        Tab.TASKS -> androidx.compose.runtime.CompositionLocalProvider(com.jeiel85.caduceus.ui.home.LocalBotAvatars provides avatars) {
-          // Live updates only while the tab is the settled page.
-          val visible = pager.settledPage == Tab.TASKS.ordinal
-          androidx.compose.runtime.DisposableEffect(visible) {
-            if (visible) kanban.watch()
-            onDispose { if (visible) kanban.unwatch() }
-          }
-          com.jeiel85.caduceus.ui.kanban.KanbanScreen(
-            kanbanState, overview.profiles, taskGroup, onGroup = { taskGroup = it }, onRefresh = { kanban.refresh() },
-            onOpen = { go(Route.Task(it.id)) }, tabs = pager, boardView = boardView,
-          )
-        }
-        Tab.CRON -> {
-          val started = stringResource(R.string.cron_triggered, "%s")
-          CronScreen(
-            overview.cron, overview.loading, onRefresh = { dash.refreshOverview() },
-            onAction = { job, action -> dash.cronAction(job, action, if (action == "trigger") started.format(job.name) else null) },
-            loadRuns = { dash.cronRuns(it) }, onOpenRun = { run, job -> go(Route.Chat(run.sessionId, job.profile, job.name)) },
-          )
-        }
-        Tab.MANAGE -> ManageScreen(pendingPairings) { go(Route.Admin(it)) }
-      }
-    }
-    }
+      Route.Main -> MainTabs(main, dash, admin, kanban, link, tab, onTab = { tab = it }, go = { route = it })
     }
   }
 }
@@ -624,26 +381,6 @@ private fun AdminRoute(page: AdminPage, main: MainViewModel, dash: DashboardView
       }
     }
     SnackbarHost(snack, Modifier.align(Alignment.BottomCenter))
-  }
-}
-
-@Composable
-private fun LinkBanner(link: LinkState, onRetry: () -> Unit, onEdit: () -> Unit) {
-  Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
-    BrandMark(size = 88.dp)
-    when (link) {
-      is LinkState.Connecting -> Text(stringResource(R.string.connecting), style = MaterialTheme.typography.titleMedium)
-      is LinkState.Failed -> {
-        Text(stringResource(R.string.offline), style = MaterialTheme.typography.titleMedium)
-        Text(failureText(link), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-        if (link.needsSignIn) Button(onClick = onEdit) { Text(stringResource(R.string.action_sign_in)) }
-        else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-          Button(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
-          androidx.compose.material3.OutlinedButton(onClick = onEdit) { Text(stringResource(R.string.connect_edit_title)) }
-        }
-      }
-      else -> Button(onClick = onRetry) { Text(stringResource(R.string.action_connect)) }
-    }
   }
 }
 

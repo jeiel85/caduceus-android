@@ -1,11 +1,16 @@
 package com.jeiel85.caduceus.ui.connect
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -13,66 +18,66 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.jeiel85.caduceus.R
+import com.jeiel85.caduceus.data.ConnectLink
 import com.jeiel85.caduceus.data.Connection
 import com.jeiel85.caduceus.data.LinkState
 import com.jeiel85.caduceus.data.model.AuthKind
 import com.jeiel85.caduceus.data.model.ServerConfig
-import com.jeiel85.caduceus.data.net.ProxyHeaders
 import com.jeiel85.caduceus.data.model.SshAuth
 import com.jeiel85.caduceus.data.model.SshConfig
+import com.jeiel85.caduceus.data.net.ProxyHeaders
 import com.jeiel85.caduceus.ui.ServerDraft
-import com.jeiel85.caduceus.ui.components.BrandMark
-import com.jeiel85.caduceus.ui.components.GlassCard
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.activity.compose.LocalActivity
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.compose.material3.LinearProgressIndicator
-import com.jeiel85.caduceus.data.ConnectLink
 import com.jeiel85.caduceus.ui.components.rememberHaptics
+import com.jeiel85.caduceus.ui.kit.Bead
+import com.jeiel85.caduceus.ui.kit.Field
+import com.jeiel85.caduceus.ui.kit.LightButton
+import com.jeiel85.caduceus.ui.kit.PartTitle
+import com.jeiel85.caduceus.ui.kit.Pick
+import com.jeiel85.caduceus.ui.kit.SwitchRow
+import com.jeiel85.caduceus.ui.kit.TextAction
+import com.jeiel85.caduceus.ui.kit.Tone
+import com.jeiel85.caduceus.ui.kit.Words
+import com.jeiel85.caduceus.ui.staff.Moods
+import com.jeiel85.caduceus.ui.staff.Staff
+import com.jeiel85.caduceus.ui.theme.Mono
+import com.jeiel85.caduceus.ui.theme.lume
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ConnectScreen(
   existing: ServerConfig?,
@@ -164,144 +169,88 @@ fun ConnectScreen(
   val valid = headerError == null && (tokenMode || user.isNotBlank()) && (if (useSsh) sshHost.isNotBlank() && sshUser.isNotBlank() && remotePort.toIntOrNull() != null else origin != null) &&
     (password.isNotEmpty() || (hasSavedPassword && existing?.auth == authKind))
 
-  Box(Modifier.fillMaxSize()) {
-    Column(
-      Modifier.fillMaxSize().statusBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
-      verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-      Spacer(Modifier.height(8.dp))
-      if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) }
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        BrandMark(size = 64.dp)
-        Spacer(Modifier.size(12.dp))
-        Column {
-          Text(stringResource(if (existing == null) R.string.connect_title else R.string.connect_edit_title), style = MaterialTheme.typography.headlineSmall)
-          Text(stringResource(R.string.tagline), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-      }
-      Text(stringResource(R.string.connect_subtitle), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+  val c = lume
+  val lines = Arrangement.spacedBy(12.dp)
+  Column(Modifier.fillMaxSize().background(c.ground).imePadding().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+    // The staff stands unlit until there is a link; while connecting, its light climbs a step at a time.
+    Box(Modifier.fillMaxWidth()) {
+      Staff(Moods.of(link, null, 0), Modifier.fillMaxWidth().height(if (onBack == null) 330.dp else 230.dp))
+      if (onBack != null) IconButton(onClick = onBack, Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(4.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = c.ink) }
+    }
+    Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().padding(horizontal = 22.dp), verticalArrangement = lines) {
+      Words(stringResource(if (existing == null) R.string.connect_title else R.string.connect_edit_title), style = MaterialTheme.typography.headlineLarge, title = true)
+      Words(stringResource(R.string.connect_subtitle), style = MaterialTheme.typography.bodyLarge, color = c.soft)
 
       if (existing == null) {
-        Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.large) {
-          Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(stringResource(R.string.quick_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
-            Text(stringResource(R.string.quick_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              Button(onClick = { haptics.tick(); scan() }, enabled = !waitingForScanner, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Filled.QrCodeScanner, null, Modifier.size(18.dp)); Spacer(Modifier.size(6.dp)); Text(stringResource(R.string.connect_scan))
-              }
-              OutlinedButton(onClick = { haptics.tick(); stopScan(); pasting = true }, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Filled.ContentPaste, null, Modifier.size(18.dp)); Spacer(Modifier.size(6.dp)); Text(stringResource(R.string.connect_paste))
-              }
-            }
-            AnimatedVisibility(waitingForScanner) {
-              Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(stringResource(R.string.scan_preparing), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                  LinearProgressIndicator(Modifier.weight(1f))
-                  TextButton(onClick = { haptics.tick(); stopScan() }) { Text(stringResource(R.string.scan_cancel)) }
-                }
-              }
-            }
+        LightButton(stringResource(R.string.connect_scan), { haptics.tick(); scan() }, Modifier.fillMaxWidth().padding(top = 8.dp), icon = Icons.Filled.QrCodeScanner, enabled = !waitingForScanner, height = 58.dp)
+        LightButton(stringResource(R.string.connect_paste), { haptics.tick(); stopScan(); pasting = true }, Modifier.fillMaxWidth(), Tone.QUIET, Icons.Filled.ContentPaste)
+        AnimatedVisibility(waitingForScanner) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = c.you)
+            Words(stringResource(R.string.scan_preparing), Modifier.weight(1f).padding(horizontal = 12.dp), MaterialTheme.typography.bodySmall, c.soft)
+            TextAction(stringResource(R.string.scan_cancel), { haptics.tick(); stopScan() })
+          }
+        }
+        Words(stringResource(R.string.quick_desc), style = MaterialTheme.typography.bodySmall, color = c.soft)
+      }
+      notice?.let { Hint(c.you, it) }
+
+      PartTitle(stringResource(R.string.connect_by_hand))
+      Field(name, { name = it }, stringResource(R.string.field_name))
+      AnimatedVisibility(!useSsh) { Field(address, { address = it }, stringResource(R.string.field_address), hint = stringResource(R.string.field_address_hint), keyboard = plain(KeyboardType.Uri)) }
+      if (cleartextWarning) Hint(c.gate, stringResource(R.string.warn_cleartext))
+      Words(stringResource(R.string.auth_method), Modifier.padding(top = 4.dp), MaterialTheme.typography.titleSmall, c.soft)
+      FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        AuthKind.entries.forEach { k -> Pick(stringResource(if (k == AuthKind.PASSWORD) R.string.auth_method_password else R.string.auth_method_token), authKind == k, { if (authKind != k) { authKind = k; password = "" } }) }
+      }
+      AnimatedVisibility(!tokenMode) { Field(user, { user = it }, stringResource(R.string.field_username), keyboard = plain()) }
+      val savedSecret = hasSavedPassword && existing?.auth == authKind
+      SecretField(
+        password, { password = it }, stringResource(if (tokenMode) R.string.field_token else R.string.field_password),
+        support = when {
+          savedSecret -> stringResource(if (tokenMode) R.string.field_token_saved else R.string.field_password_saved)
+          tokenMode -> stringResource(R.string.field_token_help)
+          else -> null
+        },
+      )
+
+      SwitchRow(stringResource(R.string.ssh_toggle), useSsh, { useSsh = it }, Modifier.padding(top = 10.dp), stringResource(R.string.ssh_toggle_desc))
+      AnimatedVisibility(useSsh) {
+        Column(verticalArrangement = lines) {
+          Field(sshHost, { sshHost = it }, stringResource(R.string.field_ssh_host), keyboard = plain(KeyboardType.Uri))
+          Field(sshPort, { sshPort = it.filter(Char::isDigit) }, stringResource(R.string.field_ssh_port), keyboard = plain(KeyboardType.Number))
+          Field(sshUser, { sshUser = it }, stringResource(R.string.field_ssh_user), keyboard = plain())
+          FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SshAuth.entries.forEach { a -> Pick(stringResource(if (a == SshAuth.PASSWORD) R.string.ssh_auth_password else R.string.ssh_auth_key), sshAuth == a, { sshAuth = a }) }
+          }
+          if (sshAuth == SshAuth.PASSWORD) {
+            SecretField(sshPassword, { sshPassword = it }, stringResource(R.string.field_ssh_password), support = if (existing?.ssh != null) stringResource(R.string.field_password_saved) else null)
+          } else {
+            Field(sshKey, { sshKey = it }, stringResource(R.string.field_ssh_key), maxLines = 8, minLines = 4, style = Mono, keyboard = plain())
+            SecretField(sshPassphrase, { sshPassphrase = it }, stringResource(R.string.field_ssh_passphrase))
+          }
+          Field(remoteHost, { remoteHost = it }, stringResource(R.string.field_remote_host), keyboard = plain(KeyboardType.Uri))
+          Field(remotePort, { remotePort = it.filter(Char::isDigit) }, stringResource(R.string.field_remote_port), keyboard = plain(KeyboardType.Number))
+          hostKey?.let { fp ->
+            Text(stringResource(R.string.ssh_host_key, fp), style = MaterialTheme.typography.bodySmall, color = c.soft)
+            TextAction(stringResource(R.string.ssh_host_key_reset), { hostKey = null })
           }
         }
       }
-      notice?.let { Hint(Icons.Filled.Info, it, MaterialTheme.colorScheme.secondary) }
 
-      GlassCard {
-        Field(name, { name = it }, stringResource(R.string.field_name))
-        AnimatedVisibility(!useSsh) {
-          Field(address, { address = it }, stringResource(R.string.field_address), placeholder = stringResource(R.string.field_address_hint), keyboard = KeyboardType.Uri)
-        }
-        Text(stringResource(R.string.auth_method), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-          AuthKind.entries.forEachIndexed { i, k ->
-            SegmentedButton(authKind == k, { authKind = k; password = "" }, SegmentedButtonDefaults.itemShape(i, AuthKind.entries.size)) {
-              Text(stringResource(if (k == AuthKind.PASSWORD) R.string.auth_method_password else R.string.auth_method_token))
-            }
-          }
-        }
-        AnimatedVisibility(!tokenMode) { Field(user, { user = it }, stringResource(R.string.field_username)) }
-        val savedSecret = hasSavedPassword && existing?.auth == authKind
-        SecretField(
-          password, { password = it }, stringResource(if (tokenMode) R.string.field_token else R.string.field_password),
-          support = when {
-            savedSecret -> stringResource(if (tokenMode) R.string.field_token_saved else R.string.field_password_saved)
-            tokenMode -> stringResource(R.string.field_token_help)
-            else -> null
-          },
+      SwitchRow(stringResource(R.string.proxy_title), useProxy, { useProxy = it }, body = stringResource(R.string.proxy_desc))
+      AnimatedVisibility(useProxy) {
+        Field(
+          headersText, { headersText = it }, stringResource(R.string.proxy_field), maxLines = 8, minLines = 3, style = Mono, keyboard = plain(),
+          hint = "CF-Access-Client-Id: …\nCF-Access-Client-Secret: …", bad = headerError != null,
+          note = headerError ?: savedHeaderNames.takeIf { it.isNotEmpty() && headersText.isBlank() }?.let { stringResource(R.string.proxy_saved, it.joinToString()) },
         )
-        if (cleartextWarning) Hint(Icons.Filled.Warning, stringResource(R.string.warn_cleartext), MaterialTheme.colorScheme.error)
       }
 
-      GlassCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.ssh_toggle), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.ssh_toggle_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          }
-          Switch(useSsh, { useSsh = it })
-        }
-        AnimatedVisibility(useSsh) {
-          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              Field(sshHost, { sshHost = it }, stringResource(R.string.field_ssh_host), Modifier.weight(1f), keyboard = KeyboardType.Uri)
-              Field(sshPort, { sshPort = it.filter(Char::isDigit) }, stringResource(R.string.field_ssh_port), Modifier.size(width = 96.dp, height = 64.dp), keyboard = KeyboardType.Number)
-            }
-            Field(sshUser, { sshUser = it }, stringResource(R.string.field_ssh_user))
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-              SshAuth.entries.forEachIndexed { i, a ->
-                SegmentedButton(sshAuth == a, { sshAuth = a }, SegmentedButtonDefaults.itemShape(i, SshAuth.entries.size)) {
-                  Text(stringResource(if (a == SshAuth.PASSWORD) R.string.ssh_auth_password else R.string.ssh_auth_key))
-                }
-              }
-            }
-            if (sshAuth == SshAuth.PASSWORD) {
-              SecretField(sshPassword, { sshPassword = it }, stringResource(R.string.field_ssh_password),
-                support = if (existing?.ssh != null) stringResource(R.string.field_password_saved) else null)
-            } else {
-              OutlinedTextField(sshKey, { sshKey = it }, label = { Text(stringResource(R.string.field_ssh_key)) },
-                modifier = Modifier.fillMaxWidth().height(140.dp), textStyle = com.jeiel85.caduceus.ui.theme.Mono)
-              SecretField(sshPassphrase, { sshPassphrase = it }, stringResource(R.string.field_ssh_passphrase))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              Field(remoteHost, { remoteHost = it }, stringResource(R.string.field_remote_host), Modifier.weight(1f))
-              Field(remotePort, { remotePort = it.filter(Char::isDigit) }, stringResource(R.string.field_remote_port), Modifier.size(width = 120.dp, height = 64.dp), keyboard = KeyboardType.Number)
-            }
-            hostKey?.let { fp ->
-              Text(stringResource(R.string.ssh_host_key, fp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-              TextButton(onClick = { hostKey = null }) { Text(stringResource(R.string.ssh_host_key_reset)) }
-            }
-          }
-        }
-      }
-
-      GlassCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.proxy_title), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.proxy_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          }
-          Switch(useProxy, { useProxy = it })
-        }
-        AnimatedVisibility(useProxy) {
-          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-              headersText, { headersText = it }, modifier = Modifier.fillMaxWidth().height(120.dp), textStyle = com.jeiel85.caduceus.ui.theme.Mono,
-              placeholder = { Text("CF-Access-Client-Id: …\nCF-Access-Client-Secret: …", style = com.jeiel85.caduceus.ui.theme.Mono) },
-              isError = headerError != null,
-              supportingText = (headerError ?: savedHeaderNames.takeIf { it.isNotEmpty() && headersText.isBlank() }?.let {
-                stringResource(R.string.proxy_saved, it.joinToString())
-              })?.let { t -> { Text(t) } },
-            )
-          }
-        }
-      }
-
-      failure?.let { Hint(Icons.Filled.Warning, com.jeiel85.caduceus.ui.failureText(it), MaterialTheme.colorScheme.error) }
-
-      Button(
-        onClick = {
+      failure?.let { Hint(c.bad, com.jeiel85.caduceus.ui.failureText(it)) }
+      LightButton(
+        if (busy) stepLabel((link as LinkState.Connecting).step) else stringResource(R.string.action_connect),
+        {
           val ssh = if (useSsh) SshConfig(
             host = sshHost.trim(), port = sshPort.toIntOrNull() ?: 22, user = sshUser.trim(), auth = sshAuth,
             remoteHost = remoteHost.trim().ifEmpty { "127.0.0.1" }, remotePort = remotePort.toIntOrNull() ?: 9119,
@@ -323,28 +272,12 @@ fun ConnectScreen(
             ),
           )
         },
-        enabled = valid && !busy,
-        modifier = Modifier.fillMaxWidth().height(54.dp),
-      ) {
-        if (busy) {
-          CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-          Spacer(Modifier.size(10.dp))
-          Text(stepLabel((link as LinkState.Connecting).step))
-        } else Text(stringResource(R.string.action_connect))
-      }
+        Modifier.fillMaxWidth().padding(top = 8.dp), enabled = valid && !busy, height = 58.dp,
+      )
 
-      Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.large) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Info, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.size(6.dp))
-            Text(stringResource(R.string.tip_title), style = MaterialTheme.typography.titleSmall)
-          }
-          Text(stringResource(R.string.tip_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-      }
-      Text(stringResource(R.string.unofficial), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline,
-        modifier = Modifier.navigationBarsPadding().padding(bottom = 16.dp))
+      PartTitle(stringResource(R.string.tip_title))
+      Words(stringResource(R.string.tip_body), style = MaterialTheme.typography.bodyMedium, color = c.soft)
+      Words(stringResource(R.string.unofficial), Modifier.navigationBarsPadding().padding(top = 10.dp, bottom = 24.dp), MaterialTheme.typography.labelSmall, c.faint)
     }
   }
 }
@@ -354,14 +287,11 @@ private fun PasteDialog(onDismiss: () -> Unit, onDone: (String) -> Unit) {
   val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
   var text by remember { mutableStateOf(clipboard.getText()?.text?.takeIf { ConnectLink.parse(it) != null }.orEmpty()) }
   androidx.compose.material3.AlertDialog(
-    onDismissRequest = onDismiss,
+    onDismissRequest = onDismiss, containerColor = lume.raised,
     title = { Text(stringResource(R.string.paste_title)) },
-    text = {
-      OutlinedTextField(text, { text = it }, placeholder = { Text(stringResource(R.string.paste_hint)) },
-        modifier = Modifier.fillMaxWidth().height(140.dp), textStyle = com.jeiel85.caduceus.ui.theme.Mono)
-    },
-    confirmButton = { TextButton(onClick = { onDone(text) }, enabled = text.isNotBlank()) { Text(stringResource(R.string.action_ok)) } },
-    dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    text = { Field(text, { text = it }, stringResource(R.string.paste_hint), maxLines = 6, minLines = 3, style = Mono, keyboard = plain()) },
+    confirmButton = { TextAction(stringResource(R.string.action_ok), { onDone(text) }, enabled = text.isNotBlank()) },
+    dismissButton = { TextAction(stringResource(R.string.action_cancel), onDismiss, color = lume.soft) },
   )
 }
 
@@ -370,33 +300,22 @@ private fun stepLabel(step: String) = stringResource(
   when (step) { "ssh" -> R.string.step_ssh; "auth" -> R.string.step_auth; "status" -> R.string.step_status; else -> R.string.step_http },
 )
 
-@Composable
-private fun Field(
-  value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier.fillMaxWidth(),
-  placeholder: String? = null, keyboard: KeyboardType = KeyboardType.Text,
-) = OutlinedTextField(
-  value, onChange, label = { Text(label) }, singleLine = true, modifier = modifier,
-  placeholder = placeholder?.let { { Text(it) } },
-  keyboardOptions = KeyboardOptions(keyboardType = keyboard, autoCorrectEnabled = false),
-)
+/** No autocorrection: none of these boxes holds words. */
+private fun plain(type: KeyboardType = KeyboardType.Text) = KeyboardOptions(keyboardType = type, autoCorrectEnabled = false)
 
 @Composable
 private fun SecretField(value: String, onChange: (String) -> Unit, label: String, support: String? = null) {
   var shown by remember { mutableStateOf(false) }
-  OutlinedTextField(
-    value, onChange, label = { Text(label) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-    visualTransformation = if (shown) VisualTransformation.None else PasswordVisualTransformation(),
-    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
-    supportingText = support?.let { { Text(it) } },
-    trailingIcon = { IconButton(onClick = { shown = !shown }) { Icon(if (shown) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, null) } },
+  Field(
+    value, onChange, label, secret = !shown, keyboard = plain(KeyboardType.Password), note = support,
+    trailing = { IconButton(onClick = { shown = !shown }) { Icon(if (shown) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, stringResource(if (shown) R.string.secret_hide else R.string.secret_show), tint = lume.soft) } },
   )
 }
 
 @Composable
-private fun Hint(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, tint: androidx.compose.ui.graphics.Color) {
-  Row(verticalAlignment = Alignment.Top) {
-    Icon(icon, null, tint = tint, modifier = Modifier.size(18.dp))
-    Spacer(Modifier.size(8.dp))
-    Text(text, style = MaterialTheme.typography.bodySmall, color = tint)
+private fun Hint(ink: Color, text: String) {
+  Row(Modifier.fillMaxWidth()) {
+    Bead(ink, Modifier.padding(start = 3.dp, top = 6.dp)); Spacer(Modifier.size(12.dp))
+    Words(text, style = MaterialTheme.typography.bodyMedium)
   }
 }

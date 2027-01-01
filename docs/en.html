@@ -1,145 +1,37 @@
 <!doctype html>
+<!-- Made by tools/site/make.py. Edit that file, not this one. -->
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Caduceus — a pocket console for Hermes Agent</title>
-<meta name="description" content="Unofficial Android client for self-hosted Hermes Agent: streaming chat, approvals, automations and an SSH tunnel.">
-<link rel="icon" href="assets/icon.png" type="image/png">
-<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<meta property="og:title" content="Caduceus — a pocket console for Hermes Agent">
-<meta property="og:description" content="Chat with your agents, approve risky commands, and watch automations — from your phone.">
-<meta property="og:image" content="https://jeiel85.github.io/caduceus-android/assets/screens/home.png">
-<style>
-:root{--bg:#0B1020;--panel:#141C36;--panel2:#1B2442;--ink:#E6E8F2;--mute:#B4BAD0;--gold:#E8B64C;--gold2:#F6D78B;--teal:#7FD1C7;--sky:#9DB4FF;--line:#2C3452}
-@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){--bg:#FAF7F0;--panel:#FFFFFF;--panel2:#F2EDE2;--ink:#1C1B17;--mute:#55503F;--gold:#8A6414;--gold2:#7D5A0B;--teal:#00696A;--sky:#4458A9;--line:#E3DCCD}}
-*{box-sizing:border-box}
-html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans KR",sans-serif;-webkit-font-smoothing:antialiased}
-a{color:var(--gold)}
-.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
-header{display:flex;align-items:center;justify-content:space-between;padding:18px 0}
-.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;color:var(--ink);text-decoration:none}
-.brand img{width:34px;height:34px;border-radius:9px}
-nav a{color:var(--mute);text-decoration:none;margin-left:18px;font-size:15px}
-nav a:hover{color:var(--ink)}
-.hero{display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:center;padding:48px 0 32px}
-.eyebrow{display:inline-block;color:var(--teal);font-weight:600;font-size:14px;letter-spacing:.04em;text-transform:uppercase}
-h1{font-size:clamp(34px,5.2vw,56px);line-height:1.08;margin:10px 0 16px;letter-spacing:-.02em}
-h1 span{background:linear-gradient(90deg,var(--gold2),var(--gold));-webkit-background-clip:text;background-clip:text;color:transparent}
-.lead{color:var(--mute);font-size:18px;max-width:34em}
-.cta{display:flex;flex-wrap:wrap;gap:12px;margin:26px 0 10px}
-.btn{display:inline-flex;align-items:center;gap:8px;padding:13px 20px;border-radius:999px;font-weight:600;text-decoration:none;border:1px solid var(--line);color:var(--ink)}
-.btn.primary{background:var(--gold);color:#2A1C00;border-color:transparent}
-.note{font-size:13px;color:var(--mute)}
-.phones{position:relative;height:540px}
-.phones img{position:absolute;width:250px;border-radius:28px;border:1px solid var(--line);box-shadow:0 30px 60px rgba(0,0,0,.35)}
-.phones img:first-child{left:0;top:30px;transform:rotate(-4deg)}
-.phones img:last-child{right:0;top:0;transform:rotate(3deg)}
-section{padding:44px 0}
-h2{font-size:30px;letter-spacing:-.01em;margin:0 0 8px}
-.sub{color:var(--mute);margin:0 0 26px}
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:22px}
-.card h3{margin:10px 0 6px;font-size:18px}
-.card p{margin:0;color:var(--mute);font-size:15px}
-.ico{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--panel2);font-size:20px}
-.shots{display:flex;gap:16px;overflow-x:auto;padding-bottom:10px;scroll-snap-type:x mandatory}
-.shots figure{margin:0;flex:0 0 220px;scroll-snap-align:start}
-.shots img{width:100%;border-radius:22px;border:1px solid var(--line)}
-.shots figcaption{text-align:center;color:var(--mute);font-size:14px;margin-top:8px}
-pre{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;overflow-x:auto;font:14px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}
-.codebox{position:relative;min-width:0}.steps>li,.split>*{min-width:0}.codebox pre{padding-right:92px}
-.copy{position:absolute;top:9px;right:9px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);font:600 13px/1.2 inherit;cursor:pointer}
-.copy:hover{border-color:var(--gold)}.copy.done{background:var(--gold);color:#2A1C00;border-color:transparent}
-.steps{counter-reset:s;display:grid;gap:14px}
-.steps li{list-style:none;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px 18px 16px 58px;position:relative}
-.steps li::before{counter-increment:s;content:counter(s);position:absolute;left:18px;top:15px;width:26px;height:26px;border-radius:50%;background:var(--gold);color:#2A1C00;font-weight:700;display:grid;place-items:center;font-size:14px}
-.steps{padding:0;margin:0}
-footer{border-top:1px solid var(--line);padding:26px 0 40px;color:var(--mute);font-size:14px}
-footer a{color:var(--mute)}
-@media (max-width:860px){.hero{grid-template-columns:1fr}.phones{height:420px}.phones img{width:190px}.grid{grid-template-columns:1fr}nav a:not(.gh){display:none}}
-</style>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caduceus: your own Hermes Agent, on your phone</title><meta name="description" content="An unofficial Android app for a Hermes Agent server you run yourself: conversations, command approvals, tasks and automations.">
+<meta name="theme-color" content="#0A0D13" media="(prefers-color-scheme: dark)"><meta name="theme-color" content="#F1F4F8">
+<link rel="icon" href="assets/icon.png" type="image/png"><link rel="apple-touch-icon" href="assets/apple-touch-icon.png"><link rel="alternate" hreflang="ko" href="https://jeiel85.github.io/caduceus-android/">
+<meta property="og:title" content="Caduceus: your own Hermes Agent, on your phone"><meta property="og:description" content="An unofficial Android app for a Hermes Agent server you run yourself: conversations, command approvals, tasks and automations."><meta property="og:image" content="https://jeiel85.github.io/caduceus-android/assets/card.png">
+<link rel="stylesheet" href="assets/site.css">
 </head>
 <body>
-<div class="wrap">
-<header>
-  <a class="brand" href="en.html"><img src="assets/icon.png" alt="">Caduceus</a>
-  <nav><a href="#features">Features</a><a href="#setup">Setup</a><a href="./">한국어</a><a class="gh" href="https://github.com/jeiel85/caduceus-android">GitHub</a></nav>
-</header>
-
 <div class="hero">
-  <div>
-    <span class="eyebrow">For self-hosted Hermes Agent</span>
-    <h1>Your agent,<br><span>in your pocket.</span></h1>
-    <p class="lead">Caduceus connects straight to the dashboard your Hermes server already runs. Chat with every agent, approve risky commands, and keep automations healthy — without opening a laptop.</p>
-    <div class="cta">
-      <a class="btn primary" href="https://github.com/jeiel85/caduceus-android/releases/latest">Download APK</a>
-      <a class="btn" href="https://github.com/jeiel85/caduceus-android">View source</a>
-    </div>
-    <p class="note">Android 8.0+ · Free and open source (MIT) · Google Play closed testing</p>
-  </div>
-  <div class="phones" aria-hidden="true">
-    <img src="assets/screens/home.png" alt="">
-    <img src="assets/screens/chat.png" alt="">
-  </div>
-</div>
-
-<section id="features">
-  <h2>Everything you reach for on the go</h2>
-  <p class="sub">Built around the three things you actually do from a phone.</p>
-  <div class="grid">
-    <div class="card"><div class="ico">💬</div><h3>Streaming chat</h3><p>Talk to any profile with live replies, Markdown and code blocks, tool-call chips and a stop button. Resume sessions started from Telegram or cron.</p></div>
-    <div class="card"><div class="ico">🛡️</div><h3>Approvals</h3><p>When the agent asks before a dangerous command, see exactly what it wants to run and allow once, for the session, always — or deny.</p></div>
-    <div class="card"><div class="ico">⏱️</div><h3>Automations</h3><p>Spot failing cron jobs and their errors at a glance. Run now, pause, resume.</p></div>
-    <div class="card"><div class="ico">📡</div><h3>Server health</h3><p>Gateway state, every messaging platform and the Hermes version on one screen.</p></div>
-    <div class="card"><div class="ico">🔐</div><h3>SSH tunnel built in</h3><p>Keep the dashboard on loopback. Caduceus forwards it over SSH with password or key auth and pins the host key.</p></div>
-    <div class="card"><div class="ico">🙈</div><h3>Private by design</h3><p>Secrets are sealed by the Android Keystore and never backed up. No analytics, no ads, no accounts.</p></div>
-    <div class="card"><div class="ico">📷</div><h3>Connect with a QR</h3><p>Run <code>caduceus-link.py</code> on the server or use the <a href="connect.html">setup page</a>, then scan. No typing addresses on a phone keyboard.</p></div>
-    <div class="card"><div class="ico">🧭</div><h3>Manage from anywhere</h3><p>Usage and cost by model, CPU/memory/disk, approve Telegram pairing requests, toggle skills and MCP servers, read logs.</p></div>
-    <div class="card"><div class="ico">✨</div><h3>Feels alive</h3><p>Haptics, swipe to delete, tap-to-expand tool calls, animated charts, quick-start prompts and a streaming caret.</p></div>
-  </div>
-</section>
-
-<section>
-  <h2>Screens</h2>
-  <div class="shots">
-    <figure><img src="assets/screens/home.png" alt="Home screen" loading="lazy"><figcaption>Home</figcaption></figure>
-    <figure><img src="assets/screens/chat.png" alt="Conversation" loading="lazy"><figcaption>Conversation</figcaption></figure>
-    <figure><img src="assets/screens/approval.png" alt="Approval request" loading="lazy"><figcaption>Approval</figcaption></figure>
-    <figure><img src="assets/screens/chats.png" alt="Chats list" loading="lazy"><figcaption>Chats</figcaption></figure>
-    <figure><img src="assets/screens/automations.png" alt="Automations" loading="lazy"><figcaption>Automations</figcaption></figure>
-    <figure><img src="assets/screens/ssh.png" alt="SSH tunnel settings" loading="lazy"><figcaption>SSH tunnel</figcaption></figure>
-  </div>
-</section>
-
-<section id="setup">
-  <h2>Set up in a minute</h2>
-  <ol class="steps">
-    <li>Run Hermes Agent v0.23 or later with the dashboard and a sign-in: set <code>HERMES_DASHBOARD_BASIC_AUTH_USERNAME</code> and <code>…_PASSWORD</code>.</li>
-    <li>Expose it privately. With Tailscale:<pre>tailscale serve --bg --https=9443 http://127.0.0.1:9119</pre>Or skip this and use the app's SSH tunnel.</li>
-    <li>On the server, run one line:<pre>curl -fsSL https://github.com/jeiel85/caduceus-android/releases/latest/download/caduceus-link.py | python3 -</pre>It finds the <code>tailscale serve</code> address and the dashboard username and prints a QR in the terminal. Nothing to install, and the password is left out. <a href="https://github.com/jeiel85/caduceus-android/blob/main/tools/caduceus-link.py">Read the script</a> first if you like.</li>
-    <li>Open Caduceus and tap <b>Scan QR</b> (or use the phone camera, or paste the code). No terminal? Use the <a href="connect.html">setup page</a> or type the address. Enter your password. Done.</li>
-  </ol>
-</section>
-
-<footer>
-  <p>Caduceus is an independent, unofficial client. It is not affiliated with or endorsed by Nous Research. “Hermes Agent” is their project.</p>
-  <p><a href="connect.html">QR setup page</a> · <a href="privacy.html">Privacy policy</a> · <a href="https://github.com/jeiel85/caduceus-android/issues">Report an issue</a> · © 2026 jeiel85</p>
-</footer>
-</div>
-<script>
-// Copy button on every command block.
-document.querySelectorAll("pre").forEach(function(pre){
-  var box=document.createElement("div");box.className="codebox";pre.parentNode.insertBefore(box,pre);box.appendChild(pre);
-  var b=document.createElement("button");b.type="button";b.className="copy";b.textContent="Copy";b.setAttribute("aria-label","Copy command");box.appendChild(b);
-  b.addEventListener("click",function(){
-    var t=pre.textContent.trim();
-    var ok=function(){b.textContent="Copied";b.classList.add("done");setTimeout(function(){b.textContent="Copy";b.classList.remove("done");},1600);};
-    var fallback=function(){var a=document.createElement("textarea");a.value=t;a.style.position="fixed";a.style.opacity="0";document.body.appendChild(a);a.select();try{document.execCommand("copy");ok();}catch(e){}a.remove();};
-    if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(t).then(ok,fallback);}else{fallback();}
-  });
-});
-</script>
+<picture><source srcset="assets/staff-night.webp" media="(prefers-color-scheme: dark)"><img class="still" src="assets/staff-day.webp" alt=""></picture>
+<canvas id="staff" aria-hidden="true" style="opacity:0"></canvas>
+<div class="wrap">
+<header><a class="b" href="en.html"><img src="assets/icon.png" alt="">Caduceus</a><nav><a href="https://github.com/jeiel85/caduceus-android">GitHub</a><a href="./" lang="ko">한국어</a></nav></header>
+<div class="say"><p class="eyebrow">An unofficial Android app for self-hosted Hermes Agent</p><h1>See what your agent<br>is doing, as light</h1><p class="lead">Caduceus connects straight to the dashboard on your server. Talk to your agents, read and approve the commands they want to run, and check on tasks and automations.</p>
+<div class="btns"><a class="btn on" href="https://github.com/jeiel85/caduceus-android/releases/latest">Download the APK</a><a class="btn" href="connect.html">Make a connection QR</a></div><p class="meta">Android 8.0 or later, free, open source (MIT). In closed testing on Google Play.</p>
+<div class="states" role="group" aria-label="Press a state to see the staff act it out."><button type="button" data-pose="rest" aria-pressed="true">At rest</button><button type="button" data-pose="think" aria-pressed="false">Thinking</button><button type="button" data-pose="work" aria-pressed="false">Using a tool</button><button type="button" data-pose="write" aria-pressed="false">Writing</button><button type="button" data-pose="ask" aria-pressed="false">Waiting for you</button><button type="button" data-pose="lost" aria-pressed="false">Cut off</button></div><p class="try">Press a state to see the staff act it out.</p></div>
+</div></div>
+<main>
+<section style="--c:var(--rod)"><div class="wrap"><h2>Only what your server said</h2><p>Every gesture stands for something the server reported. When the app does not know, the staff is dim and the text says so.</p></div></section>
+<section style="--c:var(--gate)"><div class="wrap two"><div><h2>Read the whole command,<br>allow as much as you mean</h2><p>An approval takes the place of the message box, so it stays on screen wherever you scroll. The command is never shortened.</p>
+<ul class="reach"><li style="--c:var(--you);--w:0"><b>Allow once</b><span>Runs this command, this time.</span><i></i></li><li style="--c:var(--rod);--w:52%"><b>Allow for this conversation</b><span>Commands of this kind are not asked about again in this conversation.</span><i></i></li><li style="--c:var(--gate);--w:100%"><b>Always allow</b><span>Not asked in any conversation of this agent. Needs a second press.</span><i></i></li></ul></div><picture><source srcset="assets/screens/approval.webp" media="(prefers-color-scheme: dark)"><img class="ph" src="assets/screens/approval-day.webp" width="720" height="1402" alt="Read the whole command, allow as much as you mean" loading=lazy></picture></div></section>
+<section style="--c:var(--agent)"><div class="wrap two"><div><h2>A conversation that reads well</h2><p>Light runs beside the words while they are written and steps back while you read. Markdown and code, tool calls that unfold, quoted replies, photos and files, voice input, read aloud. Conversations started from Telegram or cron can be continued.</p></div><picture><source srcset="assets/screens/chat.webp" media="(prefers-color-scheme: dark)"><img class="ph" src="assets/screens/chat-day.webp" width="720" height="1402" alt="A conversation that reads well" loading=lazy></picture></div></section>
+<section style="--c:var(--gate)"><div class="wrap"><h2>What waits for you comes first</h2><p>Tasks a bot asked about, pairing requests and failed automations gather at the top of Home. Tasks live on the Hermes kanban board; automations can be run now or paused.</p><div class="row"><picture><source srcset="assets/screens/home.webp" media="(prefers-color-scheme: dark)"><img class="ph" src="assets/screens/home-day.webp" width="720" height="1402" alt="What waits for you comes first" loading=lazy></picture><picture><source srcset="assets/screens/chats.webp" media="(prefers-color-scheme: dark)"><img class="ph" src="assets/screens/chats-day.webp" width="720" height="1402" alt="" loading=lazy></picture><picture><source srcset="assets/screens/tasks.webp" media="(prefers-color-scheme: dark)"><img class="ph" src="assets/screens/tasks-day.webp" width="720" height="1402" alt="" loading=lazy></picture><picture><source srcset="assets/screens/automations.webp" media="(prefers-color-scheme: dark)"><img class="ph" src="assets/screens/automations-day.webp" width="720" height="1402" alt="" loading=lazy></picture></div></div></section>
+<section style="--c:var(--you)"><div class="wrap two"><div><h2>Look after the server</h2><p>Usage and cost by model, CPU, memory and disk, messengers and pairing, skills and MCP servers, logs. Restarting the gateway asks first.</p></div><picture><source srcset="assets/screens/usage.webp" media="(prefers-color-scheme: dark)"><img class="ph" src="assets/screens/usage-day.webp" width="720" height="1402" alt="Look after the server" loading=lazy></picture></div></section>
+<section style="--c:var(--rod)"><div class="wrap"><h2>Secrets are encrypted and kept on the phone</h2><p>Passwords, tokens and SSH keys are encrypted with the Android Keystore, kept on the device and left out of backups. Dashboards that only listen on the server are reached through a built-in SSH tunnel that stops when the host key changes. No ads, no analytics.</p></div></section>
+<section id="connect" style="--c:var(--you)"><div class="wrap two"><div><h2>One QR code to connect</h2>
+<ol class="steps"><li>Run this line on the server. It finds the address and the username and prints a QR code. The password is left out.<pre data-copy="Copy|Copied">curl -fsSL https://github.com/jeiel85/caduceus-android/releases/latest/download/caduceus-link.py | python3 -</pre><a href="https://github.com/jeiel85/caduceus-android/blob/main/tools/caduceus-link.py">Read it first</a>, <a href="connect.html">Make one in the browser</a></li><li>Press Scan QR in the app, or use the phone’s camera.</li><li>Type the password and press Connect.</li></ol></div><picture><source srcset="assets/screens/connect.webp" media="(prefers-color-scheme: dark)"><img class="ph" src="assets/screens/connect-day.webp" width="720" height="1402" alt="One QR code to connect" loading=lazy></picture></div></section>
+<section id="setup" style="--c:var(--agent)"><div class="wrap"><h2>What you need</h2><ol class="steps"><li>Hermes Agent v0.23 or later with its dashboard (<code>hermes dashboard</code>). Set the sign-in with <code>HERMES_DASHBOARD_BASIC_AUTH_USERNAME</code> and <code>…_PASSWORD</code>.</li><li>A way for the phone to reach the server. With Tailscale this line opens it on your private network only. The built-in SSH tunnel works too.<pre data-copy="Copy|Copied">tailscale serve --bg --https=9443 http://127.0.0.1:9119</pre></li></ol></div></section>
+</main>
+<footer><div class="wrap"><p>Caduceus is an independent, unofficial client and is not affiliated with Nous Research. Hermes Agent is a project of Nous Research.</p><p>Conversations and server names in the pictures are made up.</p><div class="l"><a href="connect.html">Make a connection QR</a><a href="privacy.html">Privacy policy</a><a href="https://github.com/jeiel85/caduceus-android/issues">Report a problem</a><a href="https://github.com/jeiel85/caduceus-android">View the source</a><span>© 2026-2027 jeiel85</span></div></div></footer>
+<script src="assets/staff.js" defer></script>
 </body>
 </html>

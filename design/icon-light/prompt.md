@@ -1,0 +1,6 @@
+Use your image generation tool. The attached image shows the look of an app called Caduceus: a staff made of light. Draw its app icon: a caduceus made only of light on a deep night background.
+One slender vertical rod of warm pale gold light with a small pearl-like glowing sphere on top; two ribbons of light twine around the rod, crossing it exactly twice, one periwinkle blue (#9DB0FF), one mint green (#5FE0BC); two short wings of fine pale-gold light rays spread from just under the sphere, like the attached image but shorter and bolder.
+It must read at 48 pixels: few, bold, clean shapes, thick glowing strokes (the ribbons about as thick as the rod or thicker), strong contrast, symmetrical, centered. Soft glow close to the strokes only.
+Background: full-bleed square, plain very dark navy #0A0E1A, flat to the edges with at most a faint bluish glow behind the staff. No rounded corners, no border, no frame, no text, no letters, no numbers, no snakes' heads, no metal, no 3D bevel, no sparkles, no particles.
+The whole staff with wings fits inside the central 58 percent of the canvas. 1024x1024.
+Make three variants that differ in the thickness and the curve of the ribbons and wings. Save them as out/icon-a.png, out/icon-b.png, out/icon-c.png in the current folder. Do nothing else.

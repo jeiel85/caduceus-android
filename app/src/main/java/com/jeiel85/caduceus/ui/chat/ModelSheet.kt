@@ -7,21 +7,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -32,6 +31,11 @@ import com.jeiel85.caduceus.R
 import com.jeiel85.caduceus.data.model.ChatMessage
 import com.jeiel85.caduceus.data.model.ModelOptions
 import com.jeiel85.caduceus.data.model.Role
+import com.jeiel85.caduceus.ui.kit.Ask
+import com.jeiel85.caduceus.ui.kit.PartTitle
+import com.jeiel85.caduceus.ui.kit.Pick
+import com.jeiel85.caduceus.ui.kit.Words
+import com.jeiel85.caduceus.ui.theme.lume
 
 /** A model switch Hermes wants confirmed first (an expensive model): its own words in [message]. */
 data class ModelConfirm(val provider: String, val model: String, val message: String)
@@ -112,55 +116,41 @@ object ChatExport {
 @Composable
 fun ModelSheet(state: ModelPickerState, current: String, controls: ModelControls, onDismiss: () -> Unit) {
   LaunchedEffect(Unit) { controls.onOpen() }
-  ModalBottomSheet(onDismissRequest = onDismiss) {
-    LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+  val c = lume; val side = Modifier.padding(horizontal = 22.dp)
+  ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.raised) {
+    LazyColumn(contentPadding = PaddingValues(bottom = 28.dp)) {
       item {
-        Text(stringResource(R.string.model_effort), style = MaterialTheme.typography.titleSmall)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          ModelPick.efforts(state.effort).forEach { e ->
-            FilterChip(state.effort == e, { if (state.effort != e) controls.onEffort(e) }, enabled = !state.busy, label = { Text(effortLabel(e)) })
+        Column {
+          PartTitle(stringResource(R.string.model_effort), side)
+          Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 22.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ModelPick.efforts(state.effort).forEach { e -> Pick(effortLabel(e), state.effort == e, { if (state.effort != e && !state.busy) controls.onEffort(e) }) }
           }
-        }
-        Text(stringResource(R.string.model_scope), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Text(stringResource(R.string.model_title), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-          if (state.loading || state.busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-        }
-        if (current.isNotBlank()) Text(stringResource(R.string.model_current, current), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-        if (state.unavailable) Text(stringResource(R.string.model_unavailable), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        else if (!state.loading && state.error == null && state.options?.providers.isNullOrEmpty()) {
-          Text(stringResource(R.string.model_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Words(stringResource(R.string.model_scope), side.padding(top = 8.dp), MaterialTheme.typography.bodySmall, c.soft)
+          PartTitle(stringResource(R.string.model_title), side) { if (state.loading || state.busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = c.you) }
+          if (current.isNotBlank()) Text(stringResource(R.string.model_current, current), side, style = MaterialTheme.typography.bodyMedium, color = c.soft)
+          state.error?.let { Text(it, side, color = c.bad, style = MaterialTheme.typography.bodySmall) }
+          if (state.unavailable) Words(stringResource(R.string.model_unavailable), side, MaterialTheme.typography.bodySmall, c.soft)
+          else if (!state.loading && state.error == null && state.options?.providers.isNullOrEmpty()) Words(stringResource(R.string.model_none), side, MaterialTheme.typography.bodySmall, c.soft)
         }
       }
       state.options?.providers?.forEach { p ->
-        item(key = "p-" + p.slug) {
-          Text(p.name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
-        }
+        item(key = "p-" + p.slug) { Text(p.name, side.padding(top = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge, color = c.rod) }
         items(p.models.size, key = { p.slug + "/" + p.models[it] }) { i ->
           val m = p.models[i]
           // The same name under two providers is current only where the chat's provider is.
           val here = ModelPick.isCurrent(current, m) && (state.options.provider.isBlank() || state.options.model != current || state.options.provider == p.slug)
           Row(
-            Modifier.fillMaxWidth().clickable(enabled = !state.busy) { controls.onModel(p.slug, m) }.padding(vertical = 12.dp),
+            Modifier.fillMaxWidth().clickable(enabled = !state.busy) { controls.onModel(p.slug, m) }.heightIn(min = 50.dp).padding(horizontal = 22.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            Text(m, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            if (here) Icon(Icons.Filled.Check, stringResource(R.string.model_in_use), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+            Text(m, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = if (here) c.you else c.ink)
+            if (here) Icon(Icons.Filled.Check, stringResource(R.string.model_in_use), tint = c.you, modifier = Modifier.size(20.dp))
           }
         }
       }
     }
   }
-  state.confirm?.let { c ->
-    AlertDialog(
-      onDismissRequest = controls.onDismissConfirm,
-      title = { Text(c.model) },
-      text = { Text(c.message.ifBlank { stringResource(R.string.model_confirm) }) },
-      confirmButton = { TextButton(onClick = { controls.onConfirm(c) }) { Text(stringResource(R.string.model_switch)) } },
-      dismissButton = { TextButton(onClick = controls.onDismissConfirm) { Text(stringResource(R.string.action_cancel)) } },
-    )
-  }
+  state.confirm?.let { ask -> Ask(ask.message.ifBlank { stringResource(R.string.model_confirm) }, stringResource(R.string.model_switch), controls.onDismissConfirm, title = ask.model) { controls.onConfirm(ask) } }
 }
 
 @Composable

@@ -1,0 +1,7 @@
+Every screen is new. Saved servers, passwords, pinned chats, notification history and settings carry over.
+
+• A staff of light shows what your agent is doing: resting, thinking, using a tool, waiting or cut off.
+• Approvals are always on screen. Read the whole command, and see at a glance how far each permission reaches.
+• Fixed: one of two approvals asked at once could vanish.
+• Fixed: an answer given while the connection was down was lost.
+• New icon and typeface.

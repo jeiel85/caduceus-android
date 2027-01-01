@@ -29,7 +29,6 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -46,10 +45,12 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jeiel85.caduceus.R
 import com.jeiel85.caduceus.container
+import com.jeiel85.caduceus.ui.theme.lume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -79,7 +80,7 @@ internal fun fileName(resolver: ContentResolver, uri: Uri): String = runCatching
 @Composable
 internal fun FileChip(name: String, modifier: Modifier = Modifier, note: String? = null) {
   Row(
-    modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(horizontal = 10.dp, vertical = 8.dp),
+    modifier.clip(RoundedCornerShape(12.dp)).background(lume.high).padding(horizontal = 12.dp, vertical = 9.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Icon(Icons.AutoMirrored.Filled.InsertDriveFile, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -165,15 +166,13 @@ private fun BotImage(ref: MediaRef) {
   val context = LocalContext.current
   var wanted by rememberSaveable(ref.source) { mutableStateOf(!ref.remote) }
   if (!wanted) {
-    Surface(
-      color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(14.dp),
-      modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable { wanted = true },
+    Row(
+      Modifier.clip(RoundedCornerShape(14.dp)).background(lume.high).clickable(role = Role.Button) { wanted = true }.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+      verticalAlignment = Alignment.CenterVertically,
     ) {
-      Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Filled.Image, null, Modifier.size(18.dp))
-        Spacer(Modifier.size(8.dp))
-        Text(stringResource(R.string.media_show_image, ref.label.ifBlank { ref.name }), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-      }
+      Icon(Icons.Filled.Image, null, Modifier.size(18.dp), tint = lume.soft)
+      Spacer(Modifier.size(8.dp))
+      Text(stringResource(R.string.media_show_image, ref.label.ifBlank { ref.name }), style = MaterialTheme.typography.labelLarge, color = lume.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     return
   }

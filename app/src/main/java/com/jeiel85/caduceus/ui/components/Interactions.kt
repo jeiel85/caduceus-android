@@ -2,7 +2,6 @@ package com.jeiel85.caduceus.ui.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -18,11 +17,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -88,22 +87,6 @@ fun CountUpText(value: Double, format: (Double) -> String, style: TextStyle, col
   Text(format(anim.value.toDouble()), style = style, color = color)
 }
 
-/** A blinking caret shown at the end of a streaming reply. */
-@Composable
-fun StreamingCaret() {
-  val t = rememberInfiniteTransition(label = "caret")
-  val a by t.animateFloat(1f, 0f, infiniteRepeatable(tween(520), RepeatMode.Reverse), label = "a")
-  Box(Modifier.padding(top = 4.dp).height(18.dp).width(3.dp).alpha(a).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.primary))
-}
-
-/** Slowly breathing glow behind hero cards. */
-@Composable
-fun breathingAlpha(min: Float = 0.35f, max: Float = 0.8f): Float {
-  val t = rememberInfiniteTransition(label = "breath")
-  val a by t.animateFloat(min, max, infiniteRepeatable(tween(2600), RepeatMode.Reverse), label = "a")
-  return a
-}
-
 /** Swipe a row right-to-left to reveal a red delete action; [onSwiped] decides what happens (e.g. a confirm). */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -132,5 +115,9 @@ fun SwipeRow(onSwiped: () -> Unit, content: @Composable () -> Unit) {
         )
       }
     },
-  ) { content() }
+  ) {
+    // The rows are see-through (the rail runs behind them): covered only while they are pulled aside.
+    val aside = state.dismissDirection != androidx.compose.material3.SwipeToDismissBoxValue.Settled
+    Box(if (aside) Modifier.background(com.jeiel85.caduceus.ui.theme.lume.ground) else Modifier) { content() }
+  }
 }

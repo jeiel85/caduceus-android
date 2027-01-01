@@ -1,77 +1,8 @@
 package com.jeiel85.caduceus.ui.components
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.jeiel85.caduceus.R
-import com.jeiel85.caduceus.ui.theme.Brand
-
-/** The app's mark (cut out of the launcher artwork in design/icon-codex/), on a transparent background. */
-@Composable
-fun BrandMark(size: Dp = 48.dp, modifier: Modifier = Modifier) {
-  Image(painterResource(R.drawable.brand_mark), contentDescription = null, modifier = modifier.size(size))
-}
-
-enum class Health { OK, WARN, BAD, IDLE }
-
-@Composable
-fun StatusDot(health: Health, modifier: Modifier = Modifier) {
-  val c = when (health) {
-    Health.OK -> MaterialTheme.colorScheme.secondary
-    Health.WARN -> MaterialTheme.colorScheme.primary
-    Health.BAD -> MaterialTheme.colorScheme.error
-    Health.IDLE -> MaterialTheme.colorScheme.outline
-  }
-  Box(modifier.size(8.dp).clip(CircleShape).background(c))
-}
-
-@Composable
-fun Pill(text: String, health: Health, modifier: Modifier = Modifier) {
-  Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(50), modifier = modifier) {
-    Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-      StatusDot(health)
-      Spacer(Modifier.size(6.dp))
-      Text(text, style = MaterialTheme.typography.labelMedium)
-    }
-  }
-}
-
-@Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: @Composable (() -> Unit)? = null) {
-  Row(modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-    Text(text.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-    trailing?.invoke()
-  }
-}
-
-@Composable
-fun GlassCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-  Surface(
-    color = MaterialTheme.colorScheme.surfaceContainer,
-    shape = RoundedCornerShape(24.dp),
-    modifier = modifier.fillMaxWidth(),
-  ) { Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() } }
-}
 
 @Composable
 fun relativeTime(epochSec: Double, nowMs: Long = System.currentTimeMillis()): String {

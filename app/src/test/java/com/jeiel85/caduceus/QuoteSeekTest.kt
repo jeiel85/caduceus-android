@@ -41,7 +41,7 @@ class QuoteSeekTest {
     var history by mutableStateOf(emptyList<ThreadBlock>())
     rule.setContent {
       ChatScreen(
-        state = ChatUiState(messages = listOf(reply), connecting = false), onBack = {}, onSend = { _, _, _, _ -> }, onStop = {}, onApproval = {},
+        state = ChatUiState(messages = listOf(reply), connecting = false), onBack = {}, onSend = { _, _, _, _ -> }, onStop = {}, onApproval = { _, _ -> },
         history = history, hasOlder = history.size < pages.size,
         onLoadOlder = { loads++; history = listOf(pages[pages.size - 1 - history.size]) + history },
       )
@@ -68,7 +68,7 @@ class QuoteSeekTest {
     var history by mutableStateOf(listOf(quoting))
     rule.setContent {
       ChatScreen(
-        state = ChatUiState(connecting = false), onBack = {}, onSend = { _, _, _, _ -> }, onStop = {}, onApproval = {},
+        state = ChatUiState(connecting = false), onBack = {}, onSend = { _, _, _, _ -> }, onStop = {}, onApproval = { _, _ -> },
         history = history, hasOlder = loads == 0, onLoadOlder = { loads++; history = history + block(9, "the old report") },
       )
     }
@@ -84,7 +84,7 @@ class QuoteSeekTest {
     var loads = 0
     rule.setContent {
       ChatScreen(
-        state = ChatUiState(messages = listOf(reply), connecting = false), onBack = {}, onSend = { _, _, _, _ -> }, onStop = {}, onApproval = {},
+        state = ChatUiState(messages = listOf(reply), connecting = false), onBack = {}, onSend = { _, _, _, _ -> }, onStop = {}, onApproval = { _, _ -> },
         hasOlder = true, onLoadOlder = { loads++ },
       )
     }
