@@ -85,9 +85,9 @@ class ApprovalGateTest {
     rule.mainClock.advanceTimeByFrame()
   }
 
-  private fun pass(ms: Long) = rule.mainClock.advanceTimeBy(ms)
-  /** Long enough to be answered. A screen on which nothing moves any more is drawn again only after what changed was told. */
-  private fun open() { pass(GateRules.GUARD_MS + 600); rule.waitForIdle(); pass(50) }
+  /** Once nothing on the panel moves any more, what changed is only told to it while the looper is idle: so before the time passes, and after. */
+  private fun pass(ms: Long) { rule.waitForIdle(); rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
+  private fun open() { pass(GateRules.GUARD_MS + 600); pass(50) }
   private fun tag(t: String) = rule.onNodeWithTag(t)
   private fun SemanticsNodeInteraction.words() = fetchSemanticsNode().config[SemanticsProperties.Text].joinToString("") { it.text }
 
