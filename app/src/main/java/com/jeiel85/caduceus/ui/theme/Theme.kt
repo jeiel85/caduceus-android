@@ -96,7 +96,8 @@ val MonoFamily = FontFamily(Font(R.font.caduceus_mono, FontWeight.Normal), Font(
 private fun type(size: Int, line: Int, w: Int, spacing: Float = 0f, balance: Boolean = false) = TextStyle(
   fontFamily = Sans, fontSize = size.sp, lineHeight = line.sp, fontWeight = FontWeight(w), letterSpacing = if (spacing == 0f) TextUnit.Unspecified else spacing.em,
   platformStyle = PlatformTextStyle(includeFontPadding = false), lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
-  lineBreak = if (balance) LineBreak.Heading else LineBreak.Paragraph,
+  // Korean and Japanese lines end between words on Android 13 and later, as headings do.
+  lineBreak = if (balance) LineBreak.Heading else LineBreak.Paragraph.copy(wordBreak = LineBreak.WordBreak.Phrase),
 )
 
 private val AppTypography = Typography(

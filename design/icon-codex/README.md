@@ -1,3 +1,5 @@
+> The icon before 1.0.0. The current one is in `design/icon-light/`; the files named below were replaced by it.
+
 # App icon (v0.1.1)
 
 Drawn with Codex CLI image generation (`codex exec --enable image_generation`, prompt in `prompt.md`, Codex's own notes in `generation-notes.md`). Codex made three variants; `icon-1024.png` is variant 3, which Codex and we picked. `variant-1.png` and `variant-2.png` are the alternatives.

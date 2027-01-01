@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -96,6 +98,7 @@ fun NotificationCenterScreen(onBack: () -> Unit, canOpen: (OpenChat) -> Boolean,
   if (confirmClear) Ask(stringResource(R.string.center_clear_confirm), stringResource(R.string.center_clear), { confirmClear = false }, bad = true) { confirmClear = false; history.clear() }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AlertRow(e: AlertEntry, unread: Boolean, open: OpenChat?, onOpen: (OpenChat) -> Unit) {
   val context = LocalContext.current
@@ -106,15 +109,15 @@ private fun AlertRow(e: AlertEntry, unread: Boolean, open: OpenChat?, onOpen: (O
       Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp)).clickable { expanded = !expanded }.padding(top = 12.dp, bottom = if (open != null) 2.dp else 12.dp, end = 20.dp),
       verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
+      FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         val kind = stringResource(
           when (e.kind) { AlertEntry.KIND_REPLY -> R.string.center_kind_reply; AlertEntry.KIND_CRON -> R.string.center_kind_cron; else -> R.string.center_kind_push },
         )
         Text(
-          listOf(kind, e.source).filter { it.isNotBlank() }.joinToString(" · "), Modifier.weight(1f),
+          listOf(kind, e.source).filter { it.isNotBlank() }.joinToString(" · "),
           style = MaterialTheme.typography.labelMedium, color = c.soft, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
-        if (unread) Text(stringResource(R.string.center_new), Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.labelMedium, color = c.agent)
+        if (unread) Text(stringResource(R.string.center_new), style = MaterialTheme.typography.labelMedium, color = c.agent)
         Text(eventTime(context, e.atMs), style = MaterialTheme.typography.labelSmall, color = c.soft)
       }
       Text(e.title, style = MaterialTheme.typography.titleMedium, color = if (e.failed) c.bad else c.ink)

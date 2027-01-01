@@ -27,6 +27,7 @@ import com.jeiel85.caduceus.R
 import com.jeiel85.caduceus.data.model.Profile
 import com.jeiel85.caduceus.ui.home.BotAvatar
 import com.jeiel85.caduceus.ui.kit.TextAction
+import com.jeiel85.caduceus.ui.kit.Words
 import com.jeiel85.caduceus.ui.theme.lume
 
 /**
@@ -72,7 +73,7 @@ data class SharedContent(
 fun ShareTargetDialog(share: SharedContent, bots: List<Profile>, onPick: (Profile) -> Unit, onDismiss: () -> Unit) {
   AlertDialog(
     onDismissRequest = onDismiss, containerColor = lume.raised,
-    title = { Text(stringResource(R.string.share_pick_title)) },
+    title = { Words(stringResource(R.string.share_pick_title), style = MaterialTheme.typography.headlineSmall, title = true) },
     text = {
       Column {
         val parts = listOfNotNull(

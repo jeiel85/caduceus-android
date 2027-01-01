@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -98,10 +99,14 @@ fun HomeScreen(
   onOpenTasks: () -> Unit = {},
 ) {
   val c = lume; val haptics = rememberHaptics()
+  val failing = overview.cron.count { it.lastStatus == "error" || it.lastStatus == "failed" || !it.lastError.isNullOrEmpty() }
   PullToRefreshBox(isRefreshing = overview.loading && overview.status != null, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
       // On a low screen (a phone on its side) the staff leaves room for the words under it.
-      val stage = (maxWidth * .98f).coerceAtMost(440.dp).coerceAtMost(maxHeight * .56f).coerceAtLeast(200.dp)
+      // With something waiting, or with large letters, it gives way too: the first thing that waits is on the first screen.
+      val waits = pendingPairings + tasksWaiting + failing > 0
+      val share = (if (waits) .48f else .56f) / (1f + (LocalDensity.current.fontScale - 1f).coerceAtLeast(0f) * .5f)
+      val stage = (maxWidth * .98f).coerceAtMost(440.dp).coerceAtMost(maxHeight * share).coerceAtLeast(180.dp)
       LazyColumn(contentPadding = PaddingValues(bottom = 28.dp), modifier = Modifier.fillMaxSize()) {
         item("staff") { Staff(agent, Modifier.fillMaxWidth().height(stage)) }
         item("bend") { Bend(agent, 52.dp) }
@@ -131,11 +136,10 @@ fun HomeScreen(
         }
         if (trouble != null || agent.mood == Mood.LINK) { item("end") { LineEnd() }; return@LazyColumn }
 
-        val failing = overview.cron.count { it.lastStatus == "error" || it.lastStatus == "failed" || !it.lastError.isNullOrEmpty() }
-        if (pendingPairings + tasksWaiting + failing > 0) {
+        if (waits) {
           item("waits") { OnLine { PartTitle(stringResource(R.string.home_waiting)) } }
           if (tasksWaiting > 0) item("tasks") { WaitRow(pluralStringResource(R.plurals.home_tasks, tasksWaiting, tasksWaiting), c.gate) { haptics.tick(); onOpenTasks() } }
-          if (pendingPairings > 0) item("pairing") { WaitRow(stringResource(R.string.home_pairing_waiting, pendingPairings), c.gate) { haptics.tick(); onOpenPairing() } }
+          if (pendingPairings > 0) item("pairing") { WaitRow(pluralStringResource(R.plurals.home_pairing, pendingPairings, pendingPairings), c.gate) { haptics.tick(); onOpenPairing() } }
           if (failing > 0) item("failing") { WaitRow(pluralStringResource(R.plurals.home_cron_failed, failing, failing), c.bad) { haptics.tick(); onOpenCron() } }
         }
         if (overview.profiles.isNotEmpty()) item("agents") { OnLine { PartTitle(stringResource(R.string.home_profiles)) } }
@@ -221,7 +225,7 @@ private fun Bend(agent: AgentState, height: Dp) {
 @Composable
 private fun WaitRow(text: String, ink: Color, onClick: () -> Unit) {
   val c = lume; val src = remember { MutableInteractionSource() }
-  Box(Modifier.fillMaxWidth().drawBehind { drawLine(c.rod.copy(alpha = .5f), Offset(RailX.toPx(), 0f), Offset(RailX.toPx(), size.height), 1.5.dp.toPx()); drawLine(ink, Offset(RailX.toPx(), size.height / 2), Offset(RailEdge.toPx(), size.height / 2), 1.5.dp.toPx()) }) {
+  Box(Modifier.fillMaxWidth().drawBehind { drawLine(c.rod.copy(alpha = .5f), Offset(RailX.toPx(), 0f), Offset(RailX.toPx(), size.height), 1.5.dp.toPx()); drawLine(ink, Offset(RailX.toPx(), 32.dp.toPx()), Offset(RailEdge.toPx(), 32.dp.toPx()), 1.5.dp.toPx()) }) {
     OnRail(ink, at = 32.dp, size = 11.dp) {
       Row(
         Modifier.fillMaxWidth().padding(end = 16.dp, top = 4.dp, bottom = 4.dp).pressScale(src, .98f).clip(RoundedCornerShape(18.dp)).background(if (ink == c.bad) c.badWash else c.gateWash)
@@ -260,7 +264,7 @@ private fun AgentRow(p: Profile, onOpen: () -> Unit, onNew: () -> Unit) {
             else if (p.label != p.name) Text(p.name, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelSmall, color = c.faint, maxLines = 1)
           }
           Text(listOfNotNull(p.model.ifEmpty { null }, stringResource(R.string.home_skills, p.skillCount)).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = c.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-          if (p.description.isNotEmpty()) Text(p.description, style = MaterialTheme.typography.bodySmall, color = c.faint, maxLines = 2, overflow = TextOverflow.Ellipsis)
+          if (p.description.isNotEmpty()) Words(p.description, style = MaterialTheme.typography.bodySmall, color = c.faint, maxLines = 2)
         }
       }
       Spacer(Modifier.size(8.dp))

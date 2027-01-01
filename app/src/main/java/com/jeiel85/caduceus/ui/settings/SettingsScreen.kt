@@ -153,7 +153,7 @@ private fun ServerRow(s: ServerConfig, active: Boolean, onSelect: () -> Unit, on
     Bead(if (active) c.rod else c.faint, hollow = !active, size = 11.dp); Spacer(Modifier.size(16.dp))
     Column(Modifier.weight(1f)) {
       Text(s.name, style = MaterialTheme.typography.titleMedium, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-      Text(s.ssh?.let { "ssh ${it.user}@${it.host}:${it.port} → ${it.remoteHost}:${it.remotePort}" } ?: s.baseUrl, style = MaterialTheme.typography.bodySmall, color = c.soft, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      Text(s.ssh?.let { "ssh ${it.user}@${it.host}:${it.port} → ${it.remoteHost}:${it.remotePort}" } ?: s.baseUrl, style = MaterialTheme.typography.bodySmall, color = c.soft)
     }
     Box {
       IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.chats_more) + ", " + s.name, tint = c.soft) }

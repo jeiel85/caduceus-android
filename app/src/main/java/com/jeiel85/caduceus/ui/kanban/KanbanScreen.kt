@@ -236,7 +236,7 @@ internal fun TaskRow(t: KanbanTask, profiles: List<Profile>, section: TaskSectio
       Row(verticalAlignment = Alignment.CenterVertically) {
         AssigneeAvatar(t.assignee, profiles, 28.dp)
         Spacer(Modifier.size(11.dp))
-        Text(t.title, style = MaterialTheme.typography.titleMedium, color = if (section == TaskSection.DONE) c.soft else c.ink, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Words(t.title, Modifier.weight(1f), MaterialTheme.typography.titleMedium, if (section == TaskSection.DONE) c.soft else c.ink, maxLines = 3)
       }
       val line = when {
         t.status == KanbanStatus.RUNNING -> KanbanRules.runningMinutes(t, System.currentTimeMillis() / 1000)?.let { stringResource(R.string.tasks_running_for, it.toInt()) }
@@ -249,7 +249,7 @@ internal fun TaskRow(t: KanbanTask, profiles: List<Profile>, section: TaskSectio
         else -> null
       }?.let(com.jeiel85.caduceus.ui.notify.ActivityNotifier::plainText)
       line?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = c.agent) }
-      preview?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = if (waiting) c.ink else c.soft, maxLines = if (waiting) 3 else 2, overflow = TextOverflow.Ellipsis) }
+      preview?.let { Words(it, style = MaterialTheme.typography.bodyMedium, color = if (waiting) c.ink else c.soft, maxLines = if (waiting) 3 else 2) }
       val marks = buildList {
         t.progress?.let { (done, total) -> add(Triple("$done/$total", Icons.Filled.AccountTree, false)) }
         if (t.commentCount > 0) add(Triple("${t.commentCount}", Icons.Filled.ChatBubbleOutline, false))

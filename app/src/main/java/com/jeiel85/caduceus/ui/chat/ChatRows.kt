@@ -178,7 +178,7 @@ private fun Tools(tools: List<ToolCall>, haptics: Haptics) {
             Text(t.name, style = Mono, color = if (t.failed) c.bad else if (t.done) c.soft else c.agent, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             Text(
               if (t.done) t.summary.lineSequence().firstOrNull().orEmpty() else stringResource(R.string.chat_tool_running),
-              Modifier.weight(1.4f, fill = false).padding(start = 10.dp), style = MaterialTheme.typography.bodySmall, color = if (t.done) c.faint else c.agent, maxLines = 1, overflow = TextOverflow.Ellipsis,
+              Modifier.weight(1f, fill = false).padding(start = 10.dp), style = MaterialTheme.typography.bodySmall, color = if (t.done) c.faint else c.agent, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
           }
           if (open == t.id) Text(t.summary, Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(c.sunk).padding(12.dp), style = Mono, color = c.ink)

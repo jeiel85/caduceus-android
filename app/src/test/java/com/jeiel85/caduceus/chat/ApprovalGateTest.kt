@@ -109,7 +109,9 @@ class ApprovalGateTest {
     req = req.copy(command = (1..12).joinToString("\n") { "line $it of the script" })
     show(360.dp, 600.dp, 2f); open()
     assertTrue(tag("command").words().endsWith("line 12 of the script"))
+    tag("below").assertIsDisplayed()
     drag("allow-once"); drag("deny")
+    tag("below").assertDoesNotExist()
     tag("deny").performClick(); pass(50)
     assertEquals(listOf("r1" to "deny"), answers)
   }

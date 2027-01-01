@@ -190,7 +190,7 @@ private fun GateBody(head: @Composable () -> Unit, command: String, choices: @Co
       else -> Fit.ALL
     }
     val shown = subcompose("shown") {
-      Column(if (fit == Fit.ALL) Modifier.verticalScroll(rememberScrollState()) else Modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+      Whole(fit == Fit.ALL) {
         if (headH > 0) head()
         if (command.isNotEmpty()) Command(command, if (fit == Fit.SCROLLED) left.toDp() else null)
         choices(fit == Fit.TIGHT || fit == Fit.SCROLLED)
@@ -198,6 +198,23 @@ private fun GateBody(head: @Composable () -> Unit, command: String, choices: @Co
     }.map { it.measure(free.copy(maxHeight = if (limits.hasBoundedHeight) max else Constraints.Infinity)) }
     layout(limits.maxWidth, shown.maxOf { it.height }) { shown.forEach { it.place(0, 0) } }
   }
+}
+
+/** The parts under each other. When they [scroll], a line under them says so until the end is reached, since the choices are down there. */
+@Composable
+private fun Whole(scroll: Boolean, parts: @Composable () -> Unit) {
+  if (!scroll) return Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { parts() }
+  val at = rememberScrollState(); val scope = rememberCoroutineScope()
+  Column {
+    Column(Modifier.weight(1f, fill = false).verticalScroll(at), verticalArrangement = Arrangement.spacedBy(14.dp)) { parts() }
+    if (at.canScrollForward) MoreBelow(stringResource(R.string.gate_below), Modifier.testTag("below").clickable { scope.launch { at.animateScrollTo(at.value + at.viewportSize * 4 / 5) } })
+  }
+}
+
+@Composable
+private fun MoreBelow(text: String, modifier: Modifier) = Row(modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+  Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.size(18.dp), tint = lume.gate); Spacer(Modifier.width(4.dp))
+  Words(text, style = MaterialTheme.typography.labelMedium, color = lume.gate)
 }
 
 /** The command, every character of it. In a [room] too low for it, it scrolls and says that there is more. */

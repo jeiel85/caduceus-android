@@ -61,8 +61,8 @@ import androidx.compose.ui.unit.dp
 import com.jeiel85.caduceus.R
 import com.jeiel85.caduceus.data.model.Profile
 import com.jeiel85.caduceus.data.model.SessionSummary
-import com.jeiel85.caduceus.ui.chat.BotRow
 import com.jeiel85.caduceus.ui.SessionsState
+import com.jeiel85.caduceus.ui.chat.BotRow
 import com.jeiel85.caduceus.ui.components.SkeletonList
 import com.jeiel85.caduceus.ui.components.pressScale
 import com.jeiel85.caduceus.ui.components.relativeTime
@@ -72,6 +72,7 @@ import com.jeiel85.caduceus.ui.kit.Field
 import com.jeiel85.caduceus.ui.kit.Note
 import com.jeiel85.caduceus.ui.kit.OnRail
 import com.jeiel85.caduceus.ui.kit.TextAction
+import com.jeiel85.caduceus.ui.kit.Words
 import com.jeiel85.caduceus.ui.staff.AgentState
 import com.jeiel85.caduceus.ui.staff.Mood
 import com.jeiel85.caduceus.ui.staff.Rail
@@ -245,10 +246,7 @@ private fun BotListRow(b: BotRow, onOpen: () -> Unit) {
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
           if (b.cron) { Icon(Icons.Filled.Schedule, null, Modifier.size(15.dp), tint = c.soft); Spacer(Modifier.size(5.dp)) }
-          Text(
-            b.preview, style = MaterialTheme.typography.bodyMedium, color = if (fresh) c.ink else c.soft, fontWeight = if (fresh) FontWeight.Medium else null,
-            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-          )
+          Words(b.preview, Modifier.weight(1f), MaterialTheme.typography.bodyMedium.copy(fontWeight = if (fresh) FontWeight.Medium else FontWeight.Normal), if (fresh) c.ink else c.soft, maxLines = 2)
           if (fresh) {
             Spacer(Modifier.size(10.dp))
             Box(Modifier.clip(CircleShape).background(c.agentWash).widthIn(min = 26.dp).heightIn(min = 26.dp).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {

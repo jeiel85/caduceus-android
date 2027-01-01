@@ -20,6 +20,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -72,7 +78,12 @@ fun Staff(state: AgentState, modifier: Modifier = Modifier) {
     var covered by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(sharper != null) }
     if (!covered || failed) Crossfade(state.mood to dark, animationSpec = tween(450), label = "still") { (mood, night) ->
-      Image(sharper?.invoke(mood, night) ?: painterResource(still(mood, night)), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.Center)
+      // Lower and wider than the sheet (a phone on its side): the whole height of it, its two ends fading into the ground.
+      val wide = maxWidth / maxHeight > StaffSheet.WIDTH / StaffSheet.HEIGHT
+      Image(
+        sharper?.invoke(mood, night) ?: painterResource(still(mood, night)), null, Modifier.fillMaxSize().then(if (wide) Modifier.fadedEnds() else Modifier),
+        contentScale = if (wide) ContentScale.FillHeight else ContentScale.Crop, alignment = Alignment.Center,
+      )
     }
     if (!failed) {
       val stage = remember { StaffStage(StaffPose.all(context.assets)).apply { calm = isCalm(context); settle(state) } }
@@ -91,6 +102,12 @@ fun Staff(state: AgentState, modifier: Modifier = Modifier) {
       Box(Modifier.fillMaxSize()) { AndroidView({ view }, Modifier.fillMaxSize(), update = { it.set(place, dark) }) }
     }
   }
+}
+
+private fun Modifier.fadedEnds() = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+  drawContent()
+  val w = size.height * StaffSheet.WIDTH / StaffSheet.HEIGHT; val x = (size.width - w) / 2
+  drawRect(Brush.horizontalGradient(0f to Color.Transparent, .28f to Color.Black, .72f to Color.Black, 1f to Color.Transparent, startX = x, endX = x + w), blendMode = BlendMode.DstIn)
 }
 
 /** Animations turned off in the system settings, or battery saver on: gestures change, nothing keeps moving. */

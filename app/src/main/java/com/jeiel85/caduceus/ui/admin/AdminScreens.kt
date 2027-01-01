@@ -60,6 +60,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -137,7 +138,7 @@ private fun Entry(icon: ImageVector, title: Int, desc: Int, waiting: Int = 0, ow
       Column(Modifier.weight(1f)) {
         Words(stringResource(title), style = MaterialTheme.typography.titleMedium)
         Words(stringResource(desc), style = MaterialTheme.typography.bodySmall, color = c.soft)
-        if (waiting > 0) Words(stringResource(R.string.home_pairing_waiting, waiting), Modifier.padding(top = 2.dp), MaterialTheme.typography.labelMedium, c.gate)
+        if (waiting > 0) Words(pluralStringResource(R.plurals.home_pairing, waiting, waiting), Modifier.padding(top = 2.dp), MaterialTheme.typography.labelMedium, c.gate)
       }
       Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = c.faint)
     }

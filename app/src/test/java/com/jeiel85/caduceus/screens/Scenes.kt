@@ -3,11 +3,19 @@ package com.jeiel85.caduceus.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -28,6 +36,8 @@ import com.jeiel85.caduceus.data.model.KanbanStatus
 import com.jeiel85.caduceus.data.model.KanbanTask
 import com.jeiel85.caduceus.data.model.KanbanWorkflow
 import com.jeiel85.caduceus.data.model.McpServer
+import com.jeiel85.caduceus.data.model.ModelOptions
+import com.jeiel85.caduceus.data.model.ModelProvider
 import com.jeiel85.caduceus.data.model.PairedUser
 import com.jeiel85.caduceus.data.model.Pairing
 import com.jeiel85.caduceus.data.model.PairingRequest
@@ -63,12 +73,18 @@ import com.jeiel85.caduceus.ui.admin.UsageContent
 import com.jeiel85.caduceus.ui.chat.BotRow
 import com.jeiel85.caduceus.ui.chat.ChatScreen
 import com.jeiel85.caduceus.ui.chat.ChatUiState
+import com.jeiel85.caduceus.ui.chat.ModelControls
+import com.jeiel85.caduceus.ui.chat.ModelPickerState
+import com.jeiel85.caduceus.ui.chat.ModelSheet
+import com.jeiel85.caduceus.ui.chat.ShareTargetDialog
+import com.jeiel85.caduceus.ui.chat.SharedContent
 import com.jeiel85.caduceus.ui.connect.ConnectScreen
 import com.jeiel85.caduceus.ui.home.CronDetail
 import com.jeiel85.caduceus.ui.home.CronScreen
 import com.jeiel85.caduceus.ui.home.HomeScreen
 import com.jeiel85.caduceus.ui.home.SessionsScreen
 import com.jeiel85.caduceus.ui.home.Trouble
+import com.jeiel85.caduceus.ui.kanban.BoardViewButton
 import com.jeiel85.caduceus.ui.kanban.CreateTaskSheet
 import com.jeiel85.caduceus.ui.kanban.KanbanScreen
 import com.jeiel85.caduceus.ui.kanban.KanbanState
@@ -79,6 +95,7 @@ import com.jeiel85.caduceus.ui.kanban.TaskGroup
 import com.jeiel85.caduceus.ui.kit.TopLine
 import com.jeiel85.caduceus.ui.lock.LockScreen
 import com.jeiel85.caduceus.ui.notify.AlertEntry
+import com.jeiel85.caduceus.ui.notify.NotificationCenterButton
 import com.jeiel85.caduceus.ui.notify.NotificationCenterScreen
 import com.jeiel85.caduceus.ui.settings.SettingsScreen
 import com.jeiel85.caduceus.ui.staff.AgentState
@@ -169,20 +186,22 @@ internal class Scenes(private val ko: Boolean) {
   @Composable private fun Home(agent: AgentState, trouble: Trouble? = null, o: Overview = overview, running: Int = 0) = HomeScreen(
     agent, t("집 서버", "Home server"), if (trouble == null) "0.23.6" else null, o, {}, {}, {}, {}, trouble, running, if (trouble == null) 1 else 0, {}, if (trouble == null) 2 else 0, {},
   )
-  @Composable private fun Tab(title: String, tab: Tab = Tab.CHATS, content: @Composable () -> Unit) = Column(Modifier.fillMaxSize().background(lume.ground)) {
-    TopLine(title); Box(Modifier.weight(1f)) { content() }; TabLine(rememberPagerState(tab.ordinal) { 5 }, tab, { if (it == Tab.TASKS) 2 else if (it == Tab.MANAGE) 1 else 0 }) {}
+  @Composable private fun Tab(title: String, tab: Tab = Tab.CHATS, actions: @Composable () -> Unit = {}, content: @Composable () -> Unit) = Column(Modifier.fillMaxSize().background(lume.ground)) {
+    TopLine(title) { actions(); NotificationCenterButton {} }; Box(Modifier.weight(1f)) { content() }; TabLine(rememberPagerState(tab.ordinal) { 5 }, tab, { if (it == Tab.TASKS) 2 else if (it == Tab.MANAGE) 1 else 0 }) {}
   }
 
+  @Composable private fun TaskActionsOnTop(board: Boolean) { BoardViewButton(board) {}; IconButton({}) { Icon(Icons.Filled.Add, null, tint = lume.you) } }
+
   private val others: Map<String, @Composable () -> Unit> = mapOf(
-    "home" to { Column(Modifier.background(lume.ground)) { Box(Modifier.weight(1f)) { Home(AgentState(Mood.REST)) }; TabLine(rememberPagerState { 5 }, Tab.HOME, { if (it == Tab.TASKS) 2 else if (it == Tab.MANAGE) 1 else 0 }) {} } },
+    "home" to { Column(Modifier.background(lume.ground)) { Box(Modifier.weight(1f)) { Home(AgentState(Mood.REST)); Box(Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(6.dp)) { NotificationCenterButton {} } }; TabLine(rememberPagerState { 5 }, Tab.HOME, { if (it == Tab.TASKS) 2 else if (it == Tab.MANAGE) 1 else 0 }) {} } },
     "home-work" to { Box(Modifier.fillMaxSize().background(lume.ground)) { Home(AgentState(Mood.WORK), running = 1) } },
     "home-link" to { Box(Modifier.fillMaxSize().background(lume.ground)) { Home(AgentState(Mood.LINK, .6f), o = Overview()) } },
     "home-lost" to { Box(Modifier.fillMaxSize().background(lume.ground)) { Home(AgentState(Mood.LOST), Trouble(t("서버에 연결할 수 없어요. 주소와 네트워크를 확인해 주세요.", "Cannot reach the server. Check the address and the network."), false, {}, {}), Overview()) } },
     "bots" to { Tab(t("대화", "Chats")) { SessionsScreen(sessions, bots, rows, true, {}, {}, {}, {}, {}, { _, _ -> }, {}) } },
     "sessions" to { Tab(t("대화", "Chats")) { SessionsScreen(sessions, bots, rows, false, {}, {}, {}, {}, {}, { _, _ -> }, {}) } },
     "cron" to { Tab(t("자동화", "Automations"), Tab.CRON) { CronScreen(jobs, false, {}, { _, _ -> }, { emptyList() }, { _, _ -> }) } },
-    "tasks" to { Tab(t("작업", "Tasks"), Tab.TASKS) { KanbanScreen(KanbanState(KanbanBoard(tasks, emptyList(), 0)), bots, TaskGroup.NEEDS_YOU, {}, {}, {}, rememberPagerState { 5 }, false) } },
-    "board" to { Tab(t("작업", "Tasks"), Tab.TASKS) { KanbanScreen(KanbanState(KanbanBoard(tasks, emptyList(), 0)), bots, TaskGroup.NEEDS_YOU, {}, {}, {}, rememberPagerState { 5 }, true) } },
+    "tasks" to { Tab(t("작업", "Tasks"), Tab.TASKS, { TaskActionsOnTop(false) }) { KanbanScreen(KanbanState(KanbanBoard(tasks, emptyList(), 0)), bots, TaskGroup.NEEDS_YOU, {}, {}, {}, rememberPagerState { 5 }, false) } },
+    "board" to { Tab(t("작업", "Tasks"), Tab.TASKS, { TaskActionsOnTop(true) }) { KanbanScreen(KanbanState(KanbanBoard(tasks, emptyList(), 0)), bots, TaskGroup.NEEDS_YOU, {}, {}, {}, rememberPagerState { 5 }, true) } },
     "task" to {
       val d = KanbanDetail(
         tasks[0].copy(body = t("지난 10년 사진이 폴더 여러 개에 흩어져 있어. 나중에 찾기 쉽게 정리할 규칙을 정하고, 중복된 사진은 따로 모아줘.", "Ten years of photos are spread over several folders. Settle on a rule that makes them easy to find, and put duplicates aside.")),
@@ -193,6 +212,11 @@ internal class Scenes(private val ko: Boolean) {
       TaskDetailScreen(TaskDetailState("k1", detail = d), bots, KanbanWorkflow.DEFAULT, null, {}, {}, TaskActions({ _, _ -> }, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}))
     },
     "create-task" to { Box(Modifier.fillMaxSize().background(lume.ground)) { CreateTaskSheet(bots, null, {}) { _, _, _, _ -> } } },
+    "model" to {
+      val o = ModelOptions(listOf(ModelProvider("a", "Anthropic", listOf("claude-sonnet", "claude-opus", "claude-haiku")), ModelProvider("l", t("집 서버의 모델", "On the home server"), listOf("qwen-30b"))), "claude-sonnet", "a")
+      Box(Modifier.fillMaxSize().background(lume.ground)) { ModelSheet(ModelPickerState(options = o, effort = "medium"), "claude-sonnet", ModelControls({}, { _, _ -> }, {}, {}, {})) {} }
+    },
+    "share" to { Box(Modifier.fillMaxSize().background(lume.ground)) { ShareTargetDialog(SharedContent(t("이 글을 두 문단으로 줄여 줘", "Cut this text to two paragraphs")), bots, {}) {} } },
     "cron-detail" to { Column(Modifier.fillMaxSize().background(lume.raised).padding(top = 40.dp)) { CronDetail(jobs[0], { listOf(CronRun("r1", now - 9000, "stop", 4, "cron"), CronRun("cron_output:1", now - 95000, "", 0, "cron_output", "[SILENT]")) }) {} } },
     "manage" to { Tab(t("관리", "Manage"), Tab.MANAGE) { ManageScreen(1) {} } },
     "usage" to {

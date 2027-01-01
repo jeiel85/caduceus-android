@@ -37,8 +37,8 @@ PAGE = """<!doctype html><meta charset=utf8><style>
 canvas{position:absolute;left:0;top:0}
 h1{position:absolute;left:0;right:0;top:112px;text-align:center;font-weight:700;font-size:%(size)dpx;line-height:1.24;letter-spacing:-.028em;word-break:keep-all}
 .night h1{color:#F2F4F9}.day h1{color:#0F1420}
-.s{position:absolute;left:130px;top:500px;width:820px;border-radius:64px 64px 0 0;overflow:hidden;box-shadow:0 0 0 3px #2A3346,0 40px 120px #0009}.day .s{box-shadow:0 0 0 3px #C3CDDD,0 40px 120px #3A4B7A44}
-.s img{display:block;width:820px}
+.s{position:absolute;left:108px;top:500px;width:864px;border-radius:64px 64px 0 0;overflow:hidden;box-shadow:0 0 0 3px #2A3346,0 40px 120px #0009}.day .s{box-shadow:0 0 0 3px #C3CDDD,0 40px 120px #3A4B7A44}
+.s img{display:block;width:864px}
 </style><body>%(body)s<canvas id=c width=%(w)d height=%(h)d></canvas><div id=top>%(top)s</div><script>
 // Two streams around a rod, lying on its side and crossing every picture at the same height.
 const g=c.getContext('2d'),Y=418,W=%(w)d,days=%(days)s;

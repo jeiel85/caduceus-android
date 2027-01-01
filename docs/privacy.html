@@ -3,13 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>Caduceus Privacy Policy</title>
 <link rel="icon" href="assets/icon.png" type="image/png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <style>
-:root{--bg:#0B1020;--ink:#E6E8F2;--mute:#B4BAD0;--gold:#E8B64C;--line:#2C3452}
-@media (prefers-color-scheme: light){:root{--bg:#FAF7F0;--ink:#1C1B17;--mute:#55503F;--gold:#7D5A0B;--line:#E3DCCD}}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans KR",sans-serif}
+@font-face{font-family:Caduceus;src:url(assets/caduceus-sans.woff2) format("woff2");font-weight:400 700;font-display:swap}
+:root{--bg:#F1F4F8;--panel:#fff;--ink:#0F1420;--mute:#424C61;--gold:#3247C9;--on:#fff;--line:#CFD7E3;--teal:#056C5C;--bad:#A51F2B}
+@media (prefers-color-scheme: dark){:root{--bg:#0A0D13;--panel:#131823;--ink:#F2F4F9;--mute:#B3BBCC;--gold:#A5B7FF;--on:#0B1434;--line:#262E3D;--teal:#66E5C9;--bad:#FF8F95}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 Caduceus,system-ui,sans-serif}
 main{max-width:760px;margin:0 auto;padding:32px 20px 60px}
 a{color:var(--gold)} h1{font-size:30px;margin:0 0 4px} h2{font-size:20px;margin:28px 0 6px}
 .date{color:var(--mute);margin:0 0 20px} hr{border:0;border-top:1px solid var(--line);margin:40px 0}
@@ -36,7 +38,7 @@ li{margin:4px 0}
 <h2>Where the app connects</h2>
 <ul>
 <li>Only to the servers you add (directly or through the SSH tunnel you configure). Your messages, approvals and other content go to <b>your</b> server, which processes them under your own configuration — including any AI model provider you set up there.</li>
-<li>The GitHub-distributed build contacts the GitHub API (api.github.com) only when you tap “Check for updates”. The Google Play build never does.</li>
+<li>The GitHub-distributed build contacts GitHub to look for a new version: when the app comes to the front (at most every 6 hours), every 12 hours in the background unless you turn that off, and when you tap “Check for updates”. The Google Play build never does.</li>
 <li>“Scan QR” uses the Google Play services code scanner. Scanning happens on the device; the app receives only the decoded text. Play services may download the scanner module the first time. When you use it, Google's ML Kit sends Google diagnostic and usage data about the scanner (device model and OS version, app package and version, a per-installation identifier, performance and error codes), encrypted in transit and not shared with third parties — see <a href="https://developers.google.com/ml-kit/android-data-disclosure">ML Kit data disclosure</a>. No camera images or scanned contents are sent. The app never sends this data to the developer.</li>
 </ul>
 
@@ -73,7 +75,7 @@ li{margin:4px 0}
 <h2>앱이 연결하는 곳</h2>
 <ul>
 <li>사용자가 추가한 서버에만 연결합니다(직접 또는 설정한 SSH 터널을 통해). 메시지·승인 등 내용은 <b>사용자의 서버</b>로 가며, 그 서버의 설정(그곳에 연결한 AI 모델 제공자 포함)에 따라 처리됩니다.</li>
-<li>GitHub 배포판은 “업데이트 확인”을 누를 때만 GitHub API(api.github.com)에 접속합니다. Google Play 배포판은 접속하지 않습니다.</li>
+<li>GitHub 배포판은 새 버전을 찾기 위해 GitHub에 접속합니다. 앱을 앞으로 가져올 때(많아야 6시간에 한 번), 끄지 않으면 백그라운드에서 12시간마다, 그리고 “업데이트 확인”을 누를 때입니다. Google Play 배포판은 접속하지 않습니다.</li>
 <li>“QR 스캔”은 Google Play 서비스의 코드 스캐너를 씁니다. 인식은 기기 안에서 하고, 앱은 읽힌 글자만 받습니다. 처음 쓸 때 Play 서비스가 스캐너 모듈을 내려받을 수 있습니다. 스캐너를 쓸 때 Google ML Kit는 스캐너 진단·사용 정보(기기 모델·OS 버전, 앱 패키지·버전, 설치별 식별자, 성능·오류 코드)를 Google에 보냅니다. 전송 중 암호화되며 제3자와 공유되지 않습니다(<a href="https://developers.google.com/ml-kit/android-data-disclosure">ML Kit 데이터 공개</a>). 카메라 영상이나 스캔한 내용은 보내지 않으며, 이 정보는 개발자에게 전달되지 않습니다.</li>
 </ul>
 

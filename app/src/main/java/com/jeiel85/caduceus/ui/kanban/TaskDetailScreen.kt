@@ -82,6 +82,7 @@ import com.jeiel85.caduceus.ui.kit.PartTitle
 import com.jeiel85.caduceus.ui.kit.TextAction
 import com.jeiel85.caduceus.ui.kit.Tone
 import com.jeiel85.caduceus.ui.kit.TopLine
+import com.jeiel85.caduceus.ui.kit.Words
 import com.jeiel85.caduceus.ui.staff.AgentState
 import com.jeiel85.caduceus.ui.staff.Mood
 import com.jeiel85.caduceus.ui.staff.RailEdge
@@ -177,7 +178,7 @@ private fun Body(d: KanbanDetail, profiles: List<Profile>, workflow: KanbanWorkf
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp)) {
     item {
       Column(side, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(t.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium, color = c.ink)
+        Words(t.title, style = MaterialTheme.typography.headlineMedium, title = true)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           // The user's own card is parked in `scheduled` by the app; "on hold" would misdescribe it.
           val own = t.mine && t.status != KanbanStatus.DONE && t.status != KanbanStatus.ARCHIVED
