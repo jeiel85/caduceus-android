@@ -25,6 +25,11 @@ class ApprovalLineTest {
     assertNull(ApprovalLine.without(line("a"), "a").approval)
   }
 
+  @Test fun onlyAWaitingRequestTakesAnAnswer() {
+    val s = ApprovalLine.without(line("a", "b"), "a")
+    assertEquals(listOf(false, true), listOf("a", "b").map { ApprovalLine.has(s, it) })
+  }
+
   @Test fun aRepeatedRequestKeepsItsPlace() {
     val s = ApprovalLine.joined(ApprovalLine.joined(line("a", "b"), req("b", "new words")), req("a", "first again"))
     assertEquals(listOf("a", "b"), ids(s)); assertEquals(listOf("first again", "new words"), ApprovalLine.all(s).map { it.command })

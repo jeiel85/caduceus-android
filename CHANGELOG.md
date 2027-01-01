@@ -11,7 +11,8 @@ Every screen is new. Saved servers, passwords, pinned chats, notification histor
 **Approvals**
 - An approval takes the place of the message box, so it is on screen wherever you have scrolled. Folded, it stays as one line.
 - The whole command is always shown. A long one scrolls inside the panel, and the panel says that there is more.
-- The three permissions now look as different as they are: a point of light for once, a stretch with an end for this conversation, a line that leaves the panel for always. "Always" needs a second press.
+- The three permissions now look as different as they are: a point of light for once, a stretch with an end for this conversation, a line that leaves the panel for always. "Always" needs a second press, in a different place.
+- The agent can be stopped from the panel, and what you picked for its question is kept when an approval steps in front.
 - Fix: when two tools asked for approval at the same time, the second request replaced the first on screen, and the agent kept waiting for an answer you could no longer give. Requests now wait in line.
 - Fix: an answer pressed while the connection was down was lost. The buttons are now off until the connection is back, and the panel says why.
 - A panel that has just appeared takes no tap for the first 0.45 seconds, so a tap meant for something else answers nothing.

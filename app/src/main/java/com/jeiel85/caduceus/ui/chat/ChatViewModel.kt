@@ -87,6 +87,8 @@ internal object ApprovalLine {
     return s.copy(approval = line.firstOrNull(), approvalsBehind = line.drop(1))
   }
 
+  fun has(s: ChatUiState, id: String): Boolean = all(s).any { it.requestId == id }
+
   fun all(s: ChatUiState): List<ApprovalRequest> = listOfNotNull(s.approval) + s.approvalsBehind
 }
 
@@ -151,7 +153,7 @@ class ChatViewModel(
   init {
     viewModelScope.launch { open(initial = true) }
     viewModelScope.launch {
-      actions.collect { a -> if (ApprovalLine.all(_state.value).any { it.requestId == a.requestId }) answerApproval(a.requestId, a.choice) }
+      actions.collect { a -> answerApproval(a.requestId, a.choice) }
     }
     viewModelScope.launch {
       // Back in the app: the cards are on screen, so the notifications are no longer needed.
@@ -531,11 +533,9 @@ class ChatViewModel(
     viewModelScope.launch { runCatching { socket?.call("session.interrupt", JSONObject().put("session_id", sid)) } }
   }
 
-  fun answerApproval(choice: String) {
-    answerApproval(_state.value.approval?.requestId ?: return, choice)
-  }
-
-  private fun answerApproval(requestId: String, choice: String) {
+  /** Answers [requestId], the request the user was looking at, and no other: one that is over by now takes no answer. */
+  fun answerApproval(requestId: String, choice: String) {
+    if (!ApprovalLine.has(_state.value, requestId)) return
     socket?.respond(requestId, JSONObject().put("choice", choice))
     alerts?.clear(requestId)
     _state.update { ApprovalLine.without(it, requestId) }

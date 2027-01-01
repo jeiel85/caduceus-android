@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -108,7 +109,7 @@ internal fun CronDetail(j: CronJob, loadRuns: suspend (CronJob) -> List<CronRun>
             Text(relativeTime(run.startedAt), style = MaterialTheme.typography.titleSmall, color = c.ink, modifier = Modifier.weight(1f))
             Text(
               when {
-                run.isSession -> stringResource(R.string.chats_messages, run.messageCount)
+                run.isSession -> pluralStringResource(R.plurals.chats_messages, run.messageCount, run.messageCount)
                 quiet -> stringResource(R.string.cron_run_quiet)
                 else -> stringResource(R.string.cron_run_output)
               },

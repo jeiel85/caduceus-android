@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -24,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -61,13 +63,14 @@ class ApprovalGateTest {
   private var req by mutableStateOf(ApprovalRequest("r1", "s", "rm -rf /data/tmp-build", "Deletes a whole folder", all))
   private var ready by mutableStateOf(true)
   private var more by mutableStateOf(0)
+  private var stops = 0
 
   private fun show(w: Dp = 411.dp, h: Dp = 800.dp, font: Float = 1f) {
     rule.mainClock.autoAdvance = false
     rule.setContent {
       CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, font)) {
         CaduceusTheme(ThemeMode.DARK) {
-          Box(Modifier.size(w, h), contentAlignment = Alignment.BottomCenter) { ApprovalGate(req, ready, more, Modifier.upTo(.94f)) { answers += req.requestId to it } }
+          Box(Modifier.size(w, h), contentAlignment = Alignment.BottomCenter) { ApprovalGate(req, ready, more, Modifier.upTo(.94f), onStop = { stops++ }) { answers += req.requestId to it } }
         }
       }
     }
@@ -138,6 +141,35 @@ class ApprovalGateTest {
     req = req.copy(requestId = "r3"); pass(50); open()
     tag("deny").performClick(); pass(50)
     assertEquals(listOf("r1" to "once", "r2" to "session", "r3" to "deny"), answers)
+  }
+
+  @Test fun aSecondTapOnTheSameSpotNeverAllowsAlways() { show(); sameSpot() }
+  @Test fun norUnderALongCommand() { req = req.copy(command = (1..60).joinToString("\n") { "step_$it" }); show(); sameSpot() }
+  @Test fun norOnASmallPhoneWithTheLargestText() { show(360.dp, 640.dp, 2f); sameSpot() }
+
+  private fun sameSpot() {
+    open()
+    tag("allow-always").performScrollIfPossible()
+    val first = tag("allow-always").getBoundsInRoot()
+    tag("allow-always").performClick(); open()
+    val sure = tag("always-sure").getBoundsInRoot()
+    assertTrue("$first was pressed first, $sure allows", sure.bottom <= first.top + 1.dp || sure.top >= first.bottom - 1.dp)
+    assertTrue(answers.isEmpty())
+  }
+
+  private fun SemanticsNodeInteraction.performScrollIfPossible() { runCatching { performScrollTo() }; pass(50) }
+
+  @Test fun twoButtonsPressedAtOnceGiveOneAnswer() {
+    show(); open()
+    val presses = listOf("allow-once", "deny").map { tag(it).fetchSemanticsNode().config[SemanticsActions.OnClick].action!! }
+    rule.runOnUiThread { presses.forEach { it() } }
+    assertEquals(listOf("r1" to "once"), answers)
+  }
+
+  @Test fun theAgentCanStillBeStopped() {
+    show(); open()
+    tag("gate-stop").assertIsDisplayed().performClick(); pass(50)
+    assertEquals(1, stops); assertTrue(answers.isEmpty())
   }
 
   @Test fun alwaysNeedsASecondPressElsewhere() {

@@ -101,7 +101,8 @@ fun ChatScreen(
   /** The words and the photos attached to them (docs/DECISIONS.md D-018). */
   onSend: (String, List<PreparedImage>, ReplyQuote?, List<PreparedFile>) -> Unit,
   onStop: () -> Unit,
-  onApproval: (String) -> Unit,
+  /** The request that was on screen, and the choice. */
+  onApproval: (requestId: String, choice: String) -> Unit,
   /** A recorded voice message to text, by the server. */
   onTranscribe: suspend (ByteArray) -> Result<String> = { Result.failure(UnsupportedOperationException()) },
   onClarify: (Map<String, Any>) -> Unit = {},
@@ -431,11 +432,18 @@ fun ChatScreen(
         },
         onStop = { haptics.confirm(); onStop() },
       )
+      // Recording has its buttons in the message box: when that gives way, what was said so far becomes words in it.
+      LaunchedEffect(asked) { if (asked && voice.phase == VoicePhase.RECORDING) voice.finish() }
+      val stop: (() -> Unit)? = if (state.busy && linked) ({ haptics.confirm(); onStop() }) else null
       Rising(state.approval) { req ->
-        ApprovalGate(req, ready = linked, more = state.approvalsBehind.size, Modifier.upTo(.94f)) { c -> haptics.confirm(); onApproval(c) }
+        ApprovalGate(req, ready = linked, more = state.approvalsBehind.size, Modifier.upTo(.94f), onStop = stop) { c -> haptics.confirm(); onApproval(req.requestId, c) }
       }
+      // Kept under the last question's id, so an answered panel does not go blank while it sinks.
+      var askedId by rememberSaveable { mutableStateOf("") }
+      state.clarify?.let { askedId = it.requestId }
+      val answers = rememberSaveable(askedId, saver = ClarifyDraft.Saver) { ClarifyDraft() }
       Rising(state.clarify.takeIf { state.approval == null }) { q ->
-        ClarifyGate(q, ready = linked, Modifier.upTo(.94f), onSubmit = { a -> haptics.confirm(); onClarify(a) }, onSkip = { haptics.tick(); onSkipClarify() })
+        ClarifyGate(q, answers, ready = linked, Modifier.upTo(.94f), onStop = stop, onSubmit = { a -> haptics.confirm(); onClarify(a) }, onSkip = { haptics.tick(); onSkipClarify() })
       }
     }
   }

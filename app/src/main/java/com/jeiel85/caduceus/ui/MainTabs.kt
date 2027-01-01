@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -64,6 +65,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -190,10 +192,11 @@ internal fun MainTabs(
       Box(Modifier.weight(1f).fillMaxWidth()) {
         MainTabPager(pager, Modifier.fillMaxSize()) { page ->
           val pageTab = Tab.entries[page]
-          if (pageTab == Tab.HOME) Box(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize()) {
-              // GitHub build: "a new version is out" (Play build: nothing).
-              com.jeiel85.caduceus.update.UpdateBanner()
+          if (pageTab == Tab.HOME) Column(Modifier.fillMaxSize()) {
+            // GitHub build: "a new version is out" (Play build: nothing). It takes the status bar's room itself.
+            var banner by remember { mutableStateOf(false) }
+            Box(Modifier.onSizeChanged { banner = it.height > 0 }) { com.jeiel85.caduceus.update.UpdateBanner() }
+            Box(Modifier.weight(1f).then(if (banner) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)) {
               HomeScreen(
                 agent, serverName = active?.name ?: "", version = (link as? LinkState.Online)?.version, overview = overview,
                 onRefresh = { dash.refreshOverview(); admin.loadPairing() },
@@ -204,8 +207,9 @@ internal fun MainTabs(
                 pendingPairings = pendingPairings, onOpenPairing = { go(Route.Admin(AdminPage.MESSAGING)) },
                 tasksWaiting = tasksWaiting, onOpenTasks = { taskGroup = TaskGroup.NEEDS_YOU; select(Tab.TASKS) },
               )
+              // Below the banner: over it, it would cover the button that puts the banner away.
+              Box(Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(6.dp)) { NotificationCenterButton { go(Route.Center) } }
             }
-            Box(Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(6.dp)) { NotificationCenterButton { go(Route.Center) } }
           } else Column(Modifier.fillMaxSize()) {
             TopLine(stringResource(pageTab.label)) {
               if (pageTab == Tab.CHATS && online && !byBot) IconButton({ go(Route.Chat(null, null)) }) { Icon(Icons.Filled.Edit, stringResource(R.string.chat_new), tint = lume.you) }

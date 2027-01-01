@@ -52,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -208,7 +209,7 @@ private fun SessionRow(
           Text(relativeTime(s.lastActiveEpochSec), Modifier.padding(start = 10.dp), style = MaterialTheme.typography.labelSmall, color = c.soft, maxLines = 1)
         }
         if (s.preview.isNotEmpty() && s.title.isNotEmpty()) Text(s.preview, style = MaterialTheme.typography.bodyMedium, color = c.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text((bot?.let { "$it · " } ?: "") + "${sourceLabel(s.source)} · ${stringResource(R.string.chats_messages, s.messageCount)}", style = MaterialTheme.typography.labelSmall, color = c.faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text((bot?.let { "$it · " } ?: "") + "${sourceLabel(s.source)} · ${pluralStringResource(R.plurals.chats_messages, s.messageCount, s.messageCount)}", style = MaterialTheme.typography.labelSmall, color = c.faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
       Box {
         IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.chats_more), tint = c.soft) }

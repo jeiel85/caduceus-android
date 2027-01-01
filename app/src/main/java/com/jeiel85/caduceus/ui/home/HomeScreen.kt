@@ -263,7 +263,7 @@ private fun AgentRow(p: Profile, onOpen: () -> Unit, onNew: () -> Unit) {
             if (p.isDefault) Text(stringResource(R.string.home_default), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelSmall, color = c.rod, maxLines = 1)
             else if (p.label != p.name) Text(p.name, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelSmall, color = c.faint, maxLines = 1)
           }
-          Text(listOfNotNull(p.model.ifEmpty { null }, stringResource(R.string.home_skills, p.skillCount)).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = c.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          Text(listOfNotNull(p.model.ifEmpty { null }, pluralStringResource(R.plurals.home_skills, p.skillCount, p.skillCount)).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = c.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
           if (p.description.isNotEmpty()) Words(p.description, style = MaterialTheme.typography.bodySmall, color = c.faint, maxLines = 2)
         }
       }

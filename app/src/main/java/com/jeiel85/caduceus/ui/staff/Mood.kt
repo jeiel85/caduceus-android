@@ -2,6 +2,7 @@ package com.jeiel85.caduceus.ui.staff
 
 import com.jeiel85.caduceus.data.LinkState
 import com.jeiel85.caduceus.ui.chat.ChatUiState
+import com.jeiel85.caduceus.ui.chat.ChatViewModel
 
 /**
  * What the staff acts out. One rule: a gesture stands for something the server said or the socket
@@ -34,7 +35,9 @@ object Moods {
   fun of(s: ChatUiState): AgentState = when {
     s.reconnecting -> AgentState(Mood.LOST)
     s.connecting -> AgentState(Mood.LINK, .5f)
-    s.errorCode != null || s.error != null && !s.busy -> AgentState(Mood.LOST)
+    // Refused, not cut off: the server answers, and this conversation is not one the app can speak for.
+    s.errorCode == ChatViewModel.KANBAN_OWNED || s.errorCode == ChatViewModel.RESUME_REFUSED -> AgentState(Mood.UNKNOWN)
+    s.errorCode != null -> AgentState(Mood.LOST)
     s.approval != null || s.clarify != null -> AgentState(Mood.ASK)
     !s.busy -> AgentState(Mood.REST)
     s.messages.any { m -> m.streaming && m.tools.any { !it.done } } -> AgentState(Mood.WORK)

@@ -252,5 +252,5 @@ internal class Scenes(private val ko: Boolean) {
   val names get() = chats.keys + others.keys
   @Composable fun Show(name: String) { others[name]?.invoke() ?: Chat(name) }
 
-  @Composable private fun Chat(name: String) = ChatScreen(chats.getValue(name), onBack = {}, onSend = { _, _, _, _ -> }, onStop = {}, onApproval = {}, titleOverride = t("집 서버", "Home server"), onNewConversation = {})
+  @Composable private fun Chat(name: String) = ChatScreen(chats.getValue(name), onBack = {}, onSend = { _, _, _, _ -> }, onStop = {}, onApproval = { _, _ -> }, titleOverride = t("집 서버", "Home server"), onNewConversation = {})
 }

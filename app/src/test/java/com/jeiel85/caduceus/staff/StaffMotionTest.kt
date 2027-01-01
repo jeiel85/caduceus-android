@@ -8,6 +8,7 @@ import com.jeiel85.caduceus.data.model.Role
 import com.jeiel85.caduceus.data.model.ServerConfig
 import com.jeiel85.caduceus.data.model.ToolCall
 import com.jeiel85.caduceus.ui.chat.ChatUiState
+import com.jeiel85.caduceus.ui.chat.ChatViewModel
 import com.jeiel85.caduceus.ui.staff.AgentState
 import com.jeiel85.caduceus.ui.staff.Mood
 import com.jeiel85.caduceus.ui.staff.Moods
@@ -39,6 +40,9 @@ class StaffMotionTest {
     assertEquals("a tool that runs counts more than words already there", Mood.WORK, mood(writing("Hello", ToolCall("t", "terminal", "ls", done = false))))
     assertEquals(Mood.WRITE, mood(writing("Hello", ToolCall("t", "terminal", "ls", done = true))))
     assertEquals(Mood.ASK, mood(writing("Hello").copy(approval = ask)))
+    assertEquals("an answer that failed is not a lost link", Mood.REST, mood(ChatUiState(connecting = false, error = "rate limited")))
+    assertEquals(Mood.LOST, mood(ChatUiState(connecting = false, error = "x", errorCode = "ws_auth")))
+    assertEquals("refused, not cut off", Mood.UNKNOWN, mood(ChatUiState(connecting = false, error = "x", errorCode = ChatViewModel.KANBAN_OWNED)))
     assertEquals("a dropped link says more than what was last heard over it", Mood.LOST, mood(ChatUiState(connecting = false, reconnecting = true, approval = ask)))
   }
 

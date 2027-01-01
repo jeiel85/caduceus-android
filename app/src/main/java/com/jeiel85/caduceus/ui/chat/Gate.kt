@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,11 +44,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -60,6 +63,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -105,7 +110,7 @@ internal object GateRules {
  * [more] requests wait behind this one.
  */
 @Composable
-internal fun ApprovalGate(req: ApprovalRequest, ready: Boolean, more: Int, modifier: Modifier = Modifier, onChoice: (String) -> Unit) {
+internal fun ApprovalGate(req: ApprovalRequest, ready: Boolean, more: Int, modifier: Modifier = Modifier, onStop: (() -> Unit)? = null, onChoice: (String) -> Unit) {
   var folded by rememberSaveable(req.requestId) { mutableStateOf(false) }
   var guard by remember(req.requestId) { mutableStateOf(true) }
   LaunchedEffect(req.requestId) { delay(GateRules.GUARD_MS); guard = false }
@@ -117,10 +122,11 @@ internal fun ApprovalGate(req: ApprovalRequest, ready: Boolean, more: Int, modif
   // Still asked a while after the answer: it did not arrive (the link dropped just then), so it can be given again.
   LaunchedEffect(answered) { if (answered) { delay(3000); answered = false } }
   val open = ready && !guard && !answered
-  val answer: (String) -> Unit = { if (open) { answered = true; onChoice(it) } }
+  // Read again at the press: two fingers can press two buttons before anything is drawn again.
+  val answer: (String) -> Unit = { if (ready && !guard && !answered) { answered = true; onChoice(it) } }
   GateFrame(
     title = stringResource(R.string.approval_title), ink = lume.gate, folded = folded, onFold = { folded = it }, modifier = modifier,
-    sub = if (more > 0) pluralStringResource(R.plurals.gate_more, more, more) else null, foldedLine = req.command.ifEmpty { req.description },
+    sub = if (more > 0) pluralStringResource(R.plurals.gate_more, more, more) else null, foldedLine = req.command.ifEmpty { req.description }, onStop = onStop,
   ) {
     GateBody(
       head = {
@@ -138,7 +144,7 @@ internal fun ApprovalGate(req: ApprovalRequest, ready: Boolean, more: Int, modif
 /** The thread of light with its knot, a title, and what is asked. Folded, it is one line that stays in view. */
 @Composable
 internal fun GateFrame(
-  title: String, ink: Color, folded: Boolean, onFold: (Boolean) -> Unit, modifier: Modifier = Modifier, sub: String? = null, foldedLine: String = "", body: @Composable () -> Unit,
+  title: String, ink: Color, folded: Boolean, onFold: (Boolean) -> Unit, modifier: Modifier = Modifier, sub: String? = null, foldedLine: String = "", onStop: (() -> Unit)? = null, body: @Composable () -> Unit,
 ) {
   val c = lume
   Column(
@@ -158,6 +164,8 @@ internal fun GateFrame(
         if (folded && foldedLine.isNotEmpty()) Text(foldedLine, style = Mono, color = c.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
         sub?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = ink) }
       }
+      // The message box with its Stop is not there while this is.
+      onStop?.let { IconButton(it, Modifier.testTag("gate-stop")) { Icon(Icons.Filled.Stop, stringResource(R.string.chat_stop), tint = c.soft) } }
       IconButton({ onFold(!folded) }) { Icon(if (folded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, stringResource(if (folded) R.string.gate_unfold else R.string.gate_fold), tint = c.soft) }
     }
     if (folded) Spacer(Modifier.navigationBarsPadding().height(10.dp))
@@ -246,12 +254,13 @@ private fun Command(command: String, room: androidx.compose.ui.unit.Dp?) {
 @Composable
 private fun Choices(offered: List<String>, open: Boolean, armed: MutableState<String?>, tight: Boolean, answer: (String) -> Unit) {
   val permissions = GateRules.permissions(offered)
+  var row by remember { mutableStateOf(0) }
   Column(verticalArrangement = Arrangement.spacedBy(if (tight) 6.dp else 8.dp)) {
     if (permissions.isNotEmpty()) Words(stringResource(R.string.gate_how_far), Modifier.padding(top = 2.dp), MaterialTheme.typography.titleSmall, lume.soft)
     permissions.forEach { p ->
       AnimatedContent(armed.value == p, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "arm") { sure ->
-        if (sure) AlwaysSure(open, onBack = { armed.value = null }, onSure = { answer(p) })
-        else ReachRow(p, open, tight) { if (GateRules.reach(p) == Reach.ALWAYS) armed.value = p else answer(p) }
+        if (sure) AlwaysSure(open, row, onBack = { armed.value = null }, onSure = { answer(p) })
+        else ReachRow(p, open, tight, Modifier.onSizeChanged { row = it.height }) { if (GateRules.reach(p) == Reach.ALWAYS) armed.value = p else answer(p) }
       }
     }
     if (GateRules.DENY in offered) LightButton(
@@ -265,12 +274,12 @@ private fun reachInk(r: Reach): Color = when (r) { Reach.ONCE -> lume.you; Reach
 
 /** One permission. The light under its name is as long as the permission lasts: a point, a stretch with an end, a line that leaves the panel. */
 @Composable
-private fun ReachRow(choice: String, open: Boolean, tight: Boolean, onClick: () -> Unit) {
+private fun ReachRow(choice: String, open: Boolean, tight: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
   val c = lume; val r = GateRules.reach(choice); val src = remember { MutableInteractionSource() }
   val name = when (r) { Reach.ONCE -> stringResource(R.string.approval_once); Reach.SESSION -> stringResource(R.string.approval_session); Reach.ALWAYS -> stringResource(R.string.approval_always); Reach.OTHER -> choice }
   val hint = when (r) { Reach.ONCE -> R.string.gate_once_hint; Reach.SESSION -> R.string.gate_session_hint; Reach.ALWAYS -> R.string.gate_always_hint; Reach.OTHER -> null }
   Column(
-    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (r == Reach.ONCE) c.youWash else c.high.copy(alpha = if (c.dark) .8f else .6f))
+    modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (r == Reach.ONCE) c.youWash else c.high.copy(alpha = if (c.dark) .8f else .6f))
       .clickable(src, LocalIndication.current, enabled = open, role = Role.Button, onClick = onClick).testTag("allow-$choice").padding(vertical = if (tight) 9.dp else 12.dp).alpha(if (open) 1f else .6f),
   ) {
     if (tight) Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) { Words(name, style = MaterialTheme.typography.titleMedium); ReachLight(r, open, 14.dp, Modifier.weight(1f)) }
@@ -297,9 +306,12 @@ private fun ReachLight(r: Reach, open: Boolean, start: androidx.compose.ui.unit.
   })
 }
 
-/** The second step of "always": what it means, in place, and the button that does it away from where the first press was. */
+/**
+ * The second step of "always": what it means, in place. The panel grows upwards from its foot, so the lowest
+ * [row] pixels are where the first press was: only Go back is there, and a second tap on the same spot allows nothing.
+ */
 @Composable
-private fun AlwaysSure(open: Boolean, onBack: () -> Unit, onSure: () -> Unit) {
+private fun AlwaysSure(open: Boolean, row: Int, onBack: () -> Unit, onSure: () -> Unit) {
   val c = lume
   // The same guard as for the whole panel: the press that opened this must not also answer it.
   var guard by remember { mutableStateOf(true) }
@@ -307,9 +319,9 @@ private fun AlwaysSure(open: Boolean, onBack: () -> Unit, onSure: () -> Unit) {
   Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.gateWash).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Words(stringResource(R.string.gate_always_title), style = MaterialTheme.typography.titleMedium)
     Words(stringResource(R.string.gate_always_warn), style = MaterialTheme.typography.bodySmall, color = c.soft)
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      LightButton(stringResource(R.string.gate_back), onBack, Modifier.weight(1f).testTag("always-back"), Tone.QUIET)
-      LightButton(stringResource(R.string.approval_always), onSure, Modifier.weight(1f).testTag("always-sure"), Tone.GATE, enabled = open && !guard)
+    LightButton(stringResource(R.string.approval_always), onSure, Modifier.fillMaxWidth().padding(top = 4.dp).testTag("always-sure"), Tone.GATE, enabled = open && !guard)
+    Box(Modifier.fillMaxWidth().heightIn(min = with(LocalDensity.current) { row.toDp() } - 16.dp), contentAlignment = Alignment.BottomCenter) {
+      LightButton(stringResource(R.string.gate_back), onBack, Modifier.fillMaxWidth().testTag("always-back"), Tone.QUIET)
     }
   }
 }
@@ -330,12 +342,24 @@ internal fun <T : Any> Rising(value: T?, modifier: Modifier = Modifier, content:
   }
 }
 
+/** What was picked and typed for a question so far. Kept by the screen: an approval can step in front, and the phone can be turned. */
+internal class ClarifyDraft(val picked: SnapshotStateMap<String, Set<String>> = mutableStateMapOf(), val typed: SnapshotStateMap<String, String> = mutableStateMapOf()) {
+  companion object {
+    val Saver = androidx.compose.runtime.saveable.Saver<ClarifyDraft, ArrayList<ArrayList<String>>>(
+      save = { d -> ArrayList(d.picked.map { (q, v) -> arrayListOf("p", q).apply { addAll(v) } } + d.typed.map { (q, v) -> arrayListOf("t", q, v) }) },
+      restore = { rows -> ClarifyDraft().apply { rows.forEach { if (it[0] == "p") picked[it[1]] = it.drop(2).toSet() else typed[it[1]] = it[2] } } },
+    )
+  }
+}
+
 /** The agent's `clarify` questions, in the same place as an approval: pick a choice (or several), or type an answer. */
 @Composable
-internal fun ClarifyGate(req: com.jeiel85.caduceus.data.model.ClarifyRequest, ready: Boolean, modifier: Modifier = Modifier, onSubmit: (Map<String, Any>) -> Unit, onSkip: () -> Unit) {
+internal fun ClarifyGate(req: com.jeiel85.caduceus.data.model.ClarifyRequest, draft: ClarifyDraft, ready: Boolean, modifier: Modifier = Modifier, onStop: (() -> Unit)? = null, onSubmit: (Map<String, Any>) -> Unit, onSkip: () -> Unit) {
   var folded by rememberSaveable(req.requestId) { mutableStateOf(false) }
-  val picked = remember(req.requestId) { androidx.compose.runtime.mutableStateMapOf<String, Set<String>>() }
-  val typed = remember(req.requestId) { androidx.compose.runtime.mutableStateMapOf<String, String>() }
+  val picked = draft.picked; val typed = draft.typed
+  // As on an approval: it can rise right where Deny was just pressed.
+  var guard by remember(req.requestId) { mutableStateOf(true) }
+  LaunchedEffect(req.requestId) { delay(GateRules.GUARD_MS); guard = false }
   val c = lume
   fun answerOf(q: com.jeiel85.caduceus.data.model.ClarifyQuestion): Any? {
     val own = typed[q.qid].orEmpty().trim(); val sel = picked[q.qid].orEmpty()
@@ -345,7 +369,7 @@ internal fun ClarifyGate(req: com.jeiel85.caduceus.data.model.ClarifyRequest, re
       else -> sel.firstOrNull()
     }
   }
-  GateFrame(stringResource(R.string.clarify_title), c.agent, folded, { folded = it }, modifier, foldedLine = req.questions.firstOrNull()?.question.orEmpty()) {
+  GateFrame(stringResource(R.string.clarify_title), c.agent, folded, { folded = it }, modifier, foldedLine = req.questions.firstOrNull()?.question.orEmpty(), onStop = onStop) {
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(18.dp)) {
       if (!ready) Words(stringResource(R.string.gate_offline), style = MaterialTheme.typography.bodyMedium, color = c.gate)
       req.questions.forEach { q ->
@@ -382,8 +406,8 @@ internal fun ClarifyGate(req: com.jeiel85.caduceus.data.model.ClarifyRequest, re
       }
       val answers = req.questions.mapNotNull { q -> answerOf(q)?.let { q.qid to it } }.toMap()
       Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        LightButton(stringResource(R.string.clarify_skip), onSkip, Modifier.weight(1f), Tone.QUIET, enabled = ready)
-        LightButton(stringResource(R.string.clarify_submit), { onSubmit(answers) }, Modifier.weight(1f), enabled = ready && answers.isNotEmpty())
+        LightButton(stringResource(R.string.clarify_skip), onSkip, Modifier.weight(1f), Tone.QUIET, enabled = ready && !guard)
+        LightButton(stringResource(R.string.clarify_submit), { onSubmit(answers) }, Modifier.weight(1f), enabled = ready && !guard && answers.isNotEmpty())
       }
     }
   }
