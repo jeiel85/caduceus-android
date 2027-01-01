@@ -110,14 +110,14 @@ try:
     tap("^Manage$"); time.sleep(1); seek("^App settings$"); time.sleep(1); seek("^Light$"); time.sleep(1); shot("2-old-settings"); adb("shell", "am", "force-stop", PKG)
     # Over it, without touching the data.
     adb("install", "-r", "-g", NEW); print("new", re.search(r"versionName=\S+", adb("shell", "dumpsys", "package", PKG))[0], flush=True)
-    start(); wait("^Linked to your server$", 90); time.sleep(3)
+    start(); wait("Gateway running", 90); time.sleep(3)
     home = shot("3-new-home"); logs()
     if not [n for n in nodes() if n[0] == "Check server"]: raise SystemExit("the saved server is not on Home")
     if ImageStat.Stat(home.convert("L")).mean[0] < 110: raise SystemExit("the saved light theme was lost")
     print("signed in with the saved password, in the saved theme", flush=True)
     for n, t in enumerate(("Chats", "Tasks", "Automations", "Manage")): tap(f"^{t}$"); time.sleep(3); shot(f"4-{n + 1}-{t.lower()}")
     # An approval: the whole command on screen, "always" only in two presses, one answer.
-    tap("^Chats$"); time.sleep(1); rows = sorted((n for n in nodes() if 0 < n[1]), key=lambda n: n[2]); first = next(i for i, n in enumerate(rows) if "Search" in n[0]); adb("shell", "input", "tap", str(rows[first + 1][1]), str(rows[first + 1][2]))
+    tap("^Chats$"); time.sleep(1); rows = sorted((n for n in nodes() if 0 < n[1]), key=lambda n: n[2]); bot = rows[max(i for i, n in enumerate(rows) if "Search" in n[0]) + 1]; print("opening", bot[0], flush=True); adb("shell", "input", "tap", str(bot[1]), str(bot[2]))
     say("delete the tmp folder"); wait("^Waiting for your OK$"); wait(re.escape(COMMAND)); time.sleep(1); shot("5-approval")
     _, x, y = wait("^Commands of this kind")[-1]; adb("shell", "input", "tap", str(x), str(y)); wait("^Run these without asking"); shot("6-approval-always")
     # The same spot again must not be the second press: it goes back.
