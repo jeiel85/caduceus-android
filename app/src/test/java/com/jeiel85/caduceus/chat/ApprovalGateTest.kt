@@ -17,7 +17,9 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -25,7 +27,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -149,15 +150,15 @@ class ApprovalGateTest {
 
   private fun sameSpot() {
     open()
-    tag("allow-always").performScrollIfPossible()
-    val first = tag("allow-always").getBoundsInRoot()
+    drag("deny") // the last one: "always" is right above it
+    val first = tag("allow-always").getUnclippedBoundsInRoot()
     tag("allow-always").performClick(); open()
-    val sure = tag("always-sure").getBoundsInRoot()
+    val sure = tag("always-sure").getUnclippedBoundsInRoot()
     assertTrue("$first was pressed first, $sure allows", sure.bottom <= first.top + 1.dp || sure.top >= first.bottom - 1.dp)
+    rule.onRoot().performTouchInput { click(Offset(center.x, ((first.top + first.bottom) / 2).toPx())) }; open()
+    tag("always-sure").assertDoesNotExist(); tag("allow-always").assertExists()
     assertTrue(answers.isEmpty())
   }
-
-  private fun SemanticsNodeInteraction.performScrollIfPossible() { runCatching { performScrollTo() }; pass(50) }
 
   @Test fun twoButtonsPressedAtOnceGiveOneAnswer() {
     show(); open()

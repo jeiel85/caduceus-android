@@ -90,6 +90,8 @@ def say(text):
 def logs():
     log = adb("logcat", "-d", "-v", "time"); (OUT / "logcat.txt").write_text("\n".join(line for line in log.splitlines() if re.search(r"caduceus|AndroidRuntime|libEGL|Staff", line)), encoding="utf8")
     bad = [line for line in log.splitlines() if re.search(r"FATAL EXCEPTION|ANR in " + PKG, line)]
+    if any("ANR in" in line for line in bad):  # where it was stuck; an emulator without Google Play lets us read it
+        adb("root", check=False); time.sleep(3); (OUT / "anr.txt").write_text(adb("shell", "cat /data/anr/*", check=False)[:400_000], encoding="utf8")
     if bad: raise SystemExit("the log has errors:\n" + log[log.index("FATAL EXCEPTION"):][:3000] if "FATAL EXCEPTION" in log else "\n".join(bad))
 
 
@@ -132,7 +134,7 @@ try:
     # Dark, with animations: the staff moves on this device's GL.
     adb("shell", "settings", "put", "global", "animator_duration_scale", "1"); start(); tap("^Manage$", 90); time.sleep(1); seek("^App settings$"); time.sleep(1); seek("^Dark$"); time.sleep(1); shot("11-settings-dark"); back(); tap("^Home$"); time.sleep(4)
     a = shot("12-home-dark"); time.sleep(.7); b = shot("13-home-dark-later"); box = (0, a.height // 12, a.width, a.height // 3)
-    print("the staff moved:", ImageStat.Stat(ImageChops.difference(a.crop(box), b.crop(box))).sum, flush=True)
+    print("the staff moved (an emulator has no GPU, so it may stand still):", ImageStat.Stat(ImageChops.difference(a.crop(box), b.crop(box))).sum, flush=True)
     adb("shell", "settings", "put", "system", "font_scale", "2.0"); time.sleep(4); shot("14-home-200"); adb("shell", "settings", "put", "system", "font_scale", "1.0")
     print("\n".join(line for line in adb("shell", "dumpsys", "gfxinfo", PKG).splitlines() if re.search("Total frames|Janky frames:|percentile", line)), flush=True)
     logs(); print("the release build took over and works", flush=True)

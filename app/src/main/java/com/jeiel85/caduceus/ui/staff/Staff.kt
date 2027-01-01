@@ -110,7 +110,7 @@ private fun Modifier.fadedEnds() = graphicsLayer { compositingStrategy = Composi
   drawRect(Brush.horizontalGradient(0f to Color.Transparent, .28f to Color.Black, .72f to Color.Black, 1f to Color.Transparent, startX = x, endX = x + w), blendMode = BlendMode.DstIn)
 }
 
-/** Animations turned off in the system settings, or battery saver on: gestures change, nothing keeps moving. */
+/** Animations turned off in the system settings, battery saver on, or a GPU too slow for it: gestures change, nothing keeps moving. */
 internal fun isCalm(context: Context): Boolean =
-  Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f ||
+  StaffPace.tooSlow || Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f ||
     context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true

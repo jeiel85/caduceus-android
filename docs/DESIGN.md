@@ -310,7 +310,7 @@ com.jeiel85.caduceus
 | 작업 알림(알릴 변화, 첫 확인, 두 번째 질문, 내 할 일, 중복 키, 15분 확인, 칸반 없는 서버, ntfy 훅 이벤트, 모르는 훅 무시, 알림·답하기 버튼·알림 센터) | Robolectric + MockWebServer (`KanbanAlertsTest`). 에뮬레이터에서 15분 확인·답하기·알림에서 카드 열기 확인(2026-12-01) |
 | GitHub 채널 버전 비교 | 채널 전용 단위 테스트 |
 | 승인 패널(전문이 보임·긴 명령·서버가 준 선택지만·"항상" 두 단계·0.45초 막기·한 번만 답·끊긴 동안 꺼짐), 겹친 승인의 줄 | Compose 시험 (`chat/ApprovalGateTest`, `chat/ApprovalLineTest`) |
-| 지팡이(상태 → 자세, 쉬면 멈춤, 움직임 줄이기, 그래픽 드라이버가 앱을 죽일 때 그림으로 대신하기) | 단위 시험 (`staff/StaffMotionTest`). 셰이더는 `tools/staff/preview.py`로 눈으로 확인 |
+| 지팡이(상태 → 자세, 쉬면 멈춤, 움직임 줄이기, 느린 GPU에서 물러나기, 그래픽 드라이버가 앱을 죽일 때 그림으로 대신하기) | 단위 시험 (`staff/StaffMotionTest`, `staff/StaffPaceTest`). 셰이더는 `tools/staff/preview.py`로 눈으로 확인 |
 | 모든 화면이 360dp 폭·글꼴 200%에서 그려짐, 글자 대비 | `screens/ScreensTest`(`-Pshots=`를 주면 그림으로 저장), `theme/ContrastTest` |
 | 탭 스와이프(빠른 짧은 튕김·느린 드래그·가로 스크롤 자식), 하단 바 표시 위치 | Robolectric + Compose 터치 입력 (`TabPagerGestureTest`, `TabPagerTest`). 에뮬레이터 `input swipe`는 앱이 이벤트를 읽는 시점으로 시각이 찍혀 놓는 속도가 0으로 잡히므로 튕김 판정은 이 테스트로 확인 |
 | 화면·흐름 전체 | `tools/fake-hermes`(가짜 대시보드 + SSH 서버) + 에뮬레이터 |

@@ -13,6 +13,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,6 +62,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
@@ -117,6 +119,8 @@ internal fun ApprovalGate(req: ApprovalRequest, ready: Boolean, more: Int, modif
   // Kept here and not with the buttons: those are laid out anew when the room for them changes.
   // The choice pressed once that needs a second press; only the second one answers.
   val armed = rememberSaveable(req.requestId) { mutableStateOf<String?>(null) }
+  // How tall that choice was where it was pressed: with more to say the panel may close ranks, and nothing may slide under the finger.
+  val pressed = rememberSaveable(req.requestId) { mutableStateOf(0) }
   // One request, one answer: a second press cannot reach the next request.
   var answered by remember(req.requestId) { mutableStateOf(false) }
   // Still asked a while after the answer: it did not arrive (the link dropped just then), so it can be given again.
@@ -136,7 +140,7 @@ internal fun ApprovalGate(req: ApprovalRequest, ready: Boolean, more: Int, modif
         }
       },
       command = req.command,
-      choices = { tight -> Choices(req.choices, open, armed, tight, answer) },
+      choices = { tight -> Choices(req.choices, open, armed, pressed, tight, answer) },
     )
   }
 }
@@ -252,15 +256,17 @@ private fun Command(command: String, room: androidx.compose.ui.unit.Dp?) {
 
 /** What can be answered. [tight]: closer together, to leave the room to a long command. */
 @Composable
-private fun Choices(offered: List<String>, open: Boolean, armed: MutableState<String?>, tight: Boolean, answer: (String) -> Unit) {
+private fun Choices(offered: List<String>, open: Boolean, armed: MutableState<String?>, pressed: MutableState<Int>, tight: Boolean, answer: (String) -> Unit) {
   val permissions = GateRules.permissions(offered)
-  var row by remember { mutableStateOf(0) }
   Column(verticalArrangement = Arrangement.spacedBy(if (tight) 6.dp else 8.dp)) {
     if (permissions.isNotEmpty()) Words(stringResource(R.string.gate_how_far), Modifier.padding(top = 2.dp), MaterialTheme.typography.titleSmall, lume.soft)
     permissions.forEach { p ->
       AnimatedContent(armed.value == p, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "arm") { sure ->
-        if (sure) AlwaysSure(open, row, onBack = { armed.value = null }, onSure = { answer(p) })
-        else ReachRow(p, open, tight, Modifier.onSizeChanged { row = it.height }) { if (GateRules.reach(p) == Reach.ALWAYS) armed.value = p else answer(p) }
+        if (sure) AlwaysSure(open, pressed.value, onBack = { armed.value = null }, onSure = { answer(p) })
+        else {
+          var height by remember { mutableStateOf(0) }
+          ReachRow(p, open, tight, Modifier.onSizeChanged { height = it.height }) { if (GateRules.reach(p) == Reach.ALWAYS) { pressed.value = height; armed.value = p } else answer(p) }
+        }
       }
     }
     if (GateRules.DENY in offered) LightButton(
@@ -307,8 +313,8 @@ private fun ReachLight(r: Reach, open: Boolean, start: androidx.compose.ui.unit.
 }
 
 /**
- * The second step of "always": what it means, in place. The panel grows upwards from its foot, so the lowest
- * [row] pixels are where the first press was: only Go back is there, and a second tap on the same spot allows nothing.
+ * The second step of "always": what it means, in place. The panel stands on its foot and grows upwards, so the place
+ * of the first press, [row] pixels tall, is at the bottom of this one. All of it goes back: a second tap there allows nothing.
  */
 @Composable
 private fun AlwaysSure(open: Boolean, row: Int, onBack: () -> Unit, onSure: () -> Unit) {
@@ -320,8 +326,9 @@ private fun AlwaysSure(open: Boolean, row: Int, onBack: () -> Unit, onSure: () -
     Words(stringResource(R.string.gate_always_title), style = MaterialTheme.typography.titleMedium)
     Words(stringResource(R.string.gate_always_warn), style = MaterialTheme.typography.bodySmall, color = c.soft)
     LightButton(stringResource(R.string.approval_always), onSure, Modifier.fillMaxWidth().padding(top = 4.dp).testTag("always-sure"), Tone.GATE, enabled = open && !guard)
-    Box(Modifier.fillMaxWidth().heightIn(min = with(LocalDensity.current) { row.toDp() } - 16.dp), contentAlignment = Alignment.BottomCenter) {
-      LightButton(stringResource(R.string.gate_back), onBack, Modifier.fillMaxWidth().testTag("always-back"), Tone.QUIET)
+    val place = with(LocalDensity.current) { row.toDp() }
+    Box(Modifier.fillMaxWidth().heightIn(min = place).pointerInput(Unit) { detectTapGestures { onBack() } }, contentAlignment = Alignment.Center) {
+      LightButton(stringResource(R.string.gate_back), onBack, Modifier.fillMaxWidth().testTag("always-back"), Tone.QUIET, height = place.coerceIn(52.dp, 72.dp))
     }
   }
 }

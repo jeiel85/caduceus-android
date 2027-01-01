@@ -9,6 +9,7 @@ import android.opengl.EGLContext
 import android.opengl.EGLDisplay
 import android.opengl.EGLExt
 import android.opengl.EGLSurface
+import android.opengl.GLES30
 import android.os.Handler
 import android.os.HandlerThread
 import android.util.Log
@@ -35,12 +36,11 @@ internal class StaffView(
   private var surface: EGLSurface? = EGL14.EGL_NO_SURFACE
   private var config: EGLConfig? = null
   private var w = 0; private var h = 0; private var dpW = 1f; private var dpH = 1f
-  private var last = 0L; private var shown = false; private var broken = false; private var asleep = true; private var started = false
+  private var drawn = 0L; private var last = 0L; private var shown = false; private var broken = false; private var asleep = true; private var started = false
   @Volatile private var running = false
   @Volatile private var place: StaffPlace? = null
   @Volatile private var dark = true
-  /** Lowered a step at a time when this device cannot keep up. */
-  private var scale = .72f; private var late = 0f; private var counted = 0
+  private val pace = StaffPace()
 
   init {
     isOpaque = false; alpha = 0f
@@ -76,7 +76,7 @@ internal class StaffView(
     safely {
       if (broken || width <= 0 || height <= 0) return@safely
       if (!shown) check(latch.tryOnce()) { "the app died drawing this last time" }
-      val k = minOf(1f, 1200f / width) * scale
+      val k = minOf(1f, 1200f / width) * pace.scale
       w = (width * k).toInt().coerceAtLeast(1); h = (height * k).toInt().coerceAtLeast(1)
       dpW = width / density; dpH = height / density
       drop()
@@ -87,7 +87,7 @@ internal class StaffView(
       check(EGL14.eglMakeCurrent(display, surface, surface, egl)) { "current ${EGL14.eglGetError()}" }
       if (!started) { renderer.start(); started = true }
       asleep = true
-      paint(.016f)
+      paint(.016f) // not timed: it also makes the shader ready
       if (running) wake()
     }
   }
@@ -107,16 +107,20 @@ internal class StaffView(
   }
 
   override fun doFrame(nanos: Long) {
-    if (!running || broken || surface == EGL14.EGL_NO_SURFACE) { asleep = true; return }
+    if (!running || broken || place == null || surface == EGL14.EGL_NO_SURFACE) { asleep = true; return }
     // Slow light needs no 120 frames a second: 30 while it only drifts, 60 while it changes.
     val gap = if (stage.frame.packets > .4f || stage.frame.gate > .01f) 15_000_000L else 31_000_000L
     if (last != 0L && nanos - last < gap) { Choreographer.getInstance().postFrameCallback(this); return }
     val dt = if (last == 0L) 1 / 60f else ((nanos - last) / 1e9f).coerceIn(.001f, 1f)
     last = nanos
     try {
-      val at = System.nanoTime()
-      if (paint(dt)) Choreographer.getInstance().postFrameCallback(this) else asleep = true
-      watch((System.nanoTime() - at) / 1e9f)
+      val at = System.nanoTime(); val looking = pace.looking
+      val more = paint(dt)
+      if (pace.took(((if (looking) drawn else System.nanoTime()) - at) / 1e6f)) {
+        Log.i(TAG, if (pace.still) "too slow here: one picture per gesture" else "drawing at ${(pace.scale * 100).toInt()}%")
+        if (pace.still) stage.calm = true else post { surfaceTexture?.let { attach(it, width, height) } }
+      }
+      if (more && !pace.still) Choreographer.getInstance().postFrameCallback(this) else { asleep = true; if (pace.still && more) wake() }
     } catch (e: Throwable) { fail(e) }
   }
 
@@ -124,7 +128,11 @@ internal class StaffView(
     val place = place ?: return false
     var left = dt; var f = stage.step(minOf(left, .05f))
     while (left > .05f) { left -= .05f; f = stage.step(minOf(left, .05f)) }
+    // Too slow to move: straight to the end of the gesture.
+    if (pace.still) { stage.calm = true; var n = 0; while (f.moving && n++ < 400) f = stage.step(.05f) }
     renderer.draw(w, h, dpW, dpH, place, f, dark)
+    if (pace.looking) GLES30.glFinish()
+    drawn = System.nanoTime()
     if (!EGL14.eglSwapBuffers(display, surface)) {
       val e = EGL14.eglGetError()
       // The surface going first is not a failure.
@@ -136,19 +144,7 @@ internal class StaffView(
       if (BuildConfig.DEBUG) Log.i(TAG, "first frame ${w}x$h")
       post { animate().alpha(1f).setDuration(260).withEndAction(onReady).start() }
     }
-    return f.moving
-  }
-
-  /** Drawing and swapping take long only when the GPU is behind. */
-  private fun watch(took: Float) {
-    late += took; counted++
-    if (counted < 90) return
-    val mean = late / counted; late = 0f; counted = 0
-    if (mean > .020f && scale > .4f) {
-      scale *= .75f
-      Log.i(TAG, "${(mean * 1000).toInt()} ms a frame, drawing at ${(scale * 100).toInt()}%")
-      post { surfaceTexture?.let { attach(it, width, height) } }
-    }
+    return f.moving && !pace.still
   }
 
   private fun fail(e: Throwable) {
